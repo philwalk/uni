@@ -1373,7 +1373,14 @@ How it is read:
   per vol` from CRSP 1954–2026); this section does not fix that, it removes the model's own volatility miss
   which was compounding with it. ## The dials worth your attention | flag | what it is | default |
   |---|---|---| | `-stress` | liquidity-spiral gain: how much a run of down days amplifies later moves | 5.0
-  | | `-volresp` | THE VOL RESPONSE: the diffusive noise times exp(V × S), S the session's decline in units
+  | | `-ampfast` | THE AMPLIFIER'S FAST STATE: the equity spiral reads its stress state (half-life 17
+  sessions) plus this gain times a second state of the same one-sided signal at a half-life of
+  `-ampfasthalf` sessions (5), so a decline lifts the amplification within the week as well as over the
+  month after. `-ampwhole` (0 to 1) is the share of that signal read on the session's whole printed loss
+  (the slow channel's write, the markdown and the valuation cycle with the news) in place of the market
+  step's own return; `-ampequity` scales the equity spiral's gain over `-stress`, which the bond markets
+  keep. No draw is consumed; 0, 0 and 1 are bit-identical, keyed only when on. Searched: 0-2, 2-12
+  sessions, 0-1, 0.2-1.5 | 0 | | `-volresp` | THE VOL RESPONSE: the diffusive noise times exp(V × S), S the session's decline in units
   of the conditional sd that GENERATED it, accumulated at `-volrespphi` and fed through `-volrespattack` so
   the response builds over two to five sessions rather than peaking at lag 1. One decline's response is a
   plateau, not an integral divided over the sessions after it. Draw-free, `-volrespcap` bounds the state,

@@ -1601,6 +1601,19 @@ object MarketSim:
                             // slowLev, the normaliser recomputed so the channel keeps its variance
                             // share; no draw is consumed; 0 is off and bit-identical
                             slowCap: Double = 0.0,
+                            // THE AMPLIFIER'S FAST STATE (`-ampfast`, 0 off): the equity amplifier
+                            // reads its slow stress state plus this gain times a second state of
+                            // the same one-sided signal under the half-life `ampFastHalf` sessions
+                            // (5; read only where the gain is on); no draw is consumed
+                            ampFast: Double = 0.0,
+                            ampFastHalf: Double = 5.0,
+                            // THE WHOLE LOSS IN THE AMPLIFIER (`-ampwhole`, 0 off, at most 1): the
+                            // share of the stress signal read on the session's whole printed loss
+                            // in place of the market step's own return; both stress states step on it
+                            ampWhole: Double = 0.0,
+                            // THE EQUITY AMPLIFIER'S STRENGTH over the world's `stress`
+                            // (`-ampequity`, 1 bit-identical): the bond markets keep `stress`
+                            ampEquity: Double = 1.0,
                             // THE DRAWDOWN GAP'S CEILING: the linear vol answer's gap term reads
                             // B tanh(G / B), B = drawdownCap in log gap; 0 is off and bit-identical
                             drawdownCap: Double = 0.0,
@@ -3316,6 +3329,10 @@ object MarketSim:
     w => nonNegRefusal("-slowvol", w.slowVol),
     w => nonNegRefusal("-slowlev", w.slowLev),
     w => nonNegRefusal("-slowcap", w.ext.slowCap),
+    w => nonNegRefusal("-ampfast", w.ext.ampFast),
+    w => positiveRefusal("-ampfasthalf", w.ext.ampFastHalf),
+    w => refused(!(w.ext.ampWhole >= 0.0 && w.ext.ampWhole <= 1.0), "-ampwhole wants a share in [0, 1]"),
+    w => positiveRefusal("-ampequity", w.ext.ampEquity),
     w => nonNegRefusal("-slowbeta", w.slowBeta),
     w => refused(!(w.slowShare >= 0.0 && w.slowShare < 1.0), "-slowshare is a share in [0, 1)"),
     w => refused(!(w.slowPhi >= 0.0 && w.slowPhi < 1.0), "-slowphi is a persistence in [0, 1)"),
@@ -3913,20 +3930,33 @@ object MarketSim:
       * against the path's own norm, as the timing rule's threshold is, not against the last few
       * months */
     private var scaleVarRef = 0.01 * 0.01
-    private var stressAmp = 0.0
+    private[apps] var stressAmp = 0.0
+    /** the slow stress state and its scale before this session's step, kept so the equity loop can
+      * redo the step on the whole printed loss (`WorldExt.ampWhole`) */
+    private[apps] var ampPre = 0.0
+    private[apps] var ampScale = 1.0
+    /** THE FAST STRESS STATE (`WorldExt.ampFast`): the amplifier's signal under a short half-life,
+      * its value before this session's step, its gain in the amplification (0 off) and its decay */
+    private[apps] var stressFast = 0.0
+    private[apps] var fastPre = 0.0
+    var fastGain = 0.0
+    var fastPhi = 0.0
+    /** The stress the amplification reads: the slow state, plus the fast one where its gain is on. */
+    private def ampState: Double =
+      if fastGain == 0.0 then stressAmp else stressAmp + fastGain * stressFast
     /** The spiral's amplification this session's step will apply to flow and noise, read before
       * the step (`step`'s `amp`). */
-    def amp: Double = 1.0 + stressK * stressAmp * levMult * gainMult
+    def amp: Double = 1.0 + stressK * ampState * levMult * gainMult
     /** The liquidity multiplier this session's step will apply to flow and noise, read before
       * the step: `lastLiq`'s expression. */
-    def liquidity: Double = (1.0 + stressK * stressAmp * levMult * gainMult) * impact
+    def liquidity: Double = (1.0 + stressK * ampState * levMult * gainMult) * impact
     /** the base impact, the liquidity's floor */
     def baseImpact: Double = impact
 
     /** The return `step` would make of `flowPlusNoise`, halts and clamps aside: affine in the
       * input, with slope `liquidity`.  What the day flip reads before the step. */
     def predict(fair: Double, flowPlusNoise: Double): Double =
-      val amp  = 1.0 + stressK * stressAmp * levMult * gainMult
+      val amp  = 1.0 + stressK * ampState * levMult * gainMult
       val gap  = fair - logP
       val drop = if dropOverride.isNaN then peak - logP else dropOverride
       val damp0 = if recoveryDrag <= 0.0 || gap <= 0.0 || drop <= DrawdownRef then 1.0
@@ -3957,7 +3987,7 @@ object MarketSim:
     def step(fair: Double, flowPlusNoise: Double): Double =
       val scale = math.sqrt(scaleVar)
       val scaleA = math.sqrt(scaleVarAmp)
-      val amp   = 1.0 + stressK * stressAmp * levMult * gainMult
+      val amp   = 1.0 + stressK * ampState * levMult * gainMult
       lastLiq   = amp * impact
       // amplification applies to FLOW AND NOISE, not to the value-arbitrage pull: thin liquidity
       // makes any ORDER move price further, but amplifying the arbitrage itself sets a feedback
@@ -4021,6 +4051,12 @@ object MarketSim:
       scaleVarRef = 0.999 * scaleVarRef + 0.001 * ret * ret
       stressIdx = math.max(0.0, 0.96 * stressIdx + 0.04 * (math.max(0.0, -ret) / scale - 0.399))
       scaleVarAmp = (1.0 - scaleMu) * scaleVarAmp + scaleMu * (ret / stressDiv) * (ret / stressDiv)
+      fastPre = stressFast
+      if fastGain != 0.0 then
+        val signal = math.max(0.0, -ret / stressDiv) / scaleA - 0.399
+        stressFast = math.max(0.0, fastPhi * stressFast + (1.0 - fastPhi) * signal)
+      ampPre = stressAmp
+      ampScale = scaleA
       stressAmp = math.max(0.0, 0.96 * stressAmp + 0.04 * (math.max(0.0, -ret / stressDiv) / scaleA - 0.399))
       ret
 
@@ -5887,6 +5923,7 @@ object MarketSim:
     private var burstSlow = 0.0
     private var burstOwed = 0.0
     private var markdownPrev = 0.0
+    private var wholePrev = 0.0
     private val skewA   = Math.sqrt(1.0 - w.noiseSkew * w.noiseSkew)
     private val skewB   = Math.sqrt(1.0 - 2.0 * w.noiseSkew * w.noiseSkew / math.Pi)
     // The leverage cycle's own stream, same contract: read only when the stock is evolved.
@@ -5906,8 +5943,12 @@ object MarketSim:
     // The halt is an EQUITY market-structure rule.  The bond leg keeps the bare guard: there is no
     // market-wide breaker on Treasuries, and inventing one would be a fudge wearing a mechanism's
     // name.
-    private val eqM = new Market(w.valuePull, w.stress, 12.0 / w.depth, w.recoveryDrag, w.recoveryFloor,
+    private val eqM = new Market(w.valuePull, if w.ext.ampEquity == 1.0 then w.stress else w.stress * w.ext.ampEquity,
+                         12.0 / w.depth, w.recoveryDrag, w.recoveryFloor,
                          w.haltLimit, w.volPull, w.stressAdapt, w.ext.volPullStep)
+    if w.ext.ampFast > 0.0 then
+      eqM.fastGain = w.ext.ampFast
+      eqM.fastPhi = expDet(-Ln2 / w.ext.ampFastHalf)
     eqM.valueCap = w.ext.valueCap
     eqM.valueCapFall = w.ext.valueCapFall
     private val bdM = new Market(KValueBond, w.stress, 1.0)
@@ -6974,6 +7015,14 @@ object MarketSim:
         burstSlow += (retE * retE - burstSlow) / 63.0
       over.record(stepInLb, recessOver, eqM)
       recessOver = 0.0
+      if w.ext.ampWhole > 0.0 then
+        // the amplifier's states stepped again from their values before the session, on the loss
+        // the session printed (the slow write, the markdown and the cycle with the news)
+        val loss = (1.0 - w.ext.ampWhole) * (-retE) + w.ext.ampWhole * (wholePrev - (eqM.logP - markdown))
+        val signal = math.max(0.0, loss / eqM.stressDiv) / eqM.ampScale - 0.399
+        eqM.stressAmp = math.max(0.0, 0.96 * eqM.ampPre + 0.04 * signal)
+        if eqM.fastGain != 0.0 then
+          eqM.stressFast = math.max(0.0, eqM.fastPhi * eqM.fastPre + (1.0 - eqM.fastPhi) * signal)
       if w.volResp > 0.0 || w.jumpResp > 0.0 then
         // The REALIZED decline, in units of the sd that generated it, saturated at four like the
         // kick's and centred at a normal's E[max(-z,0)] so the state has mean zero and the
@@ -7087,6 +7136,7 @@ object MarketSim:
         mcIn.record(i, eqM, bdM.stressIdx, expDet(logVol - volNorm) * volRespM * regimeM * mix,
                     slowVar, w.depth, acc, wTrend, lev, borrow, rate, inflPress, spike, logCpi, logVbase)
 
+      wholePrev = eqM.logP - markdown
       perfV = 0.99 * perfV + 0.01 * (mispricingPre * retE) * 100.0
       // POSITION HELD, where the price impact above is position TRADED -- both are correct and
       // they are different questions.  A crowd earns or loses on what it is holding; it moves the
@@ -15245,7 +15295,7 @@ object MarketSim:
   val CalibrateDialOrder: Vector[String] = Vector(
     "depth", "trendShare", "drift", "fundVol", "crowdImpact", "stress", "valuePull",
     "recoveryDrag", "recoveryFloor", "disasterRate", "disasterSize", "disasterRecover",
-    "beliefShare", "capYears", "volOfVol", "slowCap", "drawdownCap", "jumpVar", "jumpRate", "leverage", "downShock",
+    "beliefShare", "capYears", "volOfVol", "slowCap", "drawdownCap", "slowLev", "ampFast", "ampFastHalf", "ampWhole", "ampEquity", "jumpVar", "jumpRate", "leverage", "downShock",
     "jumpSkew", "newsRate", "newsSize", "refugeDays", "easing", "refuge", "inflSize",
     "discount", "margin", "slowShare", "slowVol", "slowBeta", "slowPerm", "beliefYears", "bustAmp",
     "cycleSd", "cycleYears", "beliefLeak", "newsLev", "newsRevert", "newsScale", "newsBond",
@@ -15293,6 +15343,14 @@ object MarketSim:
     ("slowCap",     0.0, 1.5, (w, x) => w.copy(ext = w.ext.copy(slowCap = x)), _.ext.slowCap),
     // THE DRAWDOWN GAP'S CEILING, in log gap
     ("drawdownCap", 0.0, 0.3, (w, x) => w.copy(ext = w.ext.copy(drawdownCap = x)), _.ext.drawdownCap),
+    // THE SLOW STATE'S LEVERAGE: its signed answer to the slow shock, the vol's fall on an advance
+    ("slowLev",     0.3, 1.5, (w, x) => w.copy(slowLev = x), _.slowLev),
+    // THE AMPLIFIER'S FAST STATE, its half-life in sessions, the whole loss's share of the signal
+    // and the equity amplifier's strength over `stress`
+    ("ampFast",     0.0, 2.0, (w, x) => w.copy(ext = w.ext.copy(ampFast = x)), _.ext.ampFast),
+    ("ampFastHalf", 2.0, 12.0, (w, x) => w.copy(ext = w.ext.copy(ampFastHalf = x)), _.ext.ampFastHalf),
+    ("ampWhole",    0.0, 1.0, (w, x) => w.copy(ext = w.ext.copy(ampWhole = x)), _.ext.ampWhole),
+    ("ampEquity",   0.2, 1.5, (w, x) => w.copy(ext = w.ext.copy(ampEquity = x)), _.ext.ampEquity),
     // In the ranges from the release it arrived in.  `fundVol` sat outside them for four releases
     // and that is exactly why its defect survived four releases of one-knob-at-a-time sweeps; a
     // mechanism the search cannot reach is a mechanism nobody will find the wrong value of.
@@ -18613,7 +18671,8 @@ object MarketSim:
     ("legBreakDepth", "0"), ("legBreakSize", "0"), ("legBreakDays", "10"), ("legBreakBack", "75"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
-    ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"))
+    ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
+    ("ampEquity", "1"), ("ampFast", "0"), ("ampFastHalf", "5"), ("ampWhole", "0"))
 
   /** Every `World` field, in declaration order, as the indented body of a JSON object.  A world
     * that reaches a consumer without its parameters cannot be re-simulated.
@@ -18751,6 +18810,10 @@ object MarketSim:
               "sectorLevelHalf", "sectorChase", "sectorDriftHalf"), "sectorBetaNoise", w.ext.sectorBetaNoise, 0.0),
       (Vector("spikeRate"), "spikeNeg", w.ext.spikeNeg, 0.0),
       (Vector("slowShare"), "slowCap", w.ext.slowCap, 0.0),
+      (Vector("stress"), "ampEquity", w.ext.ampEquity, 1.0),
+      (Vector("ampEquity", "stress"), "ampFast", w.ext.ampFast, 0.0),
+      (Vector("ampFast"), "ampFastHalf", if w.ext.ampFast > 0.0 then w.ext.ampFastHalf else 5.0, 5.0),
+      (Vector("ampFastHalf", "ampFast", "ampEquity", "stress"), "ampWhole", w.ext.ampWhole, 0.0),
       (Vector("termVol"), "termPress", w.ext.termPress, 0.0),
       (Vector("declineVol", "jumpResp"), "declineVolHalf", half, 5.0),
       (Vector("declineVolHalf", "declineVol", "jumpResp"), "drawdownVol", w.ext.drawdownVol, 0.0),
@@ -19686,6 +19749,8 @@ $body
     var cpiNoise = dw.ext.cpiNoise; var deflProb = dw.ext.deflProb; var deflSize = dw.ext.deflSize
     var spikeRate = dw.ext.spikeRate; var spikeSize = dw.ext.spikeSize; var termVol = dw.ext.termVol
     var spikeNeg = dw.ext.spikeNeg; var slowCap = dw.ext.slowCap; var drawdownCap = dw.ext.drawdownCap
+    var ampFast = dw.ext.ampFast; var ampFastHalf = dw.ext.ampFastHalf
+    var ampWhole = dw.ext.ampWhole; var ampEquity = dw.ext.ampEquity
     var termPress = dw.ext.termPress; var cycleVol = dw.ext.cycleVol; var burstBack = dw.ext.burstBack
     var legBreakDepth = dw.ext.legBreakDepth; var legBreakSize = dw.ext.legBreakSize
     var legBreakDays = dw.ext.legBreakDays; var legBreakBack = dw.ext.legBreakBack
@@ -19868,6 +19933,10 @@ $body
       case "-spikesize"  => spikeSize = numOr("-spikesize", consumeNext)
       case "-spikeneg"   => spikeNeg = numOr("-spikeneg", consumeNext)
       case "-slowcap"    => slowCap = numOr("-slowcap", consumeNext)
+      case "-ampfast"    => ampFast = numOr("-ampfast", consumeNext)
+      case "-ampfasthalf" => ampFastHalf = numOr("-ampfasthalf", consumeNext)
+      case "-ampwhole"   => ampWhole = numOr("-ampwhole", consumeNext)
+      case "-ampequity"  => ampEquity = numOr("-ampequity", consumeNext)
       case "-drawdowncap" => drawdownCap = numOr("-drawdowncap", consumeNext)
       case "-termvol"    => termVol = numOr("-termvol", consumeNext)
       case "-termpress"  => termPress = numOr("-termpress", consumeNext)
@@ -20074,6 +20143,8 @@ $body
                   ext = WorldExt(termPremium = termPremium, cpiNoise = cpiNoise, deflProb = deflProb, deflSize = deflSize,
                                  spikeRate = spikeRate, spikeSize = spikeSize, tips = tips, termVol = termVol,
                                  spikeNeg = spikeNeg, slowCap = slowCap, drawdownCap = drawdownCap,
+                                 ampFast = ampFast, ampFastHalf = ampFastHalf, ampWhole = ampWhole,
+                                 ampEquity = ampEquity,
                                  sectorChase = sectorChase, sectorLevelHalf = sectorLevelHalf, sectorFlow = sectorFlow,
                                  sectorBreadth = sectorBreadth,
                                  sectorBetaLift = sectorBetaLift, sectorIdioSpread = sectorIdioSpread,

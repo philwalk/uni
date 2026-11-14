@@ -790,7 +790,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 179] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 183] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -996,6 +996,15 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 179] = [
     |w| non_neg_refusal("-slowvol", w.slow_vol),
     |w| non_neg_refusal("-slowlev", w.slow_lev),
     |w| non_neg_refusal("-slowcap", w.slow_cap),
+    |w| non_neg_refusal("-ampfast", w.amp_fast),
+    |w| positive_refusal("-ampfasthalf", w.amp_fast_half),
+    |w| {
+        refused(
+            !(0.0..=1.0).contains(&w.amp_whole),
+            "-ampwhole wants a share in [0, 1]",
+        )
+    },
+    |w| positive_refusal("-ampequity", w.amp_equity),
     |w| non_neg_refusal("-slowbeta", w.slow_beta),
     |w| {
         refused(
@@ -1499,6 +1508,10 @@ pub fn default_world() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -1667,6 +1680,10 @@ fn v0_19_2() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -1970,6 +1987,10 @@ fn v0_24_1() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.3,
         slow_beta: 0.55,
@@ -3569,6 +3590,10 @@ fn v0_23_0() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -3758,6 +3783,10 @@ fn v0_22_1() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -3949,6 +3978,10 @@ fn v0_22_0() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4140,6 +4173,10 @@ fn v0_21_0() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4291,6 +4328,10 @@ fn v0_20_0() -> World {
         slow_vol: 0.894,
         slow_lev: 1.1,
         slow_cap: 0.0,
+        amp_fast: 0.0,
+        amp_fast_half: 5.0,
+        amp_whole: 0.0,
+        amp_equity: 1.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -5154,6 +5195,25 @@ pub struct World {
     /// the variance share `slow_share` and `slow_vol` give it; the state's own recursion, its
     /// memory and its leverage are untouched. No draw is consumed; 0 is off and bit-identical.
     pub slow_cap: f64,
+    /// THE AMPLIFIER'S FAST STATE (`-ampfast`, 0 off): the equity amplifier reads its slow stress
+    /// state plus this gain times a second state of the same one-sided signal (a session's loss
+    /// over the amplifier's scale, less a normal's 0.399) under the half-life `amp_fast_half`
+    /// sessions. The slow state's 17-session half-life answers a decline over the month after;
+    /// the record's vol answers within the week (corr of a session's return with the absolute
+    /// return 2 to 5 sessions on -0.10, the slow state alone -0.05), which is the monthly
+    /// coupling row's same-month term. No draw is consumed; 0 is off and bit-identical.
+    pub amp_fast: f64,
+    /// The fast state's half-life in sessions (`-ampfasthalf`, 5); read only where `amp_fast` is on.
+    pub amp_fast_half: f64,
+    /// THE WHOLE LOSS IN THE AMPLIFIER (`-ampwhole`, 0 off, at most 1): the share of the stress
+    /// signal read on the session's whole printed loss (the slow write, the markdown and the
+    /// valuation cycle with the news) in place of the market step's own return, which carries
+    /// 55% of the printed return's variance. Both stress states step on it. 0 is bit-identical.
+    pub amp_whole: f64,
+    /// THE EQUITY AMPLIFIER'S STRENGTH over the world's `stress` (`-ampequity`, 1): the bond
+    /// markets keep `stress`. The fast state adds to the amplification's level, and `stress`
+    /// alone would take the level back out of the bond markets too. 1 is bit-identical.
+    pub amp_equity: f64,
     /// the state's persistence. Scaled by sqrt(1 - phi^2) on input, so `slow_lev` stays in
     /// stationary units — unscaled, its variance runs 11x nominal and volatility reaches 200%.
     pub slow_phi: f64,
@@ -6422,6 +6482,16 @@ struct Market {
     /// last few months
     scale_var_ref: f64,
     stress_amp: f64,
+    /// the slow stress state and its scale before this session's step, kept so the equity loop can
+    /// redo the step on the whole printed loss (`World::amp_whole`)
+    amp_pre: f64,
+    amp_scale: f64,
+    /// THE FAST STRESS STATE (`World::amp_fast`): the amplifier's signal under a short half-life,
+    /// its value before this session's step, its gain in the amplification (0 off) and its decay
+    stress_fast: f64,
+    fast_pre: f64,
+    fast_gain: f64,
+    fast_phi: f64,
 }
 
 /// The depth the spiral's gain was calibrated at, the reference `stress_scale` scales from — a
@@ -6504,25 +6574,40 @@ impl Market {
             scale_var_amp: 0.01 * 0.01,
             scale_var_ref: 0.01 * 0.01,
             stress_amp: 0.0,
+            amp_pre: 0.0,
+            amp_scale: 1.0,
+            stress_fast: 0.0,
+            fast_pre: 0.0,
+            fast_gain: 0.0,
+            fast_phi: 0.0,
+        }
+    }
+
+    /// The stress the amplification reads: the slow state, plus the fast one where its gain is on.
+    fn amp_state(&self) -> f64 {
+        if self.fast_gain == 0.0 {
+            self.stress_amp
+        } else {
+            self.stress_amp + self.fast_gain * self.stress_fast
         }
     }
 
     /// The spiral's amplification this session's step will apply to flow and noise, read before
     /// the step (`step`'s `amp`).
     fn amp(&self) -> f64 {
-        1.0 + self.stress_k * self.stress_amp * self.lev_mult * self.gain_mult
+        1.0 + self.stress_k * self.amp_state() * self.lev_mult * self.gain_mult
     }
 
     /// The liquidity multiplier this session's step will apply to flow and noise, read before the
     /// step: `last_liq`'s expression.
     fn liquidity(&self) -> f64 {
-        (1.0 + self.stress_k * self.stress_amp * self.lev_mult * self.gain_mult) * self.impact
+        (1.0 + self.stress_k * self.amp_state() * self.lev_mult * self.gain_mult) * self.impact
     }
 
     /// The return `step` would make of `flow_plus_noise`, halts and clamps aside: affine in the
     /// input, with slope `liquidity`. What the day flip reads before the step.
     fn predict(&self, fair: f64, flow_plus_noise: f64) -> f64 {
-        let amp = 1.0 + self.stress_k * self.stress_amp * self.lev_mult * self.gain_mult;
+        let amp = 1.0 + self.stress_k * self.amp_state() * self.lev_mult * self.gain_mult;
         let gap = fair - self.log_p;
         let drop = if self.drop_override.is_nan() {
             self.peak - self.log_p
@@ -6575,7 +6660,7 @@ impl Market {
     fn step(&mut self, fair: f64, flow_plus_noise: f64) -> f64 {
         let scale = self.scale_var.sqrt();
         let scale_a = self.scale_var_amp.sqrt();
-        let amp = 1.0 + self.stress_k * self.stress_amp * self.lev_mult * self.gain_mult;
+        let amp = 1.0 + self.stress_k * self.amp_state() * self.lev_mult * self.gain_mult;
         self.last_liq = amp * self.impact;
         // amplification applies to FLOW AND NOISE, not to the value-arbitrage pull: thin
         // liquidity makes any ORDER move price further, but amplifying the arbitrage itself
@@ -6661,6 +6746,14 @@ impl Market {
             0.0f64.max(0.96 * self.stress_idx + 0.04 * (0.0f64.max(-ret) / scale - 0.399));
         self.scale_var_amp = (1.0 - self.scale_mu) * self.scale_var_amp
             + self.scale_mu * (ret / self.stress_div) * (ret / self.stress_div);
+        self.fast_pre = self.stress_fast;
+        if self.fast_gain != 0.0 {
+            let signal = 0.0f64.max(-ret / self.stress_div) / scale_a - 0.399;
+            self.stress_fast =
+                0.0f64.max(self.fast_phi * self.stress_fast + (1.0 - self.fast_phi) * signal);
+        }
+        self.amp_pre = self.stress_amp;
+        self.amp_scale = scale_a;
         self.stress_amp = 0.0f64.max(
             0.96 * self.stress_amp + 0.04 * (0.0f64.max(-ret / self.stress_div) / scale_a - 0.399),
         );
@@ -9160,6 +9253,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     let mut flip_rng = NumPyRng::new(seed ^ 0x0f11_9e00u64);
     let mut flip_owed = 0.0f64;
     let mut markdown_prev = 0.0f64;
+    let mut whole_prev = 0.0f64;
     let skew_a = (1.0 - w.noise_skew * w.noise_skew).sqrt();
     let skew_b = (1.0 - 2.0 * w.noise_skew * w.noise_skew / std::f64::consts::PI).sqrt();
     // The leverage cycle's own stream, same contract: read only when the stock is evolved.
@@ -9179,7 +9273,11 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
 
     let mut eq_m = Market::with_recovery(
         w.value_pull,
-        w.stress,
+        if w.amp_equity == 1.0 {
+            w.stress
+        } else {
+            w.stress * w.amp_equity
+        },
         12.0 / w.depth,
         w.recovery_drag,
         w.recovery_floor,
@@ -9187,6 +9285,10 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         w.vol_pull,
     );
     eq_m.vol_pull_step = w.vol_pull_step;
+    if w.amp_fast > 0.0 {
+        eq_m.fast_gain = w.amp_fast;
+        eq_m.fast_phi = exp_det(-std::f64::consts::LN_2 / w.amp_fast_half);
+    }
     // set after construction rather than as a seventh constructor argument, the way `lev_mult` and
     // `gain_mult` are: the equity spiral's scale speed, the bond's left at its default.
     eq_m.scale_mu = w.stress_adapt;
@@ -10913,6 +11015,18 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             }
         }
         recess_over = 0.0;
+        if w.amp_whole > 0.0 {
+            // the amplifier's states stepped again from their values before the session, on the
+            // loss the session printed (the slow write, the markdown and the cycle with the news)
+            let loss = (1.0 - w.amp_whole) * (-ret_e)
+                + w.amp_whole * (whole_prev - (eq_m.log_p - markdown));
+            let signal = 0.0f64.max(loss / eq_m.stress_div) / eq_m.amp_scale - 0.399;
+            eq_m.stress_amp = 0.0f64.max(0.96 * eq_m.amp_pre + 0.04 * signal);
+            if eq_m.fast_gain != 0.0 {
+                eq_m.stress_fast =
+                    0.0f64.max(eq_m.fast_phi * eq_m.fast_pre + (1.0 - eq_m.fast_phi) * signal);
+            }
+        }
         if w.vol_resp > 0.0 || w.jump_resp > 0.0 {
             // The REALIZED decline, in units of the sd that generated it, saturated at four like
             // the kick's and centred at a normal's E[max(-z,0)] so the state has mean zero and the
@@ -11189,6 +11303,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             mc.log_p[i] = eq_m.log_p;
         }
 
+        whole_prev = eq_m.log_p - markdown;
         // ---- capital reallocation: spring, scored on positions actually held ---------------
         perf_v = 0.99 * perf_v + 0.01 * (mispricing_pre * ret_e) * 100.0;
         // POSITION HELD, where the price impact above is position TRADED — both are correct and
@@ -28541,7 +28656,7 @@ const IDENTITY_PARAMS: &[&str] = &["duration", "bond10", "tips", "divYield"];
 /// are in this order too, so the order is also the archive's format. Same shape as `EMIT_SCHEMA` /
 /// `EmitSchema`: the literal is in the model, checked by each twin's own contract test, and
 /// changing one twin without the other cannot pass.
-pub const CALIBRATE_DIAL_ORDER: [&str; 114] = [
+pub const CALIBRATE_DIAL_ORDER: [&str; 119] = [
     "depth",
     "trendShare",
     "drift",
@@ -28559,6 +28674,11 @@ pub const CALIBRATE_DIAL_ORDER: [&str; 114] = [
     "volOfVol",
     "slowCap",
     "drawdownCap",
+    "slowLev",
+    "ampFast",
+    "ampFastHalf",
+    "ampWhole",
+    "ampEquity",
     "jumpVar",
     "jumpRate",
     "leverage",
@@ -28825,6 +28945,32 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
             0.3,
             |w, x| w.drawdown_cap = x,
             |w| w.drawdown_cap,
+        ),
+        // THE SLOW STATE'S LEVERAGE: its signed answer to the slow shock, the vol's fall on an advance
+        ("slowLev", 0.3, 1.5, |w, x| w.slow_lev = x, |w| w.slow_lev),
+        // THE AMPLIFIER'S FAST STATE, its half-life in sessions, the whole loss's share of the
+        // signal and the equity amplifier's strength over `stress`
+        ("ampFast", 0.0, 2.0, |w, x| w.amp_fast = x, |w| w.amp_fast),
+        (
+            "ampFastHalf",
+            2.0,
+            12.0,
+            |w, x| w.amp_fast_half = x,
+            |w| w.amp_fast_half,
+        ),
+        (
+            "ampWhole",
+            0.0,
+            1.0,
+            |w, x| w.amp_whole = x,
+            |w| w.amp_whole,
+        ),
+        (
+            "ampEquity",
+            0.2,
+            1.5,
+            |w, x| w.amp_equity = x,
+            |w| w.amp_equity,
         ),
         // In the ranges from the release it arrived in. `fund_vol` sat outside them for four
         // releases and that is exactly why its defect survived four releases of one-knob-at-a-time
@@ -33480,6 +33626,24 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
         ),
         (&["spikeRate"][..], "spikeNeg", w.spike_neg, 0.0),
         (&["slowShare"][..], "slowCap", w.slow_cap, 0.0),
+        (&["stress"][..], "ampEquity", w.amp_equity, 1.0),
+        (&["ampEquity", "stress"][..], "ampFast", w.amp_fast, 0.0),
+        (
+            &["ampFast"][..],
+            "ampFastHalf",
+            if w.amp_fast > 0.0 {
+                w.amp_fast_half
+            } else {
+                5.0
+            },
+            5.0,
+        ),
+        (
+            &["ampFastHalf", "ampFast", "ampEquity", "stress"][..],
+            "ampWhole",
+            w.amp_whole,
+            0.0,
+        ),
         (&["termVol"][..], "termPress", w.term_press, 0.0),
         (&["declineVol", "jumpResp"][..], "declineVolHalf", half, 5.0),
         (
@@ -34656,6 +34820,10 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("spikeNeg", "0"),
     ("slowCap", "0"),
     ("drawdownCap", "0"),
+    ("ampEquity", "1"),
+    ("ampFast", "0"),
+    ("ampFastHalf", "5"),
+    ("ampWhole", "0"),
 ];
 
 /// `-worldset F -worldindex K` runs member K of an exported archive. Pre-scanned as `-atrelease`
@@ -35490,6 +35658,10 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut slow_vol = dw.slow_vol;
     let mut slow_lev = dw.slow_lev;
     let mut slow_cap = dw.slow_cap;
+    let mut amp_fast = dw.amp_fast;
+    let mut amp_fast_half = dw.amp_fast_half;
+    let mut amp_whole = dw.amp_whole;
+    let mut amp_equity = dw.amp_equity;
     let mut drawdown_cap = dw.drawdown_cap;
     let mut slow_phi = dw.slow_phi;
     let mut slow_perm = dw.slow_perm;
@@ -35766,6 +35938,10 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
             "-slowlev" => slow_lev = req_f64(&mut it, "-slowlev"),
             "-slowcap" => slow_cap = req_f64(&mut it, "-slowcap"),
+            "-ampfast" => amp_fast = req_f64(&mut it, "-ampfast"),
+            "-ampfasthalf" => amp_fast_half = req_f64(&mut it, "-ampfasthalf"),
+            "-ampwhole" => amp_whole = req_f64(&mut it, "-ampwhole"),
+            "-ampequity" => amp_equity = req_f64(&mut it, "-ampequity"),
             "-drawdowncap" => drawdown_cap = req_f64(&mut it, "-drawdowncap"),
             "-slowphi" => slow_phi = req_f64(&mut it, "-slowphi"),
             "-slowperm" => slow_perm = req_f64(&mut it, "-slowperm"),
@@ -36076,6 +36252,10 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         slow_vol,
         slow_lev,
         slow_cap,
+        amp_fast,
+        amp_fast_half,
+        amp_whole,
+        amp_equity,
         drawdown_cap,
         slow_phi,
         slow_perm,
@@ -50403,5 +50583,39 @@ mod collapse_tests {
         assert!(far(&with(&|v| v.drawdown_cap = 1e6)) < 1e-4);
         assert!(far(&with(&|v| v.slow_cap = 1.0)) > 1e-3);
         assert!(far(&with(&|v| v.drawdown_cap = 0.05)) > 1e-3);
+    }
+
+    /// THE AMPLIFIER DIALS are off to the bit at their defaults, a half-life without its gain is
+    /// inert, and each one on moves the path.
+    #[test]
+    fn the_amplifier_dials_are_inert_off_and_each_moves_the_path() {
+        let w = recipe("0.25.1-sp500");
+        assert!(
+            w.amp_fast == 0.0 && w.amp_whole == 0.0 && w.amp_equity == 1.0,
+            "the frozen world carries none of them"
+        );
+        let base = simulate(&w, 20, 7).price;
+        let with = |f: &dyn Fn(&mut World)| {
+            let mut v = w;
+            f(&mut v);
+            simulate(&v, 20, 7).price
+        };
+        let far = |p: &[f64]| {
+            p.iter()
+                .zip(&base)
+                .map(|(x, y)| (x / y).ln().abs())
+                .fold(0.0, f64::max)
+        };
+        assert!(with(&|v| v.amp_fast_half = 3.0) == base);
+        assert!(far(&with(&|v| v.amp_fast = 1.0)) > 1e-3);
+        assert!(far(&with(&|v| v.amp_whole = 0.5)) > 1e-3);
+        assert!(far(&with(&|v| v.amp_equity = 0.5)) > 1e-3);
+        // the half-life is read where the gain is on
+        let fast = with(&|v| v.amp_fast = 1.0);
+        let slower = with(&|v| {
+            v.amp_fast = 1.0;
+            v.amp_fast_half = 10.0;
+        });
+        assert!(fast != slower);
     }
 }

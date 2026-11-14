@@ -6,6 +6,13 @@ subtracted from its zero length: exit 101 in a build with overflow checks on (a 
 rows in a release build. The sample sd now reads `NaN` under two values in both twins, so the rows print `NaN`
 in every build and a client needs no `overflow-checks = false` override for the crate.
 
+**The equity amplifier answers a decline within the week.** Four dials, off by default and bit-identical off, in
+no published world: `-ampfast` adds to the spiral's stress state (half-life 17 sessions) a second state of the same
+one-sided signal at `-ampfasthalf` sessions (5); `-ampwhole` reads a share of that signal on the session's whole
+printed loss in place of the market step's own return; `-ampequity` scales the equity spiral's gain over `-stress`,
+which the bond markets keep. All four are searched, and `slowLev` with them (119 dials; an archive searched under
+114 does not resume). Both twins.
+
 ## v0.25.1 — 2026-11-14
 
 **The collapse bound.** A world may not end its market: at most one history in 200 may hold a 252-session log
