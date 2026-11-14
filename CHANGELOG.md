@@ -1,3 +1,11 @@
+## v0.25.2 — unreleased
+
+**A one-year run no longer panics under overflow checks.** A history too short to form one sector momentum spread
+(`-years 1` on `0.25.1-sp500`, and on `0.25.1-nasdaq` with `-emit`) took the sample sd of an empty list and
+subtracted from its zero length: exit 101 in a build with overflow checks on (a dependency built in dev), `NaN`
+rows in a release build. The sample sd now reads `NaN` under two values in both twins, so the rows print `NaN`
+in every build and a client needs no `overflow-checks = false` override for the crate.
+
 ## v0.25.1 — 2026-11-14
 
 **The collapse bound.** A world may not end its market: at most one history in 200 may hold a 252-session log

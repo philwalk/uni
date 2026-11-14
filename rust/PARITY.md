@@ -143,6 +143,9 @@ is a third reference; the JVM's differ by one ulp on about 2.5 tail draws per mi
 wedge flip, never observed, would desynchronise the stream after it (see
 `numpy_rng_parity.rs`). Making them deterministic would end the NumPy match where
 `exp_det`'s ~2 ulp differ from C's; the decision is twin identity against NumPy identity.
+The tail's deterministic replacement exists and is unused: `ln_1p_strict` / `ln1pStrict` (fdlibm's
+`log1p`, equal to `StrictMath.log1p` to the bit; `test-data/ln1p-parity` holds both twins to it).
+`randn`'s tail stays on the platform call so the paths of published worlds do not move.
 
 One state-level exception is on record, unexplained: on the `0.25.1-nasdaq` recipe of 2026-11-04 (the
 family point, since re-solved; the recipe now installed shows it nowhere) at `-paths 8 -years 40 -seed 7`,

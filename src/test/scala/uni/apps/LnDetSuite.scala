@@ -101,6 +101,75 @@ class LnDetSuite extends FunSuite:
         assertEquals(bitsOf(StrictMath.log(x)), want, s"the fixture's line for $x is not StrictMath.log's")
   }
 
+  /** `ln1pStrict` holds `x` to `StrictMath.log1p` to the bit and to the platform log1p within an ulp. */
+  private def assertStrict1p(x: Double): Unit =
+    val (got, want) = (MarketSim.ln1pStrict(x), StrictMath.log1p(x))
+    if want.isNaN then assert(got.isNaN, s"ln1pStrict($x) = $got")
+    else
+      assertEquals(bitsOf(got), bitsOf(want), f"ln1pStrict($x%s) = 0x${bitsOf(got)}%016X")
+      val native = math.log1p(x)
+      if native.isFinite then assert(math.abs(got - native) <= math.ulp(native), s"x $x: $got vs $native")
+
+  test("ln1pStrict is StrictMath.log1p to the bit") {
+    // SplitMix64: the sampler's arguments -u for u in (0, 1), the same scaled toward 0, sums 1 + x
+    // toward -1 and beside a power of two, bit patterns of either sign and every magnitude, and
+    // subnormals
+    var state = 0x9E3779B97F4A7C15L
+    def next(): Long =
+      state += 0x9E3779B97F4A7C15L
+      val z1 = (state ^ (state >>> 30)) * 0xBF58476D1CE4E5B9L
+      val z2 = (z1 ^ (z1 >>> 27)) * 0x94D049BB133111EBL
+      z2 ^ (z2 >>> 31)
+    def unit(): Double = (next() >>> 11) * (1.0 / 9007199254740992.0)
+    var i = 0
+    while i < 1200000 do
+      val j = i / 6
+      val x = i % 6 match
+        case 0 => -unit()
+        case 1 => -unit() * java.lang.Math.scalb(1.0, -(j % 60))
+        case 2 => -(1.0 - unit() * java.lang.Math.scalb(1.0, -(j % 53)))
+        case 3 => java.lang.Double.longBitsToDouble(next())
+        case 4 => java.lang.Math.scalb(1.0, (j % 64) - 3) * (1.0 + (unit() - 0.5) * java.lang.Math.scalb(1.0, -(j % 40))) - 1.0
+        case _ => java.lang.Double.longBitsToDouble((next() & 0x8000000000000000L) | (next() >>> (12 + j % 52)))
+      assertStrict1p(x)
+      i += 1
+  }
+
+  test("ln1pStrict's domain") {
+    assertEquals(MarketSim.ln1pStrict(-1.0), Double.NegativeInfinity)
+    assert(MarketSim.ln1pStrict(-1.5).isNaN && MarketSim.ln1pStrict(Double.NegativeInfinity).isNaN)
+    assert(MarketSim.ln1pStrict(java.lang.Double.longBitsToDouble(0xBFF0000000000001L)).isNaN)
+    assert(MarketSim.ln1pStrict(Double.NaN).isNaN && MarketSim.ln1pStrict(-Double.NaN).isNaN)
+    assertEquals(MarketSim.ln1pStrict(Double.PositiveInfinity), Double.PositiveInfinity)
+    // a zero keeps its sign, and below 2^-54 the argument is returned
+    assertEquals(bitsOf(MarketSim.ln1pStrict(0.0)), 0L)
+    assertEquals(bitsOf(MarketSim.ln1pStrict(-0.0)), bitsOf(-0.0))
+    Vector(java.lang.Double.MIN_VALUE, -java.lang.Double.MIN_VALUE, 5e-17, -5e-17).foreach: x =>
+      assertEquals(bitsOf(MarketSim.ln1pStrict(x)), bitsOf(x))
+    // 1 + x an exact power of two: k ln2 from the split constant
+    assertEquals(bitsOf(MarketSim.ln1pStrict(1.0)), 0x3FE62E42FEFA39EFL)
+    assertEquals(bitsOf(MarketSim.ln1pStrict(-0.5)), 0xBFE62E42FEFA39EFL)
+    Vector(java.lang.Double.MIN_NORMAL, Double.MaxValue, 9007199254740992.0, 0.41421356237309503,
+           -0.2928932188134524, 1.862645149230957e-9, -1.862645149230957e-9, 5.551115123125783e-17,
+           -0.9999999999999999).foreach(assertStrict1p)
+  }
+
+  test("ln1pStrict reproduces the shared fixture") {
+    // the Rust twin's `det_math_tests` holds `ln_1p_strict` to the same file
+    val p = s"${sys.props.getOrElse("user.dir", ".")}/test-data/ln1p-parity/scala-reference.txt".asPath
+    require(p.isFile, s"missing ${p.posx}")
+    val pairs = p.lines.iterator.map(_.trim).filter(l => l.nonEmpty && !l.startsWith("#")).map(_.split(' ')).toVector
+    assertEquals(pairs.length, 4000)
+    pairs.foreach: f =>
+      val x = java.lang.Double.longBitsToDouble(java.lang.Long.parseUnsignedLong(f(0), 16))
+      val got = MarketSim.ln1pStrict(x)
+      if f(1) == "nan" then assert(got.isNaN && StrictMath.log1p(x).isNaN, s"ln1pStrict($x) = $got")
+      else
+        val want = java.lang.Long.parseUnsignedLong(f(1), 16)
+        assertEquals(bitsOf(got), want, f"ln1pStrict($x%s) = 0x${bitsOf(got)}%016X")
+        assertEquals(bitsOf(StrictMath.log1p(x)), want, s"the fixture's line for $x is not StrictMath.log1p's")
+  }
+
   test("expDet is total") {
     // past the normal range, pinned to the same bits in the Rust twin's `det_math_tests`: the
     // subnormals and the last doubles below overflow are the platform exp's, the ends 0 and +inf

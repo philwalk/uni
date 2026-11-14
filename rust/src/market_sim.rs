@@ -6198,6 +6198,99 @@ pub fn ln_strict(x: f64) -> f64 {
     }
 }
 
+/// The deterministic ln(1 + x): fdlibm's `log1p`, operation for operation in both twins and equal
+/// to Java's `StrictMath.log1p` TO THE BIT. Under one ulp from the true value, and total as the
+/// platform call is: NaN below -1 and for NaN, -inf at -1, +inf at +inf, a zero returned with its
+/// sign. The normal sampler's tail does not call it: that stays on the platform `ln_1p`, so the
+/// paths of published worlds do not move.
+#[must_use]
+pub fn ln_1p_strict(x: f64) -> f64 {
+    // fdlibm's constants, as BIT PATTERNS so the twins' are identical by inspection
+    const LN2_HI: f64 = f64::from_bits(0x3FE6_2E42_FEE0_0000);
+    const LN2_LO: f64 = f64::from_bits(0x3DEA_39EF_3579_3C76);
+    const TWO_THIRDS: f64 = f64::from_bits(0x3FE5_5555_5555_5555);
+    const LP1: f64 = f64::from_bits(0x3FE5_5555_5555_5593);
+    const LP2: f64 = f64::from_bits(0x3FD9_9999_9997_FA04);
+    const LP3: f64 = f64::from_bits(0x3FD2_4924_9422_9359);
+    const LP4: f64 = f64::from_bits(0x3FCC_71C5_1D8E_78AF);
+    const LP5: f64 = f64::from_bits(0x3FC7_4664_96CB_03DE);
+    const LP6: f64 = f64::from_bits(0x3FC3_9A09_D078_C69F);
+    const LP7: f64 = f64::from_bits(0x3FC2_F112_DF3E_5244);
+    // the high word as fdlibm's signed int, sign-extended, and its magnitude
+    let hx = x.to_bits().cast_signed() >> 32;
+    let ax = hx & 0x7fff_ffff;
+    // x < 0.41422, every negative x included
+    let low = hx < 0x3FDA_827A;
+    if low && ax >= 0x3ff0_0000 {
+        return if x == -1.0 {
+            f64::NEG_INFINITY
+        } else {
+            f64::NAN
+        };
+    }
+    if low && ax < 0x3e20_0000 {
+        // |x| < 2^-29, and below 2^-54 the argument is its own log
+        return if ax < 0x3c90_0000 { x } else { x - x * x * 0.5 };
+    }
+    if hx >= 0x7ff0_0000 {
+        return x + x;
+    }
+    // (k, f, hu, c): 1 + x = 2^k (1 + f) with 1 + f in [sqrt(1/2), sqrt(2)), hu zero where
+    // |f| < 2^-20, and c the rounding error of 1 + x relative to it
+    let (k, f, hu, c) = if low && (hx > 0 || (hx < 0 && ax <= 0x3fd2_bec3)) {
+        // -0.2929 < x < 0.41422: x is f itself
+        (0_i64, x, 1_i64, 0.0)
+    } else {
+        // past 2^53 the sum 1 + x is x and carries no rounding error
+        let summed = hx < 0x4340_0000;
+        let u = if summed { 1.0 + x } else { x };
+        // u is positive, so its sign bit is clear and the shifts read fdlibm's hu
+        let ub = u.to_bits();
+        let ku = (ub >> 52).cast_signed() - 1023;
+        let c = if !summed {
+            0.0
+        } else if ku > 0 {
+            (1.0 - (u - x)) / u
+        } else {
+            (x - (u - 1.0)) / u
+        };
+        let hm = ((ub >> 32) & 0x000f_ffff).cast_signed();
+        let lo = ub & 0xffff_ffff;
+        if hm < 0x6a09e {
+            let m = f64::from_bits(((hm | 0x3ff0_0000).cast_unsigned() << 32) | lo);
+            (ku, m - 1.0, hm, c)
+        } else {
+            let m = f64::from_bits(((hm | 0x3fe0_0000).cast_unsigned() << 32) | lo);
+            (ku + 1, m - 1.0, (0x0010_0000 - hm) >> 2, c)
+        }
+    };
+    let dk = k as f64;
+    let hfsq = 0.5 * f * f;
+    if hu == 0 {
+        if f == 0.0 {
+            return if k == 0 {
+                0.0
+            } else {
+                dk * LN2_HI + (c + dk * LN2_LO)
+            };
+        }
+        let r = hfsq * (1.0 - TWO_THIRDS * f);
+        return if k == 0 {
+            f - r
+        } else {
+            dk * LN2_HI - ((r - (dk * LN2_LO + c)) - f)
+        };
+    }
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let r = z * (LP1 + z * (LP2 + z * (LP3 + z * (LP4 + z * (LP5 + z * (LP6 + z * LP7))))));
+    if k == 0 {
+        f - (hfsq - s * (hfsq + r))
+    } else {
+        dk * LN2_HI - ((hfsq - (s * (hfsq + r) + (dk * LN2_LO + c))) - f)
+    }
+}
+
 /// The macro state's share of the recession's onset hazard (see `recess_credit`, `recess_infl`):
 /// exactly 0 with both dials off, so the hazard is bit-identical.
 fn recession_macro_onset(w: &World, lev_on: bool, borrow: f64, lev_slow: f64, infl: f64) -> f64 {
@@ -14478,7 +14571,11 @@ fn pearson_of(x: &[f64], y: &[f64]) -> f64 {
     sxy / (sxx * syy).sqrt()
 }
 
+/// The sample sd; NaN under two values.
 fn sd1(v: &[f64]) -> f64 {
+    if v.len() < 2 {
+        return f64::NAN;
+    }
     let m = mean_of(v);
     (v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (v.len() - 1) as f64).sqrt()
 }
@@ -44159,6 +44256,15 @@ mod record_band_tests {
         };
         let m = sector_momentum(&p, 11, 1, 0);
         assert_eq!(m.spreads.len(), months - 12);
+        // a panel too short to form one spread reads NaN, as a one-year run's does
+        let short = SectorPanel {
+            returns: vec![ind(0.02)[..12].to_vec(), ind(-0.02)[..12].to_vec()],
+            market: vec![0.0; 12],
+            rf: vec![0.0; 12],
+            flows: Vec::new(),
+        };
+        let none = sector_momentum(&short, 11, 1, 0);
+        assert!(none.spreads.is_empty() && none.t.is_nan() && none.mean.is_nan());
         assert!((m.mean - 0.04).abs() < 1e-12 && m.share_positive == 1.0);
         let (band_lo, band_hi) = sector_momentum_band(&m.spreads, 50, 7);
         assert!((band_lo - 0.04).abs() < 1e-12 && (band_hi - 0.04).abs() < 1e-12);
@@ -49272,6 +49378,97 @@ mod det_math_tests {
         assert!(ln_strict(-f64::from_bits(1)).is_nan() && ln_strict(f64::NAN).is_nan());
         assert_eq!(ln_strict(f64::INFINITY), f64::INFINITY);
         assert_eq!(ln_strict(1.0).to_bits(), 0);
+    }
+
+    /// `ln_1p_strict` against `test-data/ln1p-parity`, `StrictMath.log1p`'s results at the same
+    /// inputs: `LnDetSuite` holds the Scala twin to the same file.
+    #[test]
+    fn ln_1p_strict_reproduces_the_shared_fixture() {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../test-data/ln1p-parity/scala-reference.txt"
+        ))
+        .expect("the ln1p fixture");
+        let mut seen = 0;
+        for line in text
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        {
+            let (x, want) = line.trim().split_once(' ').expect("two fields");
+            let x = f64::from_bits(u64::from_str_radix(x, 16).expect("input bits"));
+            let got = ln_1p_strict(x);
+            if want == "nan" {
+                assert!(
+                    got.is_nan(),
+                    "ln_1p_strict({x}) = {got}, NaN in the fixture"
+                );
+            } else {
+                let want = u64::from_str_radix(want, 16).expect("result bits");
+                assert_eq!(
+                    got.to_bits(),
+                    want,
+                    "ln_1p_strict({x}) = {:#018X}",
+                    got.to_bits()
+                );
+            }
+            seen += 1;
+        }
+        assert_eq!(seen, 4000);
+    }
+
+    #[test]
+    fn ln_1p_strict_tracks_the_native_ln_1p() {
+        // SplitMix64: the sampler's arguments -u for u in (0, 1), the same scaled toward 0, sums
+        // 1 + x toward -1, then positive bit patterns of every magnitude
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = || {
+            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let z = (state ^ (state >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        };
+        // windows-gnu's `ln_1p` is itself up to two ulps from the true value past |x| = 0.29,
+        // where `ln_1p_strict` stays under one
+        let bound = if cfg!(all(windows, target_env = "gnu")) {
+            3.0
+        } else {
+            1.0
+        };
+        let mut seen = 0;
+        while seen < 200_000 {
+            let bits = next();
+            let u = (bits >> 11) as f64 / 9_007_199_254_740_992.0;
+            let x = match seen % 4 {
+                0 => -u,
+                1 => -u * f64::from_bits((1023 - (bits & 0x3f)) << 52),
+                2 => -(1.0 - u * f64::from_bits((1023 - (bits & 0x1f)) << 52)),
+                _ => f64::from_bits(bits & 0x7fff_ffff_ffff_ffff),
+            };
+            if x.is_finite() && x > -1.0 && x != 0.0 {
+                let (a, b) = (ln_1p_strict(x), x.ln_1p());
+                let ulp = f64::from_bits(b.abs().to_bits() + 1) - b.abs();
+                assert!((a - b).abs() <= bound * ulp, "x {x}: {a} vs {b}");
+                seen += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn ln_1p_strict_domain() {
+        assert_eq!(ln_1p_strict(-1.0), f64::NEG_INFINITY);
+        assert!(ln_1p_strict(-1.5).is_nan() && ln_1p_strict(f64::NEG_INFINITY).is_nan());
+        assert!(ln_1p_strict(f64::from_bits(0xBFF0_0000_0000_0001)).is_nan());
+        assert!(ln_1p_strict(f64::NAN).is_nan() && ln_1p_strict(-f64::NAN).is_nan());
+        assert_eq!(ln_1p_strict(f64::INFINITY), f64::INFINITY);
+        // a zero keeps its sign, and below 2^-54 the argument is returned
+        assert_eq!(ln_1p_strict(0.0).to_bits(), 0);
+        assert_eq!(ln_1p_strict(-0.0).to_bits(), (-0.0_f64).to_bits());
+        for x in [f64::from_bits(1), -f64::from_bits(1), 5e-17, -5e-17] {
+            assert_eq!(ln_1p_strict(x).to_bits(), x.to_bits());
+        }
+        // 1 + x an exact power of two: k ln2 from the split constant
+        assert_eq!(ln_1p_strict(1.0).to_bits(), 0x3FE6_2E42_FEFA_39EF);
+        assert_eq!(ln_1p_strict(-0.5).to_bits(), 0xBFE6_2E42_FEFA_39EF);
     }
 
     /// `exp_det` past the normal range, pinned to the same bits in `LnDetSuite`: the subnormals

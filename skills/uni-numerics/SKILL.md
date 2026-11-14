@@ -129,6 +129,9 @@ than 1 ulp. Both sides therefore keep their native fast path, and `exp`, `log` a
 - A natural log of data in a reader or a statistic: `MarketSim.lnStrict` / `ln_strict`,
   fdlibm's log, equal to `StrictMath.log` to the bit. `lnDet` / `ln_det` is the
   simulation's and returns NaN at 0.
+- A `log1p` the twins must agree on: `MarketSim.ln1pStrict` / `ln_1p_strict`, fdlibm's
+  `log1p`, equal to `StrictMath.log1p` to the bit. `randn`'s tail does not use it yet: it
+  stays on the platform call so published worlds' paths do not move.
 - `floor(x + 0.5)`, written out. Java's `round` and Rust's differ on negative halves,
   and `rint` is banker's rounding.
 

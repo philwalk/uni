@@ -3719,6 +3719,70 @@ object MarketSim:
         else if k == 0L then f - s * (f - r)
         else dk * Ln2Hi - ((s * (f - r) - dk * Ln2Lo) - f)
 
+  /** The deterministic ln(1 + x): fdlibm's `log1p`, operation for operation in both twins and
+    * equal to `StrictMath.log1p` TO THE BIT.  Under one ulp from the true value, and total as the
+    * platform call is: NaN below -1 and for NaN, -inf at -1, +inf at +inf, a zero returned with
+    * its sign.  The normal sampler's tail does not call it: that stays on the platform `log1p`, so
+    * the paths of published worlds do not move. */
+  def ln1pStrict(x: Double): Double =
+    // the high word as fdlibm's signed int, sign-extended, and its magnitude
+    val hx = java.lang.Double.doubleToRawLongBits(x) >> 32
+    val ax = hx & 0x7fffffffL
+    // x < 0.41422, every negative x included
+    val low = hx < 0x3FDA827AL
+    if low && ax >= 0x3ff00000L then (if x == -1.0 then Double.NegativeInfinity else Double.NaN)
+    // |x| < 2^-29, and below 2^-54 the argument is its own log
+    else if low && ax < 0x3e200000L then (if ax < 0x3c900000L then x else x - x * x * 0.5)
+    else if hx >= 0x7ff00000L then x + x
+    else
+      // fdlibm's constants, as BIT PATTERNS so the twins' are identical by inspection
+      val Ln2Hi     = java.lang.Double.longBitsToDouble(0x3FE62E42FEE00000L)
+      val Ln2Lo     = java.lang.Double.longBitsToDouble(0x3DEA39EF35793C76L)
+      val TwoThirds = java.lang.Double.longBitsToDouble(0x3FE5555555555555L)
+      val Lp1       = java.lang.Double.longBitsToDouble(0x3FE5555555555593L)
+      val Lp2       = java.lang.Double.longBitsToDouble(0x3FD999999997FA04L)
+      val Lp3       = java.lang.Double.longBitsToDouble(0x3FD2492494229359L)
+      val Lp4       = java.lang.Double.longBitsToDouble(0x3FCC71C51D8E78AFL)
+      val Lp5       = java.lang.Double.longBitsToDouble(0x3FC7466496CB03DEL)
+      val Lp6       = java.lang.Double.longBitsToDouble(0x3FC39A09D078C69FL)
+      val Lp7       = java.lang.Double.longBitsToDouble(0x3FC2F112DF3E5244L)
+      // (k, f, hu, c): 1 + x = 2^k (1 + f) with 1 + f in [sqrt(1/2), sqrt(2)), hu zero where
+      // |f| < 2^-20, and c the rounding error of 1 + x relative to it
+      val (k, f, hu, c) =
+        // -0.2929 < x < 0.41422: x is f itself
+        if low && (hx > 0L || (hx < 0L && ax <= 0x3fd2bec3L)) then (0L, x, 1L, 0.0)
+        else
+          // past 2^53 the sum 1 + x is x and carries no rounding error
+          val summed = hx < 0x43400000L
+          val u  = if summed then 1.0 + x else x
+          // u is positive, so its sign bit is clear and the shifts read fdlibm's hu
+          val ub = java.lang.Double.doubleToRawLongBits(u)
+          val ku = (ub >>> 52) - 1023L
+          val c0 =
+            if !summed then 0.0
+            else if ku > 0L then (1.0 - (u - x)) / u
+            else (x - (u - 1.0)) / u
+          val hm = (ub >>> 32) & 0x000fffffL
+          val lo = ub & 0xffffffffL
+          if hm < 0x6a09eL then
+            (ku, java.lang.Double.longBitsToDouble(((hm | 0x3ff00000L) << 32) | lo) - 1.0, hm, c0)
+          else
+            (ku + 1L, java.lang.Double.longBitsToDouble(((hm | 0x3fe00000L) << 32) | lo) - 1.0,
+             (0x00100000L - hm) >> 2, c0)
+      val dk   = k.toDouble
+      val hfsq = 0.5 * f * f
+      if hu == 0L then
+        if f == 0.0 then (if k == 0L then 0.0 else dk * Ln2Hi + (c + dk * Ln2Lo))
+        else
+          val r = hfsq * (1.0 - TwoThirds * f)
+          if k == 0L then f - r else dk * Ln2Hi - ((r - (dk * Ln2Lo + c)) - f)
+      else
+        val s = f / (2.0 + f)
+        val z = s * s
+        val r = z * (Lp1 + z * (Lp2 + z * (Lp3 + z * (Lp4 + z * (Lp5 + z * (Lp6 + z * Lp7))))))
+        if k == 0L then f - (hfsq - s * (hfsq + r))
+        else dk * Ln2Hi - ((hfsq - (s * (hfsq + r) + (dk * Ln2Lo + c))) - f)
+
   /** tanh from `expDet` via (e^2x - 1)/(e^2x + 1), so the twins agree to the bit; past +-20 the
     * guard returns the sign exactly (1 - tanh(20) ~ 8e-18, below one ulp of 1.0).  Both squash
     * sites use it -- the cap term and the momentum crowd's `trendPos`. */
@@ -13841,18 +13905,23 @@ object MarketSim:
       s = s + a(i)
       i += 1
     s / (until - from)
+  /** The sample sd; NaN under two values. */
   private def sd1(v: Seq[Double]): Double =
-    val m = meanOf(v)
-    math.sqrt(v.foldLeft(0.0)((a, x) => a + (x - m) * (x - m)) / (v.length - 1))
+    if v.length < 2 then Double.NaN
+    else
+      val m = meanOf(v)
+      math.sqrt(v.foldLeft(0.0)((a, x) => a + (x - m) * (x - m)) / (v.length - 1))
   /** `sd1` of `a`'s first `n` values. */
   private def sd1Of(a: Array[Double], n: Int): Double =
-    val m = meanOfRange(a, 0, n)
-    var s = 0.0
-    var i = 0
-    while i < n do
-      s = s + (a(i) - m) * (a(i) - m)
-      i += 1
-    math.sqrt(s / (n - 1))
+    if n < 2 then Double.NaN
+    else
+      val m = meanOfRange(a, 0, n)
+      var s = 0.0
+      var i = 0
+      while i < n do
+        s = s + (a(i) - m) * (a(i) - m)
+        i += 1
+      math.sqrt(s / (n - 1))
   /** Pearson's correlation of the first `n` values of two series. */
   private def pearsonOf(x: Array[Double], y: Array[Double], n: Int): Double =
     val mx = meanOfRange(x, 0, n); val my = meanOfRange(y, 0, n)
