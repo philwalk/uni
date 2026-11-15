@@ -1,17 +1,33 @@
 ## v0.25.2 — unreleased
 
+**`0.25.2-sp500`: both vol coupling rows inside the pool.** The 0.25.1 S&P recipe re-solved locally with the
+equity amplifier's dials, `slowLev` and the first-leg break searched (`-ampfast` 0.35 at 3.9 sessions, `-ampwhole`
+0.51, `-ampequity` 0.53, `-slowlev` 0.89; the break at depth 0.040, size 0.028, 12 sessions, bought back over 74),
+both coupling rows held and the yield-curve dials at the 0.25.1 values. Its set, `0.25.2-sp500.json` (42 members,
+member 0 the recipe), against the 0.25.1 set's 90: the ledger 31.40 against 31.54 (−0.14 [−0.92, +0.88]), the
+whitened surprise −37.0 [−49.8, −23.7] at 42 members each, `vol coupling monthly corr` at 5.8% of the pool beyond
+the record (1.7%) and `vol coupling quarterly corr` at 6.1% (2.2%), no set miss, the three release tests passing
+against the whole set and against 42-member subsets of it, every member inside the collapse bound. `0.25.1-sp500`
+and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
+
+**The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a
+proposal with probability P (at least one) and keeps the rest at the parent's value; `-holdprice W` adds W times a
+`-hold` row's distance past its bar to a read's score in place of refusing the candidate. Both off by default and
+bit-identical off. From a recipe at its plateau, 12 of 12 first candidates were feasible under `-subset 0.08
+-holdprice 20` against 2 of 11 without. Rust harness only.
+
 **A one-year run no longer panics under overflow checks.** A history too short to form one sector momentum spread
 (`-years 1` on `0.25.1-sp500`, and on `0.25.1-nasdaq` with `-emit`) took the sample sd of an empty list and
 subtracted from its zero length: exit 101 in a build with overflow checks on (a dependency built in dev), `NaN`
 rows in a release build. The sample sd now reads `NaN` under two values in both twins, so the rows print `NaN`
 in every build and a client needs no `overflow-checks = false` override for the crate.
 
-**The equity amplifier answers a decline within the week.** Four dials, off by default and bit-identical off, in
-no published world: `-ampfast` adds to the spiral's stress state (half-life 17 sessions) a second state of the same
-one-sided signal at `-ampfasthalf` sessions (5); `-ampwhole` reads a share of that signal on the session's whole
+**The equity amplifier answers a decline within the week.** Four dials, off by default and bit-identical off, carried
+by `0.25.2-sp500` alone: `-ampfast` adds to the spiral's stress state (half-life 17 sessions) a second state of the
+same one-sided signal at `-ampfasthalf` sessions (5); `-ampwhole` reads a share of that signal on the session's whole
 printed loss in place of the market step's own return; `-ampequity` scales the equity spiral's gain over `-stress`,
-which the bond markets keep. All four are searched, and `slowLev` with them (119 dials; an archive searched under
-114 does not resume). Both twins.
+which the bond markets keep. All four are searched, and `slowLev` with them (119 dials; an archive searched under 114
+does not resume). Both twins.
 
 ## v0.25.1 — 2026-11-14
 

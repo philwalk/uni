@@ -214,7 +214,7 @@ class Row65DialsSuite extends FunSuite:
     MarketSim.Releases.foreach((v, w) => assert(off(w), s"release $v"))
     // the vol line's solve carries them (PLAN row 65): the S&P recipes from 0.25.0 on, the Nasdaq's
     // from 0.25.1 (the drawdown term alone)
-    val on = Set("0.25.0-sp500", "0.25.1-sp500", "0.25.1-nasdaq")
+    val on = Set("0.25.0-sp500", "0.25.1-sp500", "0.25.1-nasdaq", "0.25.2-sp500")
     MarketSim.Recipes.foreach((n, w, _) => assertEquals(off(w), !on.contains(n), s"recipe $n"))
   }
 

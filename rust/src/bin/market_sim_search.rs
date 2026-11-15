@@ -920,6 +920,11 @@ struct Objective {
     /// from, because seeding sets where an archive starts and the loss where it ends. The seed
     /// worlds are exempt, as they are from `-gap`.
     hold: Vec<(&'static str, f64)>,
+    /// THE HELD ROWS PRICED (`-holdprice W`, 0 off): a held row past its bar adds W times the
+    /// excess distance to a read's score in place of refusing the candidate. A refusal at the bar
+    /// turns away half the children of a parent that sits on it, on read noise alone; a row with
+    /// no reading is refused either way.
+    hold_price: f64,
     /// THE STAGED READ (`-stage P`): the first P paths are read alone, and a candidate they reject
     /// is rejected there; one they pass reads the rest, and the whole is the unstaged read bit for
     /// bit, because path k is a function of the world, the horizon, the seed and k alone
@@ -963,6 +968,7 @@ impl Objective {
             classes: ms::gate_default(),
             watch: Vec::new(),
             hold: Vec::new(),
+            hold_price: 0.0,
             stage: 0,
             stage_check: false,
             project_row: None,
@@ -984,6 +990,7 @@ impl Objective {
             classes: self.classes.clone(),
             watch: self.gap.clone(),
             hold: Vec::new(),
+            hold_price: 0.0,
             stage: 0,
             stage_check: false,
             project_row: self.project_row,
@@ -1004,6 +1011,7 @@ impl Objective {
             classes: self.classes.clone(),
             watch: self.watch.clone(),
             hold: self.hold.clone(),
+            hold_price: self.hold_price,
             stage: 0,
             stage_check: false,
             project_row: self.project_row,
@@ -1817,17 +1825,20 @@ fn read_paths(
         && obj.hold.iter().any(|(nm, _)| ms::LEDGER_ROWS.contains(nm)))
     .then(|| ms::ledger_histories(anchors, main));
     // the held rows' distances on this read, in the judge's units: past a bar is a failed gate
-    let hold_miss: Vec<&'static str> = if gated {
+    let hold_read: Vec<(&'static str, Option<f64>)> = if gated {
         obj.hold
             .iter()
-            .filter(|(nm, bar)| {
-                hold_distance(anchors, nm, &hr, &st, lh.as_deref()).is_none_or(|d| d > *bar)
+            .map(|(nm, bar)| {
+                (
+                    *nm,
+                    hold_distance(anchors, nm, &hr, &st, lh.as_deref()).map(|d| d - *bar),
+                )
             })
-            .map(|(nm, _)| *nm)
             .collect()
     } else {
         Vec::new()
     };
+    let (hold_miss, hold_cost) = hold_verdict(obj.hold_price, &hold_read);
     // THE MEMBERSHIP RULE is not one read's to decide: the record is placed once among every
     // read's histories pooled (`placed_together`). A read within its bounds -- the gates, the gap
     // and the held rows -- keeps its history rows for it, so a rejected candidate never pays for
@@ -1899,6 +1910,7 @@ fn read_paths(
             .map_or_else(|| crps.iter().map(|(_, c)| c).sum::<f64>(), |l| l.1)
             + dead_units * fid_fail.len() as f64
             + regress.iter().map(|(_, e)| e).sum::<f64>()
+            + hold_cost
     } else {
         dead_sum(&scored, dead)
     };
@@ -2245,6 +2257,8 @@ fn with_settings_before(prior: &mut HashMap<String, String>) {
         ("candidateSeeds", "path-stride"),
         ("noiseReads", "reps"),
         ("hold", "(none)"),
+        ("holdPrice", "0"),
+        ("subset", "1"),
         ("fix", "(none)"),
         ("gateClasses", "realism,mechanism"),
         ("gates", "search-ensemble"),
@@ -2588,6 +2602,7 @@ fn objective_digest(
     noregress: Option<(&str, &[(&'static str, f64)])>,
     gap: &[&str],
     hold: &[(&'static str, f64)],
+    hold_price: f64,
     yardstick: &[(&'static str, f64)],
     record_name: &str,
     ledger: &Ledger,
@@ -2616,6 +2631,10 @@ fn objective_digest(
     // written only when a row is held, so an archive built before `-hold` keeps its digest
     if !hold.is_empty() {
         let _ = writeln!(text, "hold|{}", hold_text(hold));
+    }
+    // written only when the held rows are priced, so an archive of refused holds keeps its digest
+    if hold_price != 0.0 {
+        let _ = writeln!(text, "holdprice|{}", g8(hold_price));
     }
     // the membership rule and the score's units: an archive built under another rule is refused
     let _ = writeln!(text, "placement|{}{record_name}", g8(ms::PLACEMENT_ALPHA));
@@ -3622,6 +3641,12 @@ fn usage(msg: &str) -> ! {
                 ;   generation reads one passing candidate once more, for the seed noise alone
   -sigma S      ; mutation sd as a fraction of each dial's range (default 0.07; 0.20 breaks),
                 ;   the news rate's in ln(1 + rate)
+  -subset P     ; the share of the free dials a proposal steps (default 1, every one): each is
+                ;   stepped with probability P and kept at the parent's value otherwise, at least
+                ;   one stepped; a step of every dial at once moves a hundred a child's gain does
+                ;   not need
+  -holdprice W  ; price a -hold row past its bar at W times the excess distance, added to the
+                ;   read's score, in place of refusing the candidate (default 0: refused)
   -keep N       ; archive size cap (default 40)
   -sep D        ; minimum separation between members in normalised dial space (default 0.12)
   -bar M        ; THE QUALITY BAR: a feasible candidate enters only if its score is at most M
@@ -3787,6 +3812,10 @@ struct Cfg {
     noregress: String,
     gap: String,
     hold: String,
+    /// the price of a held row's excess distance (`-holdprice`, 0: a refusal at the bar)
+    hold_price: f64,
+    /// the share of the free dials a proposal steps (`-subset`, 1: every one)
+    subset: f64,
     /// dials held at the parent's value (`-fix`): read off the record, never searched
     fix: String,
     /// searched dials moved on every seed world before the search starts (`-seedset`)
@@ -3851,6 +3880,8 @@ fn defaults() -> Cfg {
         noregress: String::new(),
         gap: String::new(),
         hold: String::new(),
+        hold_price: 0.0,
+        subset: 1.0,
         fix: String::new(),
         seed_set: String::new(),
         gate: "realism,mechanism".into(),
@@ -3912,6 +3943,8 @@ fn parse_args() -> Cfg {
             "-noregress" => c.noregress = need(&mut i, "-noregress"),
             "-gate" => c.gate = need(&mut i, "-gate"),
             "-hold" => c.hold = need(&mut i, "-hold"),
+            "-holdprice" => c.hold_price = fnum(&need(&mut i, "-holdprice"), "-holdprice"),
+            "-subset" => c.subset = fnum(&need(&mut i, "-subset"), "-subset"),
             "-gap" => c.gap = need(&mut i, "-gap"),
             "-fix" => c.fix = need(&mut i, "-fix"),
             "-seedset" => c.seed_set = need(&mut i, "-seedset"),
@@ -4006,6 +4039,12 @@ fn main() {
     }
     if c.sigma <= 0.0 {
         usage("-sigma wants a positive fraction");
+    }
+    if !(c.subset > 0.0 && c.subset <= 1.0) {
+        usage("-subset wants a share in (0, 1]");
+    }
+    if !(c.hold_price >= 0.0 && c.hold_price.is_finite()) {
+        usage("-holdprice wants a price at or above 0");
     }
     if c.pop < 1 {
         usage("-pop wants at least 1");
@@ -4197,6 +4236,7 @@ fn main() {
         classes: ms::gate_default(),
         watch: Vec::new(),
         hold: Vec::new(),
+        hold_price: 0.0,
         stage: 0,
         stage_check: false,
         project_row: None,
@@ -4536,6 +4576,7 @@ fn main() {
         classes: ms::parse_gate(&c.gate),
         watch: Vec::new(),
         hold,
+        hold_price: c.hold_price,
         stage: c.stage.max(c.stage_check),
         stage_check: c.stage_check > 0,
         project_row: project.map(|(_, row, _)| row),
@@ -4582,6 +4623,7 @@ fn main() {
                 .map(|r| (noregress_name.as_str(), r)),
             &obj.gap,
             &obj.hold,
+            obj.hold_price,
             &yardstick,
             &record_name,
             &obj.ledger,
@@ -4707,6 +4749,8 @@ fn main() {
             },
         ),
         ("hold".into(), hold_text(&obj.hold)),
+        ("holdPrice".into(), g8(obj.hold_price)),
+        ("subset".into(), g8(c.subset)),
         (
             "fix".into(),
             if c.fix.trim().is_empty() {
@@ -5407,6 +5451,9 @@ fn main() {
                 let parent = pool[rng.next_bounded_u32(pool.len() as u32) as usize].clone();
                 let along = factor.as_ref().filter(|_| rng.next_f64() < c.cov);
                 let z: Vec<f64> = (0..rs.len()).map(|_| rng.randn()).collect();
+                // THE STEPPED DIALS (`-subset`): drawn only under a share below 1, so the stream
+                // of a search stepping every dial is the one before it
+                let step = stepped_dials(c.subset, &fixed, rng);
                 let child = admissible(
                     &world_for(&parent.name),
                     (0..rs.len())
@@ -5418,7 +5465,7 @@ fn main() {
                                 }
                                 s
                             });
-                            if fixed[i] {
+                            if fixed[i] || !step[i] {
                                 parent.dials[i]
                             } else if let Some((_, _, target)) = project.filter(|p| p.0 == i) {
                                 // the parent's miss on the row, closed along the slope; the draw is
@@ -6487,6 +6534,7 @@ mod noise_tests {
             classes: ms::parse_gate("realism,mechanism"),
             watch: Vec::new(),
             hold: Vec::new(),
+            hold_price: 0.0,
             stage: 0,
             stage_check: false,
             project_row: Some("return per vol"),
@@ -6562,6 +6610,91 @@ mod noise_tests {
     }
 }
 
+/// THE HELD ROWS' VERDICT on one read, from each row's distance past its bar (`None`: no
+/// reading): the rows that refuse the candidate and the cost added to its score. Unpriced
+/// (`price` 0) a row past its bar refuses and nothing is added; priced, it adds `price` times the
+/// excess and only a row without a reading refuses.
+fn hold_verdict(price: f64, over: &[(&'static str, Option<f64>)]) -> (Vec<&'static str>, f64) {
+    let refused = over
+        .iter()
+        .filter(|(_, o)| o.is_none_or(|o| o > 0.0 && price == 0.0))
+        .map(|(nm, _)| *nm)
+        .collect();
+    let cost = if price == 0.0 {
+        0.0
+    } else {
+        price
+            * over
+                .iter()
+                .map(|(_, o)| o.map_or(0.0, |o| o.max(0.0)))
+                .sum::<f64>()
+    };
+    (refused, cost)
+}
+
+/// THE DIALS A PROPOSAL STEPS (`-subset`): every dial at a share of 1, with no draw taken; below
+/// it each free dial with that probability, and one free dial drawn where none came up.
+fn stepped_dials(share: f64, fixed: &[bool], rng: &mut NumPyRng) -> Vec<bool> {
+    if share >= 1.0 {
+        return vec![true; fixed.len()];
+    }
+    let mut step: Vec<bool> = fixed
+        .iter()
+        .map(|f| !*f && rng.next_f64() < share)
+        .collect();
+    if !step.iter().any(|s| *s) {
+        let free: Vec<usize> = (0..fixed.len()).filter(|i| !fixed[*i]).collect();
+        if !free.is_empty() {
+            step[free[rng.next_bounded_u32(free.len() as u32) as usize]] = true;
+        }
+    }
+    step
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::*;
+
+    /// A priced hold charges the excess and refuses only a row without a reading; unpriced, the
+    /// row past its bar refuses and the score is untouched.
+    #[test]
+    fn a_priced_hold_charges_the_excess_in_place_of_refusing() {
+        let over = [("a", Some(0.05)), ("b", Some(-0.02)), ("c", None)];
+        assert_eq!(hold_verdict(0.0, &over), (vec!["a", "c"], 0.0));
+        let (refused, cost) = hold_verdict(20.0, &over);
+        assert_eq!(refused, vec!["c"]);
+        assert!((cost - 1.0).abs() < 1e-12);
+        assert_eq!(hold_verdict(20.0, &[("b", Some(-0.02))]), (vec![], 0.0));
+    }
+
+    /// A share of 1 steps every dial and takes no draw; a share below it steps free dials only,
+    /// about that share of them, and never none.
+    #[test]
+    fn a_subset_steps_free_dials_only_and_at_least_one() {
+        let fixed: Vec<bool> = (0..100).map(|i| i % 10 == 0).collect();
+        let mut a = NumPyRng::new(7);
+        let mut b = NumPyRng::new(7);
+        assert!(stepped_dials(1.0, &fixed, &mut a).iter().all(|s| *s));
+        assert_eq!(a.next_f64().to_bits(), b.next_f64().to_bits());
+        let mut total = 0;
+        for _ in 0..200 {
+            let step = stepped_dials(0.1, &fixed, &mut a);
+            assert!(step.iter().zip(&fixed).all(|(s, f)| !(*s && *f)));
+            let n = step.iter().filter(|s| **s).count();
+            assert!(n >= 1);
+            total += n;
+        }
+        assert!((1500..2100).contains(&total), "{total}");
+        for _ in 0..50 {
+            let n = stepped_dials(1e-9, &fixed, &mut a)
+                .iter()
+                .filter(|s| **s)
+                .count();
+            assert_eq!(n, 1);
+        }
+    }
+}
+
 #[cfg(test)]
 mod gate_tests {
     use super::*;
@@ -6617,6 +6750,7 @@ mod watch_tests {
             classes: ms::parse_gate("realism"),
             watch: Vec::new(),
             hold: Vec::new(),
+            hold_price: 0.0,
             stage: 0,
             stage_check: false,
             project_row: None,
@@ -6908,6 +7042,7 @@ mod nan_read_tests {
             classes: ms::parse_gate("realism,mechanism"),
             watch: Vec::new(),
             hold: Vec::new(),
+            hold_price: 0.0,
             stage: 0,
             stage_check: false,
             project_row: None,

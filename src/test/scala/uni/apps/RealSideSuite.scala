@@ -145,7 +145,7 @@ class RealSideSuite extends FunSuite:
   test("one expectation takes the inflation surprise out of the real yield") {
     MarketSim.Releases.foreach((v, w) => assert(w.ext.yieldAnchor == 0.0, s"release $v"))
     // the one-expectation form is the 0.25.1 recipes' (searched); every world before them carries 0
-    MarketSim.Recipes.foreach((n, w, _) => assertEquals(w.ext.yieldAnchor > 0.0, n.startsWith("0.25.1-"), s"recipe $n"))
+    MarketSim.Recipes.foreach((n, w, _) => assertEquals(w.ext.yieldAnchor > 0.0, MarketSim.recipeVersion(n) >= "0.25.1", s"recipe $n"))
     assert(MarketSim.OptionalWorldKeys.exists(_._1 == "yieldAnchor"))
     val w0 = MarketSim.namedWorld("0.25.0-sp500").map(_._1).getOrElse(fail("recipe"))
     val w  = w0.copy(ext = w0.ext.copy(tips = 8.0))

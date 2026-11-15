@@ -2227,6 +2227,7 @@ pub fn recipes() -> Vec<(&'static str, World, &'static str)> {
     rows.extend(rows_0246(nq_0244));
     rows.extend(rows_0250(nq_0244));
     rows.extend(rows_0251(nq_0244));
+    rows.extend(rows_0252());
     rows
 }
 
@@ -2511,6 +2512,123 @@ fn recipe_0251_nasdaq(mut w: World) -> World {
     w.leg_break_days = 9.0558234;
     w.leg_break_back = 70.027203;
     w
+}
+
+/// `0.25.2-sp500` (2026-11-15), member 0 of `0.25.2-sp500.json`: the 0.25.1 S&P recipe re-solved
+/// locally with the equity amplifier's four dials (`amp_fast` 0.35 at a half-life of 3.9 sessions,
+/// `amp_whole` 0.51, `amp_equity` 0.53), `slow_lev` 0.89 and the first-leg break (depth 0.040,
+/// size 0.028, 12 sessions, bought back over 74) searched, both vol coupling rows held, and the
+/// yield-curve dials at the 0.25.1 values. Its 42-member set 31.40 against the 0.25.1 set's 31.54,
+/// -0.14 [-0.92, +0.88], the whitened surprise -37.0 [-49.8, -23.7] at 42 members each; `vol
+/// coupling monthly corr` and `vol coupling quarterly corr` back inside the pool (5.8% and 6.1% of
+/// it beyond the record, from 1.7% and 2.2%), no set miss, every member inside the collapse bound.
+fn recipe_0252_sp500(mut w: World) -> World {
+    w.trend_share = 0.12526992;
+    w.depth = 17.256097;
+    w.stress = 3.2511975;
+    w.amp_equity = 0.53492844;
+    w.amp_fast = 0.35000000;
+    w.amp_fast_half = 3.9276531;
+    w.amp_whole = 0.51035441;
+    w.drift = 0.14192022;
+    w.fund_vol = 0.030000000;
+    w.vol_of_vol = 0.022228071;
+    w.leverage = 0.055540265;
+    w.down_shock = 0.015637363;
+    w.jump_skew = 1.0524817;
+    w.jump_var = 0.10795992;
+    w.news_rate = 4.9454641;
+    w.news_size = 0.018592642;
+    w.news_lev = 4.7898283;
+    w.news_revert = 0.38151724;
+    w.news_scale = 0.48087121;
+    w.news_bond = 0.31445068;
+    w.news_bond_skip = 0.0084798552;
+    w.credit_regime = 0.31759504;
+    w.credit_regime_rate = 1.4346309;
+    w.noise_skew = 0.63925110;
+    w.news_flip = 0.53245776;
+    w.value_pull = 0.15246159;
+    w.recovery_drag = 0.0000000;
+    w.recovery_floor = 0.23519609;
+    w.boom_rate = 2.2433967;
+    w.boom_size = 0.76678077;
+    w.boom_len = 14.406416;
+    w.recess_rate = 0.30656454;
+    w.recess_size = 0.29235410;
+    w.recess_len = 1.3178496;
+    w.recess_recover = 0.49780979;
+    w.recess_news = 1.1692218;
+    w.recess_vol = 0.0053831959;
+    w.recess_reprice = 0.95817420;
+    w.recess_base = 0.53536275;
+    w.recess_shape = 2.1938179;
+    w.overshoot = 0.31384323;
+    w.leg_break_depth = 0.039658787;
+    w.leg_break_size = 0.028299413;
+    w.leg_break_days = 12.010799;
+    w.leg_break_back = 73.948757;
+    w.overshoot_rate = 0.19262276;
+    w.recess_rec_mult = 1.6811025;
+    w.recess_credit = 13.576562;
+    w.regime_drift = 0.00085427779;
+    w.drift_sd = 0.013785033;
+    w.boom_fade = 6.3995843;
+    w.delev_rate = 1.0349660;
+    w.delev_from = 2.4751418;
+    w.delev_size = 0.28961040;
+    w.delev_len = 0.086722803;
+    w.vol_pull = 2.7509748;
+    w.belief_share = 0.96938351;
+    w.belief_years = 3.2943739;
+    w.belief_leak = 0.33392315;
+    w.cap_years = 0.055405702;
+    w.cycle_sd = 0.11142811;
+    w.cycle_years = 17.782944;
+    w.crowd_impact = 0.046922881;
+    w.crowd_adjust = 0.76197326;
+    w.cpi_noise = 0.0061692570;
+    w.defl_prob = 0.0076643664;
+    w.defl_size = 0.046487920;
+    w.spike_rate = 0.43415005;
+    w.spike_neg = 0.62931461;
+    w.spike_size = 0.035833407;
+    w.cpi_noise_level = 0.76006884;
+    w.value_cap = 0.0073904111;
+    w.value_cap_fall = 0.0040663538;
+    w.recess_spread = 0.086824176;
+    w.recess_transient = 0.31112353;
+    w.easing = 0.15000000;
+    w.refuge = 0.072897040;
+    w.refuge_days = 1.0219377;
+    w.lev_gain = 3.8615277;
+    w.noise_scale = 1.1868418;
+    w.decline_vol = 0.44690174;
+    w.decline_vol_half = 6.7683857;
+    w.drawdown_vol = 2.0646007;
+    w.decline_vol_attack = 0.93515513;
+    w.drawdown_cap = 8.3945339;
+    w.bust_amp = 0.17438406;
+    w.slow_share = 0.60866803;
+    w.slow_cap = 3.2005794;
+    w.slow_vol = 1.0729769;
+    w.slow_lev = 0.89479970;
+    w.slow_perm = 0.33752598;
+    w.slow_beta = 0.78642782;
+    w.infl_size = 0.063510181;
+    w.discount = 5.5365551;
+    w.discount_ref = 1.6734554;
+    w.margin = 0.0077003522;
+    w
+}
+
+/// The 0.25.2 recipe.
+fn rows_0252() -> Vec<(&'static str, World, &'static str)> {
+    vec![(
+        "0.25.2-sp500",
+        recipe_0252_sp500(recipe_0251_sp500(recipe_0250_sp500(v0_24_6_sp500()))),
+        "sp500",
+    )]
 }
 
 /// The 0.25.1 recipes.
@@ -42293,7 +42411,7 @@ mod real_side_tests {
         // the one-expectation form is the 0.25.1 recipes' (searched); every world before them
         // carries 0
         for (n, w, _) in recipes() {
-            let on = n.starts_with("0.25.1-");
+            let on = recipe_version(n) >= "0.25.1";
             assert_eq!(w.yield_anchor > 0.0, on, "recipe {n}");
         }
         assert!(OPTIONAL_WORLD_KEYS.iter().any(|(k, _)| *k == "yieldAnchor"));
@@ -48004,6 +48122,7 @@ mod basket_ruler_tests {
                     "0.24.6-sp500",
                     "0.25.0-sp500",
                     "0.25.1-sp500",
+                    "0.25.2-sp500",
                 ]
                 .contains(&n)
             {
@@ -48487,6 +48606,7 @@ mod sector_channel_tests {
                 "0.24.6-sp500",
                 "0.25.0-sp500",
                 "0.25.1-sp500",
+                "0.25.2-sp500",
             ]
             .contains(&n);
             assert_eq!(w.sectors > 0, carries, "recipe {n}");
@@ -48734,7 +48854,7 @@ mod sector_channel_tests {
         let mut worlds: Vec<(&str, World)> = releases();
         worlds.extend(recipes().into_iter().map(|(n, w, _)| (n, w)));
         for (n, w) in &worlds {
-            if *n == "0.25.1-sp500" {
+            if ["0.25.1-sp500", "0.25.2-sp500"].contains(n) {
                 assert!(
                     w.sector_beta_lift == 0.06
                         && w.sector_idio_spread == 0.25
@@ -49065,13 +49185,14 @@ mod valuation_cycle_tests {
     }
 
     /// The first-leg break on the Nasdaq recipe, four seeds of 100 years: the share of the
-    /// declines of 20% that reach it on their first leg rises. Off in every frozen world but
-    /// `0.25.1-nasdaq`; with the depth at 0 its size and sessions change nothing; refused on
+    /// declines of 20% that reach it on their first leg rises. Off in every world but
+    /// `0.25.1-nasdaq` and `0.25.2-sp500`; with the depth at 0 its size and sessions change nothing; refused on
     /// without a session to sell or buy back in.
     #[test]
     fn the_leg_break_completes_declines_on_their_first_leg() {
         for (n, w, _) in recipes() {
-            assert!((w.leg_break_depth > 0.0) == (n == "0.25.1-nasdaq"), "{n}");
+            let on = ["0.25.1-nasdaq", "0.25.2-sp500"].contains(&n);
+            assert!((w.leg_break_depth > 0.0) == on, "{n}");
         }
         let (_, recipe, _) = recipes()
             .into_iter()
@@ -50232,7 +50353,13 @@ mod lin_vol_tests {
         for (n, w, _) in recipes() {
             assert_eq!(
                 off(&w),
-                !["0.25.0-sp500", "0.25.1-sp500", "0.25.1-nasdaq"].contains(&n),
+                ![
+                    "0.25.0-sp500",
+                    "0.25.1-sp500",
+                    "0.25.1-nasdaq",
+                    "0.25.2-sp500"
+                ]
+                .contains(&n),
                 "recipe {n}"
             );
         }
