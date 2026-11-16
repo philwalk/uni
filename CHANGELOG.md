@@ -3,11 +3,11 @@
 **`0.25.2-sp500`: both vol coupling rows inside the pool.** The 0.25.1 S&P recipe re-solved locally with the
 equity amplifier's dials, `slowLev` and the first-leg break searched (`-ampfast` 0.35 at 3.9 sessions, `-ampwhole`
 0.51, `-ampequity` 0.53, `-slowlev` 0.89; the break at depth 0.040, size 0.028, 12 sessions, bought back over 74),
-both coupling rows held and the yield-curve dials at the 0.25.1 values. Its set, `0.25.2-sp500.json` (42 members,
-member 0 the recipe), against the 0.25.1 set's 90: the ledger 31.40 against 31.54 (−0.14 [−0.92, +0.88]), the
-whitened surprise −37.0 [−49.8, −23.7] at 42 members each, `vol coupling monthly corr` at 5.8% of the pool beyond
+both coupling rows held and the yield-curve dials at the 0.25.1 values. Its set, `0.25.2-sp500.json` (75 members,
+member 0 the recipe), against the 0.25.1 set's 90: the ledger 31.14 against 31.54 (−0.40 [−1.04, +0.35]), the
+whitened surprise −31.7 [−40.9, −22.5] at 75 members each, `vol coupling monthly corr` at 5.6% of the pool beyond
 the record (1.7%) and `vol coupling quarterly corr` at 6.1% (2.2%), no set miss, the three release tests passing
-against the whole set and against 42-member subsets of it, every member inside the collapse bound. `0.25.1-sp500`
+against the whole set and against 75-member subsets of it, every member inside the collapse bound. `0.25.1-sp500`
 and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
 
 **The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a

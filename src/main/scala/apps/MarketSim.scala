@@ -2910,9 +2910,9 @@ object MarketSim:
     * four dials (`ampFast` 0.35 at a half-life of 3.9 sessions, `ampWhole` 0.51, `ampEquity` 0.53),
     * `slowLev` 0.89 and the first-leg break (depth 0.040, size 0.028, 12 sessions, bought back over
     * 74) searched, both vol coupling rows held, and the yield-curve dials at the 0.25.1 values.  Its
-    * 42-member set 31.40 against the 0.25.1 set's 31.54, -0.14 [-0.92, +0.88], the whitened surprise
-    * -37.0 [-49.8, -23.7] at 42 members each; `vol coupling monthly corr` and `vol coupling quarterly
-    * corr` back inside the pool (5.8% and 6.1% of it beyond the record, from 1.7% and 2.2%), no set
+    * 75-member set 31.14 against the 0.25.1 set's 31.54, -0.40 [-1.04, +0.35], the whitened surprise
+    * -31.7 [-40.9, -22.5] at 75 members each; `vol coupling monthly corr` and `vol coupling quarterly
+    * corr` back inside the pool (5.6% and 6.1% of it beyond the record, from 1.7% and 2.2%), no set
     * miss, every member inside the collapse bound.  The literal is the Rust twin's
     * `recipe_0252_sp500`, field for field. */
   val Recipes0252: Vector[(String, World, String)] =

@@ -2518,9 +2518,9 @@ fn recipe_0251_nasdaq(mut w: World) -> World {
 /// locally with the equity amplifier's four dials (`amp_fast` 0.35 at a half-life of 3.9 sessions,
 /// `amp_whole` 0.51, `amp_equity` 0.53), `slow_lev` 0.89 and the first-leg break (depth 0.040,
 /// size 0.028, 12 sessions, bought back over 74) searched, both vol coupling rows held, and the
-/// yield-curve dials at the 0.25.1 values. Its 42-member set 31.40 against the 0.25.1 set's 31.54,
-/// -0.14 [-0.92, +0.88], the whitened surprise -37.0 [-49.8, -23.7] at 42 members each; `vol
-/// coupling monthly corr` and `vol coupling quarterly corr` back inside the pool (5.8% and 6.1% of
+/// yield-curve dials at the 0.25.1 values. Its 75-member set 31.14 against the 0.25.1 set's 31.54,
+/// -0.40 [-1.04, +0.35], the whitened surprise -31.7 [-40.9, -22.5] at 75 members each; `vol
+/// coupling monthly corr` and `vol coupling quarterly corr` back inside the pool (5.6% and 6.1% of
 /// it beyond the record, from 1.7% and 2.2%), no set miss, every member inside the collapse bound.
 fn recipe_0252_sp500(mut w: World) -> World {
     w.trend_share = 0.12526992;

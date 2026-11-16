@@ -307,7 +307,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (32 me
 `0.25.1-nasdaq.json` (47), member 0 the recipe itself, every member one the set loop admitted under the
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
-and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (42 members), replaces the S&P's: both vol
+and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (75 members), replaces the S&P's: both vol
 coupling rows inside its pool and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
 sampler; the 0.24.6 sets (and the 0.24.5 sets, which ran low on return per vol) stay as published. The
@@ -2941,9 +2941,9 @@ the worlds to pin in place of the 0.24.5 recipes.
 equity amplifier's four dials (`-ampfast` 0.35 at `-ampfasthalf` 3.9 sessions, `-ampwhole` 0.51, `-ampequity`
 0.53), `-slowlev` 0.89 and the first-leg break (`-legbreakdepth` 0.040, `-legbreaksize` 0.028, 12 sessions,
 bought back over 74) searched, both vol coupling rows held, and the yield-curve dials at the 0.25.1 values. Its
-42-member set scores 31.40 against the 0.25.1 set's 31.54 (−0.14 [−0.92, +0.88]) with the whitened surprise
-−37.0 [−49.8, −23.7] at 42 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are back
-inside the pool (5.8% and 6.1% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every
+75-member set scores 31.14 against the 0.25.1 set's 31.54 (−0.40 [−1.04, +0.35]) with the whitened surprise
+−31.7 [−40.9, −22.5] at 75 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are back
+inside the pool (5.6% and 6.1% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every
 member is inside the collapse bound. The world to pin in place of `0.25.1-sp500`.
 
 **`0.25.1-sp500` and `0.25.1-nasdaq`** are each member 0 of its `0.25.1` set: the 0.25.0 recipe below under
