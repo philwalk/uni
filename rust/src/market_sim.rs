@@ -12301,7 +12301,7 @@ fn gbm_depth_share(rung: f64, vol_pct: f64, ret_vol: f64) -> f64 {
     if vol_pct <= 0.0 {
         f64::NAN
     } else {
-        (-2.0 * ret_vol * ln_strict(1.0 / (1.0 - rung)) / (vol_pct / 100.0)).exp()
+        exp_det(-2.0 * ret_vol * ln_strict(1.0 / (1.0 - rung)) / (vol_pct / 100.0))
     }
 }
 
@@ -13040,13 +13040,14 @@ pub fn vol_exit_resamples(
 /// In order: the volatility exit's surface (`VOL_EXIT_GRID`, each point's 1x edge then its 3x
 /// edge, the production pair being `VOL_STATE_ROWS`' own), its parts at the production thresholds
 /// (`vol_exit_parts`), the coupling of the volatility with the price (`vol_coupling_of`), the
-/// correction rate (`declines_of`) and the vol process (`vol_process_of`), read on the set's
+/// correction rate (`declines_of`), the vol process (`vol_process_of`) and the run-up's volatility
+/// (`runup_vol_ratio_of`), read on the set's
 /// volatility-state window (`Anchors::vol_state_window`), the model on each history of that length
 /// (`ledger_histories`); then the one-day reversion (`lag1_demeaned` of the daily log returns,
 /// ruled 2026-10-23), read on the record after `UNLAG_CUT` alone, where the lag correction leaves
 /// no lag-1 to read, and on each history of that many sessions (`LedgerRecords::lag1_sessions`).
-/// The records in `ledgerrows-2026-11-02.tsv`.
-pub const LEDGER_ROWS: [&str; 38] = [
+/// The records in `ledgerrows-2026-11-17.tsv`.
+pub const LEDGER_ROWS: [&str; 39] = [
     "vol-exit 1x edge 1.0/1.5 pts/yr",
     "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr",
@@ -13084,12 +13085,13 @@ pub const LEDGER_ROWS: [&str; 38] = [
     "log vol autocorr 12m",
     "z beyond 3 sds calm/high",
     "vol state p99 %",
+    "run-up vol ratio",
     "return lag-1 autocorr",
 ];
 /// The ledger rows' families, as `LEDGER_ROWS` lays them out: the surface, the parts, the coupling,
 /// the declines, the vol process's innovation and level, the level's persistence, the state
-/// profile, the one-day reversion.
-pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 8] = [
+/// profile, the run-up's volatility, the one-day reversion.
+pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 9] = [
     0..14,
     14..24,
     24..27,
@@ -13098,10 +13100,11 @@ pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 8] = [
     33..35,
     35..37,
     37..38,
+    38..39,
 ];
 /// The ledger rows read on the volatility-state window (`ledger_readings_of`): all but the
 /// one-day reversion.
-pub const LEDGER_STATE_ROWS: usize = 37;
+pub const LEDGER_STATE_ROWS: usize = 38;
 /// THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
 /// trailing sd.
 pub const VOL_EXIT_GRID: [(f64, f64); 7] = [
@@ -13475,6 +13478,46 @@ fn vol_state_profile_of(r: &[f64]) -> [f64; 2] {
     [ratio, p99]
 }
 
+/// THE RUN-UP'S VOLATILITY (`LEDGER_ROWS`' eighth family, 2026-11-17): the root mean square daily
+/// log return of the sessions that open within 10% of the running peak with the 252 sessions
+/// before them up more than 0.15 (log), over that of the other sessions that open within 10% of
+/// the peak. The state is the prior close's, the peak the window's own from its first session, and
+/// the first 252 sessions are left out. The S&P record's near-peak time is as volatile outside a
+/// run-up as inside one; the Nasdaq's run-ups are the more volatile. NaN where either group holds
+/// under 252 sessions.
+fn runup_vol_ratio_of(r: &[f64]) -> f64 {
+    // ln 0.9
+    const NEAR: f64 = -0.105_360_515_657_826_3;
+    const RUN: f64 = 0.15;
+    let mut lp = Vec::with_capacity(r.len() + 1);
+    lp.push(0.0_f64);
+    for x in r {
+        lp.push(lp[lp.len() - 1] + x);
+    }
+    let mut peak = f64::NEG_INFINITY;
+    let (mut n_run, mut s_run, mut n_other, mut s_other) = (0usize, 0.0_f64, 0usize, 0.0_f64);
+    for t in 0..r.len() {
+        if lp[t] > peak {
+            peak = lp[t];
+        }
+        if t < DAYS_PER_YEAR || lp[t] - peak <= NEAR {
+            continue;
+        }
+        if lp[t] - lp[t - DAYS_PER_YEAR] > RUN {
+            n_run += 1;
+            s_run += r[t] * r[t];
+        } else {
+            n_other += 1;
+            s_other += r[t] * r[t];
+        }
+    }
+    if n_run < DAYS_PER_YEAR || n_other < DAYS_PER_YEAR {
+        f64::NAN
+    } else {
+        ((s_run / n_run as f64) / (s_other / n_other as f64)).sqrt()
+    }
+}
+
 /// The ledger rows read on the volatility-state window (`LEDGER_STATE_ROWS`) on one record or
 /// path's volatility-state sessions.
 #[must_use]
@@ -13487,6 +13530,7 @@ pub fn ledger_readings_of(d: &[VolStateDay]) -> [f64; LEDGER_STATE_ROWS] {
     out[27] = declines_of(&r);
     out[28..35].copy_from_slice(&vol_process_of(&r));
     out[35..37].copy_from_slice(&vol_state_profile_of(&r));
+    out[37] = runup_vol_ratio_of(&r);
     out
 }
 
@@ -13555,7 +13599,7 @@ pub fn ledger_lag1_resamples(
     block_resamples(r, block_years, resamples, seed, |x| [ledger_lag1_of(x)])
 }
 
-/// THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-02.tsv`): a set's reading of every `LEDGER_ROWS`
+/// THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-17.tsv`): a set's reading of every `LEDGER_ROWS`
 /// row, and the banded rows' resamples and joint bands, which they are judged by (`model@`): the
 /// coupling's, the vol process's innovation and level, the state profile's and the one-day
 /// reversion's; the surface, the parts, the declines and the level's persistence are judged by
@@ -13563,7 +13607,7 @@ pub fn ledger_lag1_resamples(
 /// `lag1_sessions` is the record's session count after `UNLAG_CUT`, the length the model's
 /// histories of the reversion are read at.
 pub struct LedgerRecords {
-    pub record: [f64; 38],
+    pub record: [f64; 39],
     pub bands: [RecordBand; 11],
     pub lag1_sessions: usize,
 }
@@ -13574,7 +13618,7 @@ const NASDAQ_LEDGER: LedgerRecords = LedgerRecords {
         1.144072, 8.408481, 1.057782, 9.765416, 0.673300, 6.302301, 50.038610, 15.615003,
         45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
         -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
-        252.624621, 0.680897, 0.283904, 2.956044, 68.378600, -0.056147,
+        252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, -0.056147,
     ],
     bands: [
         RecordBand {
@@ -13714,7 +13758,7 @@ const SP500_LEDGER: LedgerRecords = LedgerRecords {
         -0.216482, 0.698917, -0.302807, 0.922389, 0.237333, 1.701461, 25.069084, 5.311153,
         45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
         -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
-        84.839119, 0.657588, 0.238687, 3.089888, 44.921773, -0.078768,
+        84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, -0.078768,
     ],
     bands: [
         RecordBand {
@@ -37911,7 +37955,7 @@ mod bubble_ramp_tests {
     }
 }
 
-/// THE LEDGER ROWS (`LEDGER_ROWS`, `ledgerrows-2026-11-02.tsv`): the shipped records re-derived from
+/// THE LEDGER ROWS (`LEDGER_ROWS`, `ledgerrows-2026-11-17.tsv`): the shipped records re-derived from
 /// the fixture; the surface's reader at the production pair is `vol_exit_of`'s to the bit; the
 /// parts, the coupling, the declines, the vol process and the ruin rule on series built to show
 /// them; and the rows never reach the placement.
@@ -37920,7 +37964,7 @@ mod ledger_row_tests {
     use super::*;
 
     fn fixture() -> Vec<Vec<String>> {
-        std::fs::read_to_string("../test-data/equity-anchors/ledgerrows-2026-11-02.tsv")
+        std::fs::read_to_string("../test-data/equity-anchors/ledgerrows-2026-11-17.tsv")
             .expect("fixture")
             .lines()
             .filter(|l| !(l.starts_with('#') || l.trim().is_empty()))
@@ -37945,7 +37989,7 @@ mod ledger_row_tests {
                 let num = |i: usize| r[i].parse::<f64>().expect("number");
                 assert_eq!(r[1], LEDGER_ROWS[k], "{set}: row order");
                 assert_eq!(rec.record[k].to_bits(), num(ri).to_bits(), "{set} {}", r[1]);
-                let banded = [2, 4, 6, 7]
+                let banded = [2, 4, 6, 8]
                     .iter()
                     .any(|&f| LEDGER_FAMILIES[f].contains(&k));
                 assert_eq!(
@@ -38135,6 +38179,26 @@ mod ledger_row_tests {
         assert_eq!(ledger_readings_of(&d)[27].to_bits(), (40.0f64).to_bits());
         // a calm path has none
         assert_eq!(declines_of(&[0.0004; 2520]), 0.0);
+    }
+
+    #[test]
+    fn the_run_up_vol_ratio_reads_the_run_ups_sessions_over_the_other_near_peak_ones() {
+        // four years rising 0.2 a year at +-1% a day, then four flat years at +-0.5%: the run-up
+        // sessions are the first block's after its first year and the quarter after it
+        let step = |k: usize, drift: f64, size: f64| {
+            drift + if k.is_multiple_of(2) { size } else { -size }
+        };
+        let mut r: Vec<f64> = (0..1008).map(|k| step(k, 0.2 / 252.0, 0.01)).collect();
+        r.extend((0..1008).map(|k| step(k, 0.0, 0.005)));
+        let x = runup_vol_ratio_of(&r);
+        assert!(x > 1.2 && x < 2.0, "{x}");
+        // the same volatility in both states reads 1
+        let mut flat: Vec<f64> = (0..1008).map(|k| step(k, 0.2 / 252.0, 0.005)).collect();
+        flat.extend((0..1008).map(|k| step(k, 0.0, 0.005)));
+        assert!((runup_vol_ratio_of(&flat) - 1.0).abs() < 0.02);
+        // a state under a year of sessions is not read
+        assert!(runup_vol_ratio_of(&r[..1100]).is_nan());
+        assert!(runup_vol_ratio_of(&[0.0004; 100]).is_nan());
     }
 
     #[test]

@@ -7632,7 +7632,7 @@ object MarketSim:
     * this volatility and return per unit volatility.  Closed form; nothing here is fitted. */
   def gbmDepthShare(rung: Double, volPct: Double, retVol: Double): Double =
     if volPct <= 0.0 then Double.NaN
-    else math.exp(-2.0 * retVol * lnStrict(1.0 / (1.0 - rung)) / (volPct / 100.0))
+    else expDet(-2.0 * retVol * lnStrict(1.0 / (1.0 - rung)) / (volPct / 100.0))
 
   /** What a real equity fund of this volatility and return spends more than `rung` below its peak.
     * NaN where the correction is non-positive -- below ~2% volatility for the deep rung, far under
@@ -12854,12 +12854,13 @@ object MarketSim:
     * unit's p.  In order: the volatility exit's surface (`VolExitGrid`, each point's 1x edge then
     * its 3x edge, the production pair being `VolStateRows`' own), its parts at the production
     * thresholds (`volExitParts`), the coupling of the volatility with the price (`volCouplingOf`),
-    * the correction rate (`declinesOf`), the vol process (`volProcessOf`) and the state profile
-    * (`volStateProfileOf`), read on the set's volatility-state window (`Anchors.volStateWindow`), the
+    * the correction rate (`declinesOf`), the vol process (`volProcessOf`), the state profile
+    * (`volStateProfileOf`) and the run-up's volatility (`runupVolRatioOf`), read on the set's
+    * volatility-state window (`Anchors.volStateWindow`), the
     * model on each history of that length (`ledgerHistories`); then the one-day reversion
     * (`lag1Demeaned` of the daily log returns, ruled 2026-10-23), read on the record after
     * `UnlagCut` alone, where the lag correction leaves no lag-1 to read, and on each history of that
-    * many sessions (`LedgerRecords.lag1Sessions`).  The records in `ledgerrows-2026-11-02.tsv`. */
+    * many sessions (`LedgerRecords.lag1Sessions`).  The records in `ledgerrows-2026-11-17.tsv`. */
   val LedgerRows: Vector[String] = Vector(
     "vol-exit 1x edge 1.0/1.5 pts/yr", "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr", "vol-exit 3x edge 1.0/2.0 pts/yr",
@@ -12875,16 +12876,17 @@ object MarketSim:
     "vol coupling monthly corr", "vol coupling quarterly corr", "up-day vol slope in falls",
     "declines 10%+ a century", "z beyond 3 sds %", "z beyond 4 sds %", "log vol sd",
     "vol doubling months %", "sessions beyond 5% a century", "log vol autocorr 1m",
-    "log vol autocorr 12m", "z beyond 3 sds calm/high", "vol state p99 %", "return lag-1 autocorr")
+    "log vol autocorr 12m", "z beyond 3 sds calm/high", "vol state p99 %", "run-up vol ratio",
+    "return lag-1 autocorr")
   /** The ledger rows' families, as `LedgerRows` lays them out: the surface, the parts, the
     * coupling, the declines, the vol process's innovation and level, the level's persistence, the
-    * state profile, the one-day reversion. */
+    * state profile, the run-up's volatility, the one-day reversion. */
   val LedgerFamilies: Vector[Range] =
     Vector(0 until 14, 14 until 24, 24 until 27, 27 until 28, 28 until 33, 33 until 35, 35 until 37,
-           37 until 38)
+           37 until 38, 38 until 39)
   /** The ledger rows read on the volatility-state window (`ledgerReadingsOf`): all but the one-day
     * reversion. */
-  val LedgerStateRows: Int = 37
+  val LedgerStateRows: Int = 38
   /** THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
     * trailing sd. */
   val VolExitGrid: Vector[(Double, Double)] = Vector(
@@ -13119,12 +13121,42 @@ object MarketSim:
       val p99   = sz(order((99 * m + 99) / 100 - 1))._1 * math.sqrt(DaysPerYear.toDouble) * 100.0
       Vector(ratio, p99)
 
+  /** THE RUN-UP'S VOLATILITY (`LedgerRows`' eighth family, 2026-11-17): the root mean square daily
+    * log return of the sessions that open within 10% of the running peak with the 252 sessions
+    * before them up more than 0.15 (log), over that of the other sessions that open within 10% of
+    * the peak.  The state is the prior close's, the peak the window's own from its first session,
+    * and the first 252 sessions are left out.  The S&P record's near-peak time is as volatile
+    * outside a run-up as inside one; the Nasdaq's run-ups are the more volatile.  NaN where either
+    * group holds under 252 sessions. */
+  private[apps] def runupVolRatioOf(r: Array[Double]): Double =
+    val Near = -0.1053605156578263 // ln 0.9
+    val Run  = 0.15
+    val n    = r.length
+    val lp   = new Array[Double](n + 1)
+    var i    = 0
+    while i < n do
+      lp(i + 1) = lp(i) + r(i)
+      i += 1
+    var peak = Double.NegativeInfinity
+    var nRun = 0; var sRun = 0.0; var nOther = 0; var sOther = 0.0
+    var t = 0
+    while t < n do
+      if lp(t) > peak then peak = lp(t)
+      if t >= DaysPerYear && lp(t) - peak > Near then
+        if lp(t) - lp(t - DaysPerYear) > Run then
+          nRun += 1; sRun += r(t) * r(t)
+        else
+          nOther += 1; sOther += r(t) * r(t)
+      t += 1
+    if nRun < DaysPerYear || nOther < DaysPerYear then Double.NaN
+    else math.sqrt((sRun / nRun) / (sOther / nOther))
+
   /** The ledger rows read on the volatility-state window (`LedgerStateRows`) on one record or path's
     * volatility-state sessions. */
   def ledgerReadingsOf(d: IndexedSeq[VolStateDay]): Vector[Double] =
     val r = d.iterator.map(_.logRet).toArray
     (volExitLedgerOf(d.map(_.exit)) ++ volCouplingOf(r) :+ declinesOf(r)) ++ volProcessOf(r) ++
-      volStateProfileOf(r)
+      volStateProfileOf(r) :+ runupVolRatioOf(r)
 
   /** `ledgerReadingsOf` on one-year-block resamples of a record's sessions, each session's inputs
     * kept together: the blocks and stream `volStateResamples` draws. */
@@ -13278,7 +13310,7 @@ object MarketSim:
                           blockYears: Option[Int] = None): Vector[Vector[Double]] =
     blockResamplesOf(r, DaysPerYear * blockYears.getOrElse(1), resamples, seed, x => Vector(ledgerLag1Of(x)))
 
-  /** THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-02.tsv`): a set's reading of every `LedgerRows`
+  /** THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-17.tsv`): a set's reading of every `LedgerRows`
     * row, and the banded rows' resamples and joint bands, which they are judged by (`model@`): the
     * coupling's, the vol process's innovation and level, the state profile's and the one-day
     * reversion's; the surface, the parts, the declines and the level's persistence are judged by
@@ -13291,7 +13323,7 @@ object MarketSim:
            1.144072, 8.408481, 1.057782, 9.765416, 0.673300, 6.302301, 50.038610, 15.615003,
            45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
            -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
-           252.624621, 0.680897, 0.283904, 2.956044, 68.378600, -0.056147),
+           252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, -0.056147),
     Vector(
       RecordBand("vol coupling monthly corr", -0.285806,
         Vector(-0.438744, -0.349199, -0.321547, -0.306346, -0.295727, -0.287780, -0.280582, -0.274135, -0.268252, -0.262672, -0.257282, -0.251589, -0.246370, -0.240769, -0.234748, -0.228774, -0.222070, -0.214887, -0.206354, -0.195977, -0.180039, -0.150391, -0.068181),
@@ -13333,7 +13365,7 @@ object MarketSim:
            -0.216482, 0.698917, -0.302807, 0.922389, 0.237333, 1.701461, 25.069084, 5.311153,
            45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
            -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
-           84.839119, 0.657588, 0.238687, 3.089888, 44.921773, -0.078768),
+           84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, -0.078768),
     Vector(
       RecordBand("vol coupling monthly corr", -0.410259,
         Vector(-0.514408, -0.458895, -0.432567, -0.418702, -0.409166, -0.401332, -0.394956, -0.388631, -0.383192, -0.377522, -0.372199, -0.367235, -0.362233, -0.357082, -0.351696, -0.345887, -0.339617, -0.332519, -0.324695, -0.314595, -0.298006, -0.268016, -0.190260),

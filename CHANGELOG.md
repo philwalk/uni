@@ -1,11 +1,19 @@
 ## v0.25.2 — unreleased
 
+**The run-up's volatility in the ledger.** One ledger row, `run-up vol ratio` (`ledgerrows-2026-11-17.tsv`, replacing
+`ledgerrows-2026-11-02.tsv`; the 38 earlier rows unchanged): the root mean square daily log return of the sessions
+that open within 10% of the running peak with the 252 sessions before them up more than 0.15 (log), over that of
+the other sessions that open within 10% of the peak, on the volatility-state window. The records read 1.018 (CRSP
+1954-2026) and 1.179 (HiTec + QQQ); the row is judged by where the record falls among the model's histories. Both
+twins.
+
 **A random stream is the same on every platform.** The normal sampler's tail draw (about 1 in 3,900) took its
 logarithm from the platform's math library, which on Windows differs from Linux's in the last digit on some inputs.
 It now goes through `ln_1p_strict` (Rust, moved to `numpy_rng` and re-exported from `market_sim`) and
 `StrictMath.log1p` (Scala), equal to the bit, so a Windows and a Linux build print identical history rows. Against
 0.25.1 a path can differ in its last digits (4 of 80 hundred-year histories on Windows, at most 7e-13 relative; the
-`-validate` text unchanged).
+`-validate` text unchanged). The depth rows' random-walk share (`equity d5 / d10 / d20 vs real`) takes its
+exponential from the deterministic `exp_det` in both twins, where the platform's left the twins an ulp apart.
 
 **`0.25.2-nasdaq`: more 10%+ declines inside booms.** The 0.25.1 Nasdaq recipe re-solved locally with the boom's
 volatility searched (`-boomvol` 0.43 between `-boomvollo` 0.20 and `-boomvolhi` 0.45) and both vol coupling rows

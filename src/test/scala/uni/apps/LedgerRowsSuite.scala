@@ -3,7 +3,7 @@ package uni.apps
 import munit.FunSuite
 import uni.*
 
-/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-11-02.tsv`): the shipped records are the
+/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-11-17.tsv`): the shipped records are the
   * fixture's, and the state profile's reader places spikes by their state.  The Rust twin carries
   * the same checks in `ledger_row_tests`, against the same file. */
 class LedgerRowsSuite extends FunSuite:
@@ -20,7 +20,7 @@ class LedgerRowsSuite extends FunSuite:
   def bits(x: Double): Long = java.lang.Double.doubleToRawLongBits(x)
 
   test("the shipped records are the fixture's") {
-    val rows = fixture("ledgerrows-2026-11-02.tsv")
+    val rows = fixture("ledgerrows-2026-11-17.tsv")
     assume(rows.nonEmpty, "fixture not present in this tree (source tarball?)")
     val head = rows.head
     def col(name: String): Int =
@@ -36,7 +36,7 @@ class LedgerRowsSuite extends FunSuite:
         def num(i: Int): Double = r(i).toDouble
         assertEquals(r(1), MarketSim.LedgerRows(k), s"$set: row order")
         assertEquals(bits(rec.record(k)), bits(num(ri)), s"$set ${r(1)}")
-        val banded = Vector(2, 4, 6, 7).exists(f => MarketSim.LedgerFamilies(f).contains(k))
+        val banded = Vector(2, 4, 6, 8).exists(f => MarketSim.LedgerFamilies(f).contains(k))
         assertEquals(rec.bands.exists(_.name == MarketSim.LedgerRows(k)), banded,
           s"$set ${r(1)}: the coupling, the innovation and level, the state profile and the reversion are the banded rows")
         rec.bands.find(_.name == MarketSim.LedgerRows(k)).foreach { b =>
@@ -75,6 +75,21 @@ class LedgerRowsSuite extends FunSuite:
     val want = math.sqrt(v) * math.sqrt(252.0) * 100.0
     assert(math.abs(both(1) - want) < 1e-9, s"p99 ${both(1)} against $want")
     assert(MarketSim.volStateProfileOf(bothR.take(25)).forall(_.isNaN))
+  }
+
+  test("the run-up vol ratio reads the run-up's sessions over the other near-peak ones") {
+    // four years rising 0.2 a year at +-1% a day, then four flat years at +-0.5%: the run-up
+    // sessions are the first block's after its first year and the quarter after it
+    def step(k: Int, drift: Double, size: Double) = drift + (if k % 2 == 0 then size else -size)
+    val r = Array.tabulate(1008)(k => step(k, 0.2 / 252.0, 0.01)) ++ Array.tabulate(1008)(k => step(k, 0.0, 0.005))
+    val x = MarketSim.runupVolRatioOf(r)
+    assert(x > 1.2 && x < 2.0, s"$x")
+    // the same volatility in both states reads 1
+    val flat = Array.tabulate(1008)(k => step(k, 0.2 / 252.0, 0.005)) ++ Array.tabulate(1008)(k => step(k, 0.0, 0.005))
+    assert(math.abs(MarketSim.runupVolRatioOf(flat) - 1.0) < 0.02)
+    // a state under a year of sessions is not read
+    assert(MarketSim.runupVolRatioOf(r.take(1100)).isNaN)
+    assert(MarketSim.runupVolRatioOf(Array.fill(100)(0.0004)).isNaN)
   }
 
   test("the volume's detrend is the trailing median's, the session included") {
