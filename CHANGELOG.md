@@ -1,5 +1,20 @@
 ## v0.25.2 — unreleased
 
+**Fewer up days in a bear state.** Two dials, off by default and bit-identical off, in no published world:
+`-bearnews K` scales the news channel's event rate and its compensator by 1 − K × bear, and `-bearflip K` the day
+flip's share of the compensator the same way (the lift pays what the flips no longer do, so the mean holds). Bear is
+the place of the log drawdown from the running peak between 0.05 and 0.15 times the place of the trailing year's log
+return between 0 and −0.10, on the price before the session. The news channel pays for its down jumps with up days;
+at full strength on the unsolved 0.25.2 recipes `up-day share in a bear state %` reads 51.9 from 53.4 against the
+S&P record's 50.7 and 51.7 from 53.0 against the Nasdaq's 50.3. Both are searched (124 dials; an archive searched
+under 122 does not resume). Both twins.
+
+**The bear state's up-day share in the ledger.** One ledger row, `up-day share in a bear state %`
+(`ledgerrows-2026-11-17.tsv`): rising sessions as a percent of the sessions that moved, over the sessions that open
+10% or more below the running peak with the 252 sessions before them down, on the volatility-state window. The
+records read 50.70 (CRSP 1954-2026) and 50.32 (HiTec + QQQ) against 53.9 and 52.9 over all sessions; the row is
+judged by where the record falls among the model's histories. Both twins.
+
 **The run-up's volatility in the ledger.** One ledger row, `run-up vol ratio` (`ledgerrows-2026-11-17.tsv`, replacing
 `ledgerrows-2026-11-02.tsv`; the 38 earlier rows unchanged): the root mean square daily log return of the sessions
 that open within 10% of the running peak with the 252 sessions before them up more than 0.15 (log), over that of

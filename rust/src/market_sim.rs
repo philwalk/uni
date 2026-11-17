@@ -440,6 +440,12 @@ const LEG_BREAK_RALLY: f64 = 0.07696;
 
 /// `World::boom_vol`: the sessions of the trailing return the boom is read on
 const BOOM_VOL_SESSIONS: usize = 252;
+/// THE BEAR STATE (`World::bear_news`, `World::bear_flip`): the sessions of its trailing return, the
+/// log drawdown from the running peak where it starts and where it is whole, and the trailing log
+/// loss where it is whole (it starts at none).
+const BEAR_SESSIONS: usize = 252;
+const BEAR_DRAWDOWN: (f64, f64) = (0.05, 0.15);
+const BEAR_YEAR_LOSS: f64 = 0.10;
 
 /// THE FIRST-LEG BREAK's state (`World::leg_break_depth`): the running peak of the log price, the
 /// low since it, whether the decline's first leg is over or its break has fired, and the
@@ -793,7 +799,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 185] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 187] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1013,6 +1019,18 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 185] = [
         refused(
             w.boom_vol_lo.is_nan() || w.boom_vol_hi.is_nan() || w.boom_vol_hi <= w.boom_vol_lo,
             "-boomvolhi wants a run-up above -boomvollo",
+        )
+    },
+    |w| {
+        refused(
+            !(0.0..=1.0).contains(&w.bear_news),
+            "-bearnews is a share in [0, 1]",
+        )
+    },
+    |w| {
+        refused(
+            !(0.0..=1.0).contains(&w.bear_flip),
+            "-bearflip is a share in [0, 1]",
         )
     },
     |w| non_neg_refusal("-slowbeta", w.slow_beta),
@@ -1525,6 +1543,8 @@ pub fn default_world() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -1700,6 +1720,8 @@ fn v0_19_2() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -2010,6 +2032,8 @@ fn v0_24_1() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.3,
         slow_beta: 0.55,
@@ -3842,6 +3866,8 @@ fn v0_23_0() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4038,6 +4064,8 @@ fn v0_22_1() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4236,6 +4264,8 @@ fn v0_22_0() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4434,6 +4464,8 @@ fn v0_21_0() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4592,6 +4624,8 @@ fn v0_20_0() -> World {
         boom_vol: 0.0,
         boom_vol_lo: 0.15,
         boom_vol_hi: 0.45,
+        bear_news: 0.0,
+        bear_flip: 0.0,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -5485,6 +5519,18 @@ pub struct World {
     pub boom_vol_lo: f64,
     /// the trailing year's log return where it is whole (`-boomvolhi`, 0.45)
     pub boom_vol_hi: f64,
+    /// THE BEAR STATE'S NEWS (`-bearnews`, 0 off): the news channel's event rate and its
+    /// compensator scaled by 1 - bear_news * bear, `bear` the place of the log drawdown from the
+    /// running peak between 0.05 and 0.15 times the place of the trailing year's log return
+    /// between 0 and -0.10, read on the price before the session. The news channel pays for its
+    /// down jumps with up days, in a decline as anywhere; both records rise on half the sessions
+    /// of a bear state (50.2-50.9%) against 53-54% of all sessions, and a world without the dial
+    /// reads 53.0-53.4 there. A share in [0, 1]; 0 is bit-identical.
+    pub bear_news: f64,
+    /// THE BEAR STATE'S DAY FLIP (`-bearflip`, 0 off): the day flip's share of the compensator
+    /// (`news_flip`) scaled by 1 - bear_flip * bear, the lift paying what the flips no longer do,
+    /// so the mean holds. A share in [0, 1]; 0 is bit-identical.
+    pub bear_flip: f64,
     /// the state's persistence. Scaled by sqrt(1 - phi^2) on input, so `slow_lev` stays in
     /// stationary units — unscaled, its variance runs 11x nominal and volatility reaches 200%.
     pub slow_phi: f64,
@@ -9848,6 +9894,15 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         Vec::new()
     };
     let mut boom_at = 0usize;
+    // THE BEAR STATE (`bear_news`, `bear_flip`): the last year's log prices, a ring, and the peak
+    let bear_on = w.bear_news > 0.0 || w.bear_flip > 0.0;
+    let mut bear_past: Vec<f64> = if bear_on {
+        Vec::with_capacity(BEAR_SESSIONS)
+    } else {
+        Vec::new()
+    };
+    let mut bear_at = 0usize;
+    let mut bear_peak = f64::NEG_INFINITY;
     let mut rrec_left = 0usize;
     let mut rrec_step = 0.0f64;
     let mut recess_count = 0usize;
@@ -10173,6 +10228,26 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         // the expected drift cost on BOTH legs. With `news_lev` on, the intensity reads the credit
         // stock's growth as it stood before this session, and the compensator reads the same
         // intensity (see `news_lev`).
+        // THE BEAR STATE (`bear_news`, `bear_flip`): how far the price before the session sits in
+        // a drawdown with a losing year behind it; nothing in the first year
+        let bear = if bear_on {
+            if eq_m.log_p > bear_peak {
+                bear_peak = eq_m.log_p;
+            }
+            if bear_past.len() < BEAR_SESSIONS {
+                bear_past.push(eq_m.log_p);
+                0.0
+            } else {
+                let old = bear_past[bear_at];
+                bear_past[bear_at] = eq_m.log_p;
+                bear_at = (bear_at + 1) % BEAR_SESSIONS;
+                ((bear_peak - eq_m.log_p - BEAR_DRAWDOWN.0) / (BEAR_DRAWDOWN.1 - BEAR_DRAWDOWN.0))
+                    .clamp(0.0, 1.0)
+                    * ((old - eq_m.log_p) / BEAR_YEAR_LOSS).clamp(0.0, 1.0)
+            }
+        } else {
+            0.0
+        };
         let mut news_j = 0.0f64;
         let mut jump_now = 0.0f64;
         if w.news_rate > 0.0 {
@@ -10202,6 +10277,13 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             } else {
                 (p_news, comp)
             };
+            // the bear state's news (see `bear_news`): rate and compensator together; 0 is inert
+            let (p_news, comp) = if w.bear_news > 0.0 {
+                let m = 1.0 - w.bear_news * bear;
+                (p_news * m, comp * m)
+            } else {
+                (p_news, comp)
+            };
             // at the session's own volatility (see `news_scale`); the off branch keeps the released
             // expressions
             let (size, comp) = if w.news_scale > 0.0 {
@@ -10218,7 +10300,12 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             log_vbase += perm * comp;
             // the price's lift, less the share the body's flips will pay (see `news_flip`)
             if w.news_flip > 0.0 {
-                flip_owed = w.news_flip * comp;
+                // less in a bear state (see `bear_flip`); the off branch keeps the released expression
+                flip_owed = if w.bear_flip > 0.0 {
+                    w.news_flip * (1.0 - w.bear_flip * bear) * comp
+                } else {
+                    w.news_flip * comp
+                };
                 let lift = comp - flip_owed;
                 eq_m.log_p += lift;
                 vp.news_comp = lift;
@@ -13040,14 +13127,14 @@ pub fn vol_exit_resamples(
 /// In order: the volatility exit's surface (`VOL_EXIT_GRID`, each point's 1x edge then its 3x
 /// edge, the production pair being `VOL_STATE_ROWS`' own), its parts at the production thresholds
 /// (`vol_exit_parts`), the coupling of the volatility with the price (`vol_coupling_of`), the
-/// correction rate (`declines_of`), the vol process (`vol_process_of`) and the run-up's volatility
-/// (`runup_vol_ratio_of`), read on the set's
+/// correction rate (`declines_of`), the vol process (`vol_process_of`), the run-up's volatility
+/// (`runup_vol_ratio_of`) and the bear state's up-day share (`bear_up_share_of`), read on the set's
 /// volatility-state window (`Anchors::vol_state_window`), the model on each history of that length
 /// (`ledger_histories`); then the one-day reversion (`lag1_demeaned` of the daily log returns,
 /// ruled 2026-10-23), read on the record after `UNLAG_CUT` alone, where the lag correction leaves
 /// no lag-1 to read, and on each history of that many sessions (`LedgerRecords::lag1_sessions`).
 /// The records in `ledgerrows-2026-11-17.tsv`.
-pub const LEDGER_ROWS: [&str; 39] = [
+pub const LEDGER_ROWS: [&str; 40] = [
     "vol-exit 1x edge 1.0/1.5 pts/yr",
     "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr",
@@ -13086,12 +13173,13 @@ pub const LEDGER_ROWS: [&str; 39] = [
     "z beyond 3 sds calm/high",
     "vol state p99 %",
     "run-up vol ratio",
+    "up-day share in a bear state %",
     "return lag-1 autocorr",
 ];
 /// The ledger rows' families, as `LEDGER_ROWS` lays them out: the surface, the parts, the coupling,
 /// the declines, the vol process's innovation and level, the level's persistence, the state
-/// profile, the run-up's volatility, the one-day reversion.
-pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 9] = [
+/// profile, the run-up's volatility, the bear state's up-day share, the one-day reversion.
+pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 10] = [
     0..14,
     14..24,
     24..27,
@@ -13101,10 +13189,11 @@ pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 9] = [
     35..37,
     37..38,
     38..39,
+    39..40,
 ];
 /// The ledger rows read on the volatility-state window (`ledger_readings_of`): all but the
 /// one-day reversion.
-pub const LEDGER_STATE_ROWS: usize = 38;
+pub const LEDGER_STATE_ROWS: usize = 39;
 /// THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
 /// trailing sd.
 pub const VOL_EXIT_GRID: [(f64, f64); 7] = [
@@ -13518,6 +13607,42 @@ fn runup_vol_ratio_of(r: &[f64]) -> f64 {
     }
 }
 
+/// THE BEAR STATE'S UP-DAY SHARE (`LEDGER_ROWS`' ninth family, 2026-11-17): rising sessions as a
+/// percent of the sessions that moved (`up_share_of`'s count), over the sessions that open 10% or
+/// more below the running peak with the 252 sessions before them down (log return under 0). The
+/// state is the prior close's, the peak the window's own from its first session, and the first
+/// 252 sessions are left out. Both records rise on about half of those sessions (50.2-50.9%)
+/// against 53-54% of all sessions. NaN under 252 moving sessions in the state.
+fn bear_up_share_of(r: &[f64]) -> f64 {
+    // ln 0.9
+    const NEAR: f64 = -0.105_360_515_657_826_3;
+    let mut lp = Vec::with_capacity(r.len() + 1);
+    lp.push(0.0_f64);
+    for x in r {
+        lp.push(lp[lp.len() - 1] + x);
+    }
+    let mut peak = f64::NEG_INFINITY;
+    let (mut up, mut down) = (0usize, 0usize);
+    for t in 0..r.len() {
+        if lp[t] > peak {
+            peak = lp[t];
+        }
+        if t < DAYS_PER_YEAR || lp[t] - peak > NEAR || lp[t] - lp[t - DAYS_PER_YEAR] >= 0.0 {
+            continue;
+        }
+        if r[t] > 0.0 {
+            up += 1;
+        } else if r[t] < 0.0 {
+            down += 1;
+        }
+    }
+    if up + down < DAYS_PER_YEAR {
+        f64::NAN
+    } else {
+        up as f64 * 100.0 / (up + down) as f64
+    }
+}
+
 /// The ledger rows read on the volatility-state window (`LEDGER_STATE_ROWS`) on one record or
 /// path's volatility-state sessions.
 #[must_use]
@@ -13531,6 +13656,7 @@ pub fn ledger_readings_of(d: &[VolStateDay]) -> [f64; LEDGER_STATE_ROWS] {
     out[28..35].copy_from_slice(&vol_process_of(&r));
     out[35..37].copy_from_slice(&vol_state_profile_of(&r));
     out[37] = runup_vol_ratio_of(&r);
+    out[38] = bear_up_share_of(&r);
     out
 }
 
@@ -13607,7 +13733,7 @@ pub fn ledger_lag1_resamples(
 /// `lag1_sessions` is the record's session count after `UNLAG_CUT`, the length the model's
 /// histories of the reversion are read at.
 pub struct LedgerRecords {
-    pub record: [f64; 39],
+    pub record: [f64; 40],
     pub bands: [RecordBand; 11],
     pub lag1_sessions: usize,
 }
@@ -13618,7 +13744,7 @@ const NASDAQ_LEDGER: LedgerRecords = LedgerRecords {
         1.144072, 8.408481, 1.057782, 9.765416, 0.673300, 6.302301, 50.038610, 15.615003,
         45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
         -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
-        252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, -0.056147,
+        252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, 50.319149, -0.056147,
     ],
     bands: [
         RecordBand {
@@ -13758,7 +13884,7 @@ const SP500_LEDGER: LedgerRecords = LedgerRecords {
         -0.216482, 0.698917, -0.302807, 0.922389, 0.237333, 1.701461, 25.069084, 5.311153,
         45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
         -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
-        84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, -0.078768,
+        84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, 50.696379, -0.078768,
     ],
     bands: [
         RecordBand {
@@ -28905,7 +29031,7 @@ const IDENTITY_PARAMS: &[&str] = &["duration", "bond10", "tips", "divYield"];
 /// are in this order too, so the order is also the archive's format. Same shape as `EMIT_SCHEMA` /
 /// `EmitSchema`: the literal is in the model, checked by each twin's own contract test, and
 /// changing one twin without the other cannot pass.
-pub const CALIBRATE_DIAL_ORDER: [&str; 122] = [
+pub const CALIBRATE_DIAL_ORDER: [&str; 124] = [
     "depth",
     "trendShare",
     "drift",
@@ -28931,6 +29057,8 @@ pub const CALIBRATE_DIAL_ORDER: [&str; 122] = [
     "boomVol",
     "boomVolLo",
     "boomVolHi",
+    "bearNews",
+    "bearFlip",
     "jumpVar",
     "jumpRate",
     "leverage",
@@ -29238,6 +29366,20 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
             0.80,
             |w, x| w.boom_vol_hi = x,
             |w| w.boom_vol_hi,
+        ),
+        (
+            "bearNews",
+            0.0,
+            1.0,
+            |w, x| w.bear_news = x,
+            |w| w.bear_news,
+        ),
+        (
+            "bearFlip",
+            0.0,
+            1.0,
+            |w, x| w.bear_flip = x,
+            |w| w.bear_flip,
         ),
         // In the ranges from the release it arrived in. `fund_vol` sat outside them for four
         // releases and that is exactly why its defect survived four releases of one-knob-at-a-time
@@ -33937,6 +34079,37 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             },
             0.45,
         ),
+        (
+            &[
+                "boomVolHi",
+                "boomVolLo",
+                "boomVol",
+                "ampWhole",
+                "ampFastHalf",
+                "ampFast",
+                "ampEquity",
+                "stress",
+            ][..],
+            "bearNews",
+            w.bear_news,
+            0.0,
+        ),
+        (
+            &[
+                "bearNews",
+                "boomVolHi",
+                "boomVolLo",
+                "boomVol",
+                "ampWhole",
+                "ampFastHalf",
+                "ampFast",
+                "ampEquity",
+                "stress",
+            ][..],
+            "bearFlip",
+            w.bear_flip,
+            0.0,
+        ),
         (&["termVol"][..], "termPress", w.term_press, 0.0),
         (&["declineVol", "jumpResp"][..], "declineVolHalf", half, 5.0),
         (
@@ -35120,6 +35293,8 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("boomVol", "0"),
     ("boomVolLo", "0.15"),
     ("boomVolHi", "0.45"),
+    ("bearNews", "0"),
+    ("bearFlip", "0"),
 ];
 
 /// `-worldset F -worldindex K` runs member K of an exported archive. Pre-scanned as `-atrelease`
@@ -36023,6 +36198,8 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut boom_vol = dw.boom_vol;
     let mut boom_vol_lo = dw.boom_vol_lo;
     let mut boom_vol_hi = dw.boom_vol_hi;
+    let mut bear_news = dw.bear_news;
+    let mut bear_flip = dw.bear_flip;
     let mut drawdown_cap = dw.drawdown_cap;
     let mut slow_phi = dw.slow_phi;
     let mut slow_perm = dw.slow_perm;
@@ -36306,6 +36483,8 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-boomvol" => boom_vol = req_f64(&mut it, "-boomvol"),
             "-boomvollo" => boom_vol_lo = req_f64(&mut it, "-boomvollo"),
             "-boomvolhi" => boom_vol_hi = req_f64(&mut it, "-boomvolhi"),
+            "-bearnews" => bear_news = req_f64(&mut it, "-bearnews"),
+            "-bearflip" => bear_flip = req_f64(&mut it, "-bearflip"),
             "-drawdowncap" => drawdown_cap = req_f64(&mut it, "-drawdowncap"),
             "-slowphi" => slow_phi = req_f64(&mut it, "-slowphi"),
             "-slowperm" => slow_perm = req_f64(&mut it, "-slowperm"),
@@ -36623,6 +36802,8 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         boom_vol,
         boom_vol_lo,
         boom_vol_hi,
+        bear_news,
+        bear_flip,
         drawdown_cap,
         slow_phi,
         slow_perm,
@@ -37989,7 +38170,7 @@ mod ledger_row_tests {
                 let num = |i: usize| r[i].parse::<f64>().expect("number");
                 assert_eq!(r[1], LEDGER_ROWS[k], "{set}: row order");
                 assert_eq!(rec.record[k].to_bits(), num(ri).to_bits(), "{set} {}", r[1]);
-                let banded = [2, 4, 6, 8]
+                let banded = [2, 4, 6, 9]
                     .iter()
                     .any(|&f| LEDGER_FAMILIES[f].contains(&k));
                 assert_eq!(
@@ -38199,6 +38380,29 @@ mod ledger_row_tests {
         // a state under a year of sessions is not read
         assert!(runup_vol_ratio_of(&r[..1100]).is_nan());
         assert!(runup_vol_ratio_of(&[0.0004; 100]).is_nan());
+    }
+
+    #[test]
+    fn the_bear_states_up_day_share_counts_the_rising_sessions_of_the_state() {
+        // three years falling 0.12 a year, two up days in every five: after the first year every
+        // session opens 10% or more under the peak with a down year behind it
+        let fall = |k: usize| {
+            if k % 5 < 2 {
+                0.01
+            } else {
+                -0.007_460_317_460_317_46
+            }
+        };
+        let r: Vec<f64> = (0..756).map(fall).collect();
+        assert!((bear_up_share_of(&r) - 40.0).abs() < 0.5);
+        // a rising path is never in the state, and a state under a year of sessions is not read
+        assert!(bear_up_share_of(&[0.0004; 2520]).is_nan());
+        assert!(bear_up_share_of(&r[..400]).is_nan());
+        // a session that does not move is left out of the count
+        let still: Vec<f64> = (0..756)
+            .map(|k| if k % 5 == 0 { 0.0 } else { fall(k) })
+            .collect();
+        assert!((bear_up_share_of(&still) - 25.0).abs() < 0.5);
     }
 
     #[test]
@@ -51038,6 +51242,32 @@ mod collapse_tests {
                 v.boom_vol_hi = 0.80;
             }) != on
         );
+    }
+
+    /// THE BEAR STATE'S NEWS AND DAY FLIP are off to the bit at 0, in no recipe, and each one on
+    /// moves the path.
+    #[test]
+    fn the_bear_states_dials_are_inert_off_and_move_the_path() {
+        for (n, r, _) in recipes() {
+            assert!(r.bear_news == 0.0 && r.bear_flip == 0.0, "recipe {n}");
+        }
+        let w = recipe("0.25.2-nasdaq");
+        assert!(w.news_rate > 0.0 && w.news_flip > 0.0);
+        let base = simulate(&w, 20, 7).price;
+        let with = |f: &dyn Fn(&mut World)| {
+            let mut v = w;
+            f(&mut v);
+            simulate(&v, 20, 7).price
+        };
+        let far = |p: &[f64]| {
+            p.iter()
+                .zip(&base)
+                .map(|(x, y)| (x / y).ln().abs())
+                .fold(0.0, f64::max)
+        };
+        let news = with(&|v| v.bear_news = 1.0);
+        let flip = with(&|v| v.bear_flip = 1.0);
+        assert!(far(&news) > 1e-3 && far(&flip) > 1e-3 && news != flip);
     }
 
     /// THE AMPLIFIER DIALS are off to the bit at their defaults, a half-life without its gain is

@@ -1388,7 +1388,14 @@ How it is read:
   time is 30-45% more volatile when the year's return is above +30% than otherwise (NDX 25.0 against 17.4,
   IXIC 18.6 against 14.2) and its 10%+ declines there come 2.6-3.6 a year against 0.75 elsewhere; the S&P
   record shows no such gap (ratio 0.95-1.05). No draw is consumed; 0 is bit-identical, the three keyed
-  only when on. Searched: 0-0.8, 0-0.25, 0.30-0.80 | 0 | | `-volresp` | THE VOL RESPONSE: the diffusive noise times exp(V × S), S the session's decline in units
+  only when on. Searched: 0-0.8, 0-0.25, 0.30-0.80 | 0 | | `-bearnews` | THE BEAR STATE'S NEWS: the news
+  channel's event rate and its compensator scaled by 1 − K × bear, bear the place of the log drawdown from the
+  running peak between 0.05 and 0.15 times the place of the trailing 252 sessions' log return between 0 and
+  −0.10, read on the price before the session. The news channel pays for its down jumps with up days, in a
+  decline as anywhere; both records rise on half the sessions of a bear state (50.2-50.9%) against 53-54% of
+  all sessions. `-bearflip` scales the day flip's share of the compensator (`-newsflip`) the same way, the lift
+  paying what the flips no longer do, so the mean holds. Shares in [0, 1]; no draw is consumed; 0 is
+  bit-identical, keyed only when on. Searched: 0-1, 0-1 | 0 | | `-volresp` | THE VOL RESPONSE: the diffusive noise times exp(V × S), S the session's decline in units
   of the conditional sd that GENERATED it, accumulated at `-volrespphi` and fed through `-volrespattack` so
   the response builds over two to five sessions rather than peaking at lag 1. One decline's response is a
   plateau, not an integral divided over the sessions after it. Draw-free, `-volrespcap` bounds the state,

@@ -1,7 +1,7 @@
 # THE LEDGER ROWS (2026-10-22, PLAN row 64; the vol process added 2026-11-01, the state profile 2026-11-02, the run-up's
-# volatility 2026-11-17): the
+# volatility and the bear state's up-day share 2026-11-17): the
 # consumer's production rule, the coupling of the volatility with the price, the correction rate, the vol
-# process, the state profile and the run-up's volatility, read on
+# process, the state profile, the run-up's volatility and the bear state's up-day share, read on
 # each set's volatility-state window the way `ledger_readings_of` reads a path. Scored by the gap ledger
 # and the search's ledger objective; NOT placement units.
 # `ledger_row_tests` re-derives the shipped literals (`ledger_records`) from this file.
@@ -59,6 +59,10 @@
 #                                 sessions before them up more than 0.15 (log), over that of the other
 #                                 sessions that open within 10% of the peak; the first 252 sessions left out.
 #                                 Judged by where the record falls among the model's histories
+# up-day share in a bear state %  rising sessions as a percent of the sessions that moved, over the sessions
+#                                 that open 10% or more below the running peak with the 252 sessions before
+#                                 them down (log return under 0); the first 252 sessions left out. Judged by
+#                                 where the record falls among the model's histories
 # return lag-1 autocorr           the demeaned lag-1 autocorrelation of daily log returns over the
 #                                 sessions after 1999-03-10 alone (the correction leaves it about zero
 #                                 before the cut); the model's on the last n sessions of each path, n
@@ -68,7 +72,7 @@
 # 20260918), each session's inputs kept together, read at `RECORD_BAND_PCTS`; jointC, jointLo and
 # jointHi a joint band at 0.05 over each family (`LEDGER_FAMILIES`: the surface, the parts, the
 # coupling, the declines, the vol process's innovation and level, the level's persistence, the state
-# profile, the run-up's volatility, the one-day reversion; the reversion's resamples are its own window's).
+# profile, the run-up's volatility, the bear state's up-day share, the one-day reversion; the reversion's resamples are its own window's).
 # Only the coupling rows', the innovation-and-level family's, the state profile's and the reversion's
 # bands are read (`model@`); the others are judged by where the record falls among the model's
 # histories (`record@`).
@@ -127,6 +131,7 @@ nasdaq	log vol autocorr 12m	HiTec+QQQ	1954-07-02..2026-08-20	18155	20000	0.28390
 nasdaq	z beyond 3 sds calm/high	HiTec+QQQ	1954-07-02..2026-08-20	18155	20000	2.956044	1.715232	2.104000	2.327434	2.449541	2.541284	2.614679	2.685393	2.747573	2.810526	2.868132	2.924051	2.979381	3.043011	3.105263	3.168675	3.241758	3.315789	3.408602	3.527473	3.675325	3.933333	4.462687	6.396226	0.487025	2.132743	4.380282
 nasdaq	vol state p99 %	HiTec+QQQ	1954-07-02..2026-08-20	18155	20000	68.378600	40.143578	47.365891	51.442709	54.638218	56.395357	57.755826	59.005220	60.375470	63.101719	64.909508	65.609357	67.005173	68.378600	68.916566	69.505861	70.326396	71.677017	73.048513	74.053435	74.798767	77.336628	79.525775	89.253497	0.487025	48.016578	79.308504
 nasdaq	run-up vol ratio	HiTec+QQQ	1954-07-02..2026-08-20	18155	20000	1.179127	0.817154	0.924947	0.967458	0.990109	1.005813	1.019042	1.030892	1.040818	1.050034	1.059617	1.068247	1.077130	1.086764	1.095956	1.106086	1.116225	1.126617	1.139311	1.155774	1.175037	1.206168	1.267012	1.478196	0.475025	0.948011	1.232701
+nasdaq	up-day share in a bear state %	HiTec+QQQ	1954-07-02..2026-08-20	18155	20000	50.319149	48.527847	49.857999	50.384441	50.676344	50.872516	51.030585	51.169811	51.296830	51.414769	51.517210	51.621821	51.729595	51.839539	51.946883	52.068015	52.195697	52.337094	52.496662	52.683296	52.916667	53.276623	54.006586	56.645723	0.475025	50.148957	53.594602
 nasdaq	return lag-1 autocorr	HiTec+QQQ	1999-03-11..2026-08-20	6904	20000	-0.056147	-0.181306	-0.122250	-0.099846	-0.089013	-0.081936	-0.076538	-0.072299	-0.068200	-0.064835	-0.061613	-0.058604	-0.055522	-0.052715	-0.049603	-0.046449	-0.043351	-0.040064	-0.036547	-0.032618	-0.027821	-0.020635	-0.009416	0.016560	0.475025	-0.110044	-0.015576
 sp500	vol-exit 1x edge 1.0/1.5 pts/yr	CRSP	1954-07-02..2026-06-30	18119	20000	-1.387045	-5.160281	-3.507197	-2.865954	-2.517716	-2.296416	-2.118268	-1.956360	-1.819881	-1.695148	-1.574975	-1.457412	-1.344348	-1.231620	-1.115146	-0.993611	-0.871733	-0.729549	-0.569054	-0.378958	-0.151261	0.190563	0.923216	2.896549	0.494775	-3.730086	1.219187
 sp500	vol-exit 3x edge 1.0/1.5 pts/yr	CRSP	1954-07-02..2026-06-30	18119	20000	-0.112506	-10.999944	-6.806863	-4.916720	-3.953518	-3.247807	-2.675893	-2.211703	-1.769988	-1.369325	-0.992341	-0.604210	-0.208441	0.163934	0.564078	0.987385	1.426391	1.953683	2.491652	3.150713	4.000878	5.308748	8.049726	17.130243	0.494775	-7.462106	9.035552
@@ -166,4 +171,5 @@ sp500	log vol autocorr 12m	CRSP	1954-07-02..2026-06-30	18119	20000	0.238687	-0.2
 sp500	z beyond 3 sds calm/high	CRSP	1954-07-02..2026-06-30	18119	20000	3.089888	1.696296	2.097744	2.321101	2.459459	2.557522	2.643564	2.714286	2.784946	2.849462	2.913978	2.978947	3.044944	3.114943	3.189474	3.263736	3.351648	3.441558	3.549451	3.691358	3.867470	4.138462	4.762712	7.046512	0.486650	2.136000	4.672131
 sp500	vol state p99 %	CRSP	1954-07-02..2026-06-30	18119	20000	44.921773	30.733887	35.097391	37.104677	38.751942	39.706089	40.533885	40.783606	41.291229	42.096203	42.742470	43.087646	44.260515	45.121930	45.497676	46.947711	48.235502	49.350873	50.258986	52.860976	57.203370	66.667410	73.627851	84.088667	0.486650	35.353097	72.089508
 sp500	run-up vol ratio	CRSP	1954-07-02..2026-06-30	18119	20000	1.017996	0.774813	0.861651	0.895291	0.913758	0.925771	0.934895	0.943036	0.950762	0.957618	0.964151	0.970264	0.976663	0.983169	0.989689	0.996557	1.003812	1.012335	1.021121	1.031079	1.044254	1.065060	1.106532	1.231123	0.475025	0.879436	1.083413
+sp500	up-day share in a bear state %	CRSP	1954-07-02..2026-06-30	18119	20000	50.696379	49.164747	50.486486	51.053316	51.377246	51.571856	51.740438	51.886792	52.017771	52.130435	52.251023	52.372093	52.489481	52.598349	52.724153	52.848101	52.977703	53.123159	53.280000	53.474715	53.727334	54.114134	54.881266	58.260870	0.475025	50.776635	54.450262
 sp500	return lag-1 autocorr	CRSP	1999-03-11..2026-06-30	6868	20000	-0.078768	-0.212521	-0.156709	-0.133466	-0.120490	-0.112126	-0.105297	-0.099191	-0.094093	-0.089413	-0.085101	-0.080744	-0.076783	-0.072544	-0.068239	-0.063678	-0.058796	-0.053612	-0.047885	-0.041730	-0.034152	-0.024196	-0.008531	0.022291	0.475025	-0.143689	-0.016222

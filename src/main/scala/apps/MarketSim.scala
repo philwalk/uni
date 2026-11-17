@@ -1623,6 +1623,16 @@ object MarketSim:
                             boomVolLo: Double = 0.15,
                             // and where it is whole (`-boomvolhi`)
                             boomVolHi: Double = 0.45,
+                            // THE BEAR STATE'S NEWS (`-bearnews`, 0 off and bit-identical): the news
+                            // channel's event rate and its compensator scaled by 1 - bearNews * bear,
+                            // `bear` the place of the log drawdown from the running peak between 0.05
+                            // and 0.15 times the place of the trailing year's log return between 0 and
+                            // -0.10, read on the price before the session; a share in [0, 1]
+                            bearNews: Double = 0.0,
+                            // THE BEAR STATE'S DAY FLIP (`-bearflip`, 0 off and bit-identical): the day
+                            // flip's share of the compensator scaled by 1 - bearFlip * bear, the lift
+                            // paying what the flips no longer do; a share in [0, 1]
+                            bearFlip: Double = 0.0,
                             // THE DRAWDOWN GAP'S CEILING: the linear vol answer's gap term reads
                             // B tanh(G / B), B = drawdownCap in log gap; 0 is off and bit-identical
                             drawdownCap: Double = 0.0,
@@ -3079,6 +3089,12 @@ object MarketSim:
   val LegBreakRally = 0.07696
   /** `WorldExt.boomVol`: the sessions of the trailing return the boom is read on */
   val BoomVolSessions = 252
+  /** THE BEAR STATE (`WorldExt.bearNews`, `WorldExt.bearFlip`): the sessions of its trailing return,
+    * the log drawdown from the running peak where it starts and where it is whole, and the trailing
+    * log loss where it is whole (it starts at none). */
+  val BearSessions = 252
+  val BearDrawdown: (Double, Double) = (0.05, 0.15)
+  val BearYearLoss = 0.10
   /** THE SHARE COUNTS' PROCESS, read on the record's capital flow between industries (the 49-industry
     * file's 40 with a full history, a year's flow the growth of firms x average size less the
     * return): sessions between steps, the persistent growth rate's half-life in years and sd a
@@ -3427,6 +3443,8 @@ object MarketSim:
     w => positiveRefusal("-ampequity", w.ext.ampEquity),
     w => nonNegRefusal("-boomvol", w.ext.boomVol),
     w => refused(!(w.ext.boomVolHi > w.ext.boomVolLo), "-boomvolhi wants a run-up above -boomvollo"),
+    w => refused(!(w.ext.bearNews >= 0.0 && w.ext.bearNews <= 1.0), "-bearnews is a share in [0, 1]"),
+    w => refused(!(w.ext.bearFlip >= 0.0 && w.ext.bearFlip <= 1.0), "-bearflip is a share in [0, 1]"),
     w => nonNegRefusal("-slowbeta", w.slowBeta),
     w => refused(!(w.slowShare >= 0.0 && w.slowShare < 1.0), "-slowshare is a share in [0, 1)"),
     w => refused(!(w.slowPhi >= 0.0 && w.slowPhi < 1.0), "-slowphi is a persistence in [0, 1)"),
@@ -6304,6 +6322,12 @@ object MarketSim:
     private val boomPast = new Array[Double](if w.ext.boomVol > 0.0 then BoomVolSessions else 0)
     private var boomSeen = 0
     private var boomAt = 0
+    // THE BEAR STATE (`bearNews`, `bearFlip`): the last year's log prices, a ring, and the peak
+    private val bearOn = w.ext.bearNews > 0.0 || w.ext.bearFlip > 0.0
+    private val bearPast = new Array[Double](if bearOn then BearSessions else 0)
+    private var bearSeen = 0
+    private var bearAt = 0
+    private var bearPeak = Double.NegativeInfinity
     private var boom = 0.0; private var boomLeft = 0; private var boomStep = 0.0; private var boomCount = 0
     // THE CHANNELS' INPUTS, recorded per session and sampled AFTER the loop by `deriveChannels`
     // (see it for why the level is a world constant, never read off the path being emitted): the
@@ -6542,6 +6566,22 @@ object MarketSim:
       // The compensator is deterministic and returns the expected drift cost on BOTH legs.  With
       // `newsLev` on, the intensity reads the credit stock's growth as it stood before this
       // session, and the compensator reads the same intensity (see `newsLev`).
+      // THE BEAR STATE (`bearNews`, `bearFlip`): how far the price before the session sits in a
+      // drawdown with a losing year behind it; nothing in the first year
+      val bear =
+        if bearOn then
+          if eqM.logP > bearPeak then bearPeak = eqM.logP
+          if bearSeen < BearSessions then
+            bearPast(bearSeen) = eqM.logP
+            bearSeen += 1
+            0.0
+          else
+            val old = bearPast(bearAt)
+            bearPast(bearAt) = eqM.logP
+            bearAt = (bearAt + 1) % BearSessions
+            math.max(0.0, math.min(1.0, (bearPeak - eqM.logP - BearDrawdown._1) / (BearDrawdown._2 - BearDrawdown._1))) *
+              math.max(0.0, math.min(1.0, (old - eqM.logP) / BearYearLoss))
+        else 0.0
       newsJ = 0.0; jumpNow = 0.0
       if w.newsRate > 0.0 then
         val pNews0 =
@@ -6557,8 +6597,12 @@ object MarketSim:
         // where the cap binds the compensator reads the capped rate, or it would return a drift
         // the jumps never take; the uncapped branch keeps the released expression
         val capped = recessNewsOn && pNews0 * w.recessNews > NewsPCap
-        val pNews = if capped then NewsPCap else if recessNewsOn then pNews0 * w.recessNews else pNews0
-        val comp0 = if capped then NewsPCap * w.newsSize else if recessNewsOn then compL * w.recessNews else compL
+        val pNewsR = if capped then NewsPCap else if recessNewsOn then pNews0 * w.recessNews else pNews0
+        val comp0R = if capped then NewsPCap * w.newsSize else if recessNewsOn then compL * w.recessNews else compL
+        // the bear state's news (see `bearNews`): rate and compensator together; 0 is inert
+        val bearM = 1.0 - w.ext.bearNews * bear
+        val pNews = if w.ext.bearNews > 0.0 then pNewsR * bearM else pNewsR
+        val comp0 = if w.ext.bearNews > 0.0 then comp0R * bearM else comp0R
         // at the session's own volatility (see `newsScale`); the off branch keeps the released
         // expressions
         // two scalars, not a pair: a tuple here is an allocation on every session
@@ -6574,7 +6618,9 @@ object MarketSim:
         logVbase += perm * comp
         // the price's lift, less the share the body's flips will pay (see `newsFlip`)
         if w.newsFlip > 0.0 then
-          flipOwed = w.newsFlip * comp
+          // less in a bear state (see `bearFlip`); the off branch keeps the released expression
+          flipOwed =
+            if w.ext.bearFlip > 0.0 then w.newsFlip * (1.0 - w.ext.bearFlip * bear) * comp else w.newsFlip * comp
           val lift = comp - flipOwed
           eqM.logP += lift
           vs.newsComp = lift
@@ -12855,7 +12901,8 @@ object MarketSim:
     * its 3x edge, the production pair being `VolStateRows`' own), its parts at the production
     * thresholds (`volExitParts`), the coupling of the volatility with the price (`volCouplingOf`),
     * the correction rate (`declinesOf`), the vol process (`volProcessOf`), the state profile
-    * (`volStateProfileOf`) and the run-up's volatility (`runupVolRatioOf`), read on the set's
+    * (`volStateProfileOf`), the run-up's volatility (`runupVolRatioOf`) and the bear state's up-day
+    * share (`bearUpShareOf`), read on the set's
     * volatility-state window (`Anchors.volStateWindow`), the
     * model on each history of that length (`ledgerHistories`); then the one-day reversion
     * (`lag1Demeaned` of the daily log returns, ruled 2026-10-23), read on the record after
@@ -12877,16 +12924,16 @@ object MarketSim:
     "declines 10%+ a century", "z beyond 3 sds %", "z beyond 4 sds %", "log vol sd",
     "vol doubling months %", "sessions beyond 5% a century", "log vol autocorr 1m",
     "log vol autocorr 12m", "z beyond 3 sds calm/high", "vol state p99 %", "run-up vol ratio",
-    "return lag-1 autocorr")
+    "up-day share in a bear state %", "return lag-1 autocorr")
   /** The ledger rows' families, as `LedgerRows` lays them out: the surface, the parts, the
     * coupling, the declines, the vol process's innovation and level, the level's persistence, the
-    * state profile, the run-up's volatility, the one-day reversion. */
+    * state profile, the run-up's volatility, the bear state's up-day share, the one-day reversion. */
   val LedgerFamilies: Vector[Range] =
     Vector(0 until 14, 14 until 24, 24 until 27, 27 until 28, 28 until 33, 33 until 35, 35 until 37,
-           37 until 38, 38 until 39)
+           37 until 38, 38 until 39, 39 until 40)
   /** The ledger rows read on the volatility-state window (`ledgerReadingsOf`): all but the one-day
     * reversion. */
-  val LedgerStateRows: Int = 38
+  val LedgerStateRows: Int = 39
   /** THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
     * trailing sd. */
   val VolExitGrid: Vector[(Double, Double)] = Vector(
@@ -13151,12 +13198,38 @@ object MarketSim:
     if nRun < DaysPerYear || nOther < DaysPerYear then Double.NaN
     else math.sqrt((sRun / nRun) / (sOther / nOther))
 
+  /** THE BEAR STATE'S UP-DAY SHARE (`LedgerRows`' ninth family, 2026-11-17): rising sessions as a
+    * percent of the sessions that moved (`upShareOf`'s count), over the sessions that open 10% or
+    * more below the running peak with the 252 sessions before them down (log return under 0).  The
+    * state is the prior close's, the peak the window's own from its first session, and the first
+    * 252 sessions are left out.  Both records rise on about half of those sessions (50.2-50.9%)
+    * against 53-54% of all sessions.  NaN under 252 moving sessions in the state. */
+  private[apps] def bearUpShareOf(r: Array[Double]): Double =
+    val Near = -0.1053605156578263 // ln 0.9
+    val n    = r.length
+    val lp   = new Array[Double](n + 1)
+    var i    = 0
+    while i < n do
+      lp(i + 1) = lp(i) + r(i)
+      i += 1
+    var peak = Double.NegativeInfinity
+    var up = 0; var down = 0
+    var t = 0
+    while t < n do
+      if lp(t) > peak then peak = lp(t)
+      if t >= DaysPerYear && lp(t) - peak <= Near && lp(t) - lp(t - DaysPerYear) < 0.0 then
+        if r(t) > 0.0 then up += 1
+        else if r(t) < 0.0 then down += 1
+      t += 1
+    if up + down < DaysPerYear then Double.NaN
+    else up.toDouble * 100.0 / (up + down).toDouble
+
   /** The ledger rows read on the volatility-state window (`LedgerStateRows`) on one record or path's
     * volatility-state sessions. */
   def ledgerReadingsOf(d: IndexedSeq[VolStateDay]): Vector[Double] =
     val r = d.iterator.map(_.logRet).toArray
     (volExitLedgerOf(d.map(_.exit)) ++ volCouplingOf(r) :+ declinesOf(r)) ++ volProcessOf(r) ++
-      volStateProfileOf(r) :+ runupVolRatioOf(r)
+      volStateProfileOf(r) :+ runupVolRatioOf(r) :+ bearUpShareOf(r)
 
   /** `ledgerReadingsOf` on one-year-block resamples of a record's sessions, each session's inputs
     * kept together: the blocks and stream `volStateResamples` draws. */
@@ -13323,7 +13396,8 @@ object MarketSim:
            1.144072, 8.408481, 1.057782, 9.765416, 0.673300, 6.302301, 50.038610, 15.615003,
            45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
            -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
-           252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, -0.056147),
+           252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127,
+           50.319149, -0.056147),
     Vector(
       RecordBand("vol coupling monthly corr", -0.285806,
         Vector(-0.438744, -0.349199, -0.321547, -0.306346, -0.295727, -0.287780, -0.280582, -0.274135, -0.268252, -0.262672, -0.257282, -0.251589, -0.246370, -0.240769, -0.234748, -0.228774, -0.222070, -0.214887, -0.206354, -0.195977, -0.180039, -0.150391, -0.068181),
@@ -13365,7 +13439,8 @@ object MarketSim:
            -0.216482, 0.698917, -0.302807, 0.922389, 0.237333, 1.701461, 25.069084, 5.311153,
            45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
            -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
-           84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, -0.078768),
+           84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996,
+           50.696379, -0.078768),
     Vector(
       RecordBand("vol coupling monthly corr", -0.410259,
         Vector(-0.514408, -0.458895, -0.432567, -0.418702, -0.409166, -0.401332, -0.394956, -0.388631, -0.383192, -0.377522, -0.372199, -0.367235, -0.362233, -0.357082, -0.351696, -0.345887, -0.339617, -0.332519, -0.324695, -0.314595, -0.298006, -0.268016, -0.190260),
@@ -15442,7 +15517,7 @@ object MarketSim:
   val CalibrateDialOrder: Vector[String] = Vector(
     "depth", "trendShare", "drift", "fundVol", "crowdImpact", "stress", "valuePull",
     "recoveryDrag", "recoveryFloor", "disasterRate", "disasterSize", "disasterRecover",
-    "beliefShare", "capYears", "volOfVol", "slowCap", "drawdownCap", "slowLev", "ampFast", "ampFastHalf", "ampWhole", "ampEquity", "boomVol", "boomVolLo", "boomVolHi", "jumpVar", "jumpRate", "leverage", "downShock",
+    "beliefShare", "capYears", "volOfVol", "slowCap", "drawdownCap", "slowLev", "ampFast", "ampFastHalf", "ampWhole", "ampEquity", "boomVol", "boomVolLo", "boomVolHi", "bearNews", "bearFlip", "jumpVar", "jumpRate", "leverage", "downShock",
     "jumpSkew", "newsRate", "newsSize", "refugeDays", "easing", "refuge", "inflSize",
     "discount", "margin", "slowShare", "slowVol", "slowBeta", "slowPerm", "beliefYears", "bustAmp",
     "cycleSd", "cycleYears", "beliefLeak", "newsLev", "newsRevert", "newsScale", "newsBond",
@@ -15501,6 +15576,8 @@ object MarketSim:
     ("boomVol",     0.0, 0.8, (w, x) => w.copy(ext = w.ext.copy(boomVol = x)), _.ext.boomVol),
     ("boomVolLo",   0.0, 0.25, (w, x) => w.copy(ext = w.ext.copy(boomVolLo = x)), _.ext.boomVolLo),
     ("boomVolHi",   0.30, 0.80, (w, x) => w.copy(ext = w.ext.copy(boomVolHi = x)), _.ext.boomVolHi),
+    ("bearNews",    0.0, 1.0, (w, x) => w.copy(ext = w.ext.copy(bearNews = x)), _.ext.bearNews),
+    ("bearFlip",    0.0, 1.0, (w, x) => w.copy(ext = w.ext.copy(bearFlip = x)), _.ext.bearFlip),
     // In the ranges from the release it arrived in.  `fundVol` sat outside them for four releases
     // and that is exactly why its defect survived four releases of one-knob-at-a-time sweeps; a
     // mechanism the search cannot reach is a mechanism nobody will find the wrong value of.
@@ -18823,7 +18900,7 @@ object MarketSim:
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
     ("ampEquity", "1"), ("ampFast", "0"), ("ampFastHalf", "5"), ("ampWhole", "0"),
-    ("boomVol", "0"), ("boomVolLo", "0.15"), ("boomVolHi", "0.45"))
+    ("boomVol", "0"), ("boomVolLo", "0.15"), ("boomVolHi", "0.45"), ("bearNews", "0"), ("bearFlip", "0"))
 
   /** Every `World` field, in declaration order, as the indented body of a JSON object.  A world
     * that reaches a consumer without its parameters cannot be re-simulated.
@@ -18968,6 +19045,10 @@ object MarketSim:
       (Vector("ampWhole", "ampFastHalf", "ampFast", "ampEquity", "stress"), "boomVol", w.ext.boomVol, 0.0),
       (Vector("boomVol"), "boomVolLo", if w.ext.boomVol > 0.0 then w.ext.boomVolLo else 0.15, 0.15),
       (Vector("boomVolLo", "boomVol"), "boomVolHi", if w.ext.boomVol > 0.0 then w.ext.boomVolHi else 0.45, 0.45),
+      (Vector("boomVolHi", "boomVolLo", "boomVol", "ampWhole", "ampFastHalf", "ampFast", "ampEquity", "stress"),
+       "bearNews", w.ext.bearNews, 0.0),
+      (Vector("bearNews", "boomVolHi", "boomVolLo", "boomVol", "ampWhole", "ampFastHalf", "ampFast", "ampEquity",
+              "stress"), "bearFlip", w.ext.bearFlip, 0.0),
       (Vector("termVol"), "termPress", w.ext.termPress, 0.0),
       (Vector("declineVol", "jumpResp"), "declineVolHalf", half, 5.0),
       (Vector("declineVolHalf", "declineVol", "jumpResp"), "drawdownVol", w.ext.drawdownVol, 0.0),
@@ -19949,6 +20030,7 @@ $body
     var ampFast = dw.ext.ampFast; var ampFastHalf = dw.ext.ampFastHalf
     var ampWhole = dw.ext.ampWhole; var ampEquity = dw.ext.ampEquity
     var boomVol = dw.ext.boomVol; var boomVolLo = dw.ext.boomVolLo; var boomVolHi = dw.ext.boomVolHi
+    var bearNews = dw.ext.bearNews; var bearFlip = dw.ext.bearFlip
     var termPress = dw.ext.termPress; var cycleVol = dw.ext.cycleVol; var burstBack = dw.ext.burstBack
     var legBreakDepth = dw.ext.legBreakDepth; var legBreakSize = dw.ext.legBreakSize
     var legBreakDays = dw.ext.legBreakDays; var legBreakBack = dw.ext.legBreakBack
@@ -20138,6 +20220,8 @@ $body
       case "-boomvol"    => boomVol = numOr("-boomvol", consumeNext)
       case "-boomvollo"  => boomVolLo = numOr("-boomvollo", consumeNext)
       case "-boomvolhi"  => boomVolHi = numOr("-boomvolhi", consumeNext)
+      case "-bearnews"   => bearNews = numOr("-bearnews", consumeNext)
+      case "-bearflip"   => bearFlip = numOr("-bearflip", consumeNext)
       case "-drawdowncap" => drawdownCap = numOr("-drawdowncap", consumeNext)
       case "-termvol"    => termVol = numOr("-termvol", consumeNext)
       case "-termpress"  => termPress = numOr("-termpress", consumeNext)
@@ -20346,7 +20430,8 @@ $body
                                  spikeNeg = spikeNeg, slowCap = slowCap, drawdownCap = drawdownCap,
                                  ampFast = ampFast, ampFastHalf = ampFastHalf, ampWhole = ampWhole,
                                  ampEquity = ampEquity,
-                                 boomVol = boomVol, boomVolLo = boomVolLo, boomVolHi = boomVolHi,
+                                 boomVol = boomVol, boomVolLo = boomVolLo, boomVolHi = boomVolHi, bearNews = bearNews,
+                                 bearFlip = bearFlip,
                                  sectorChase = sectorChase, sectorLevelHalf = sectorLevelHalf, sectorFlow = sectorFlow,
                                  sectorBreadth = sectorBreadth,
                                  sectorBetaLift = sectorBetaLift, sectorIdioSpread = sectorIdioSpread,

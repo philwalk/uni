@@ -36,7 +36,7 @@ class LedgerRowsSuite extends FunSuite:
         def num(i: Int): Double = r(i).toDouble
         assertEquals(r(1), MarketSim.LedgerRows(k), s"$set: row order")
         assertEquals(bits(rec.record(k)), bits(num(ri)), s"$set ${r(1)}")
-        val banded = Vector(2, 4, 6, 8).exists(f => MarketSim.LedgerFamilies(f).contains(k))
+        val banded = Vector(2, 4, 6, 9).exists(f => MarketSim.LedgerFamilies(f).contains(k))
         assertEquals(rec.bands.exists(_.name == MarketSim.LedgerRows(k)), banded,
           s"$set ${r(1)}: the coupling, the innovation and level, the state profile and the reversion are the banded rows")
         rec.bands.find(_.name == MarketSim.LedgerRows(k)).foreach { b =>
@@ -90,6 +90,20 @@ class LedgerRowsSuite extends FunSuite:
     // a state under a year of sessions is not read
     assert(MarketSim.runupVolRatioOf(r.take(1100)).isNaN)
     assert(MarketSim.runupVolRatioOf(Array.fill(100)(0.0004)).isNaN)
+  }
+
+  test("the bear state's up-day share counts the rising sessions of the state") {
+    // three years falling 0.12 a year, two up days in every five: after the first year every session
+    // opens 10% or more under the peak with a down year behind it
+    def fall(k: Int) = if k % 5 < 2 then 0.01 else -0.00746031746031746
+    val r = Array.tabulate(756)(fall)
+    assert(math.abs(MarketSim.bearUpShareOf(r) - 40.0) < 0.5)
+    // a rising path is never in the state, and a state under a year of sessions is not read
+    assert(MarketSim.bearUpShareOf(Array.fill(2520)(0.0004)).isNaN)
+    assert(MarketSim.bearUpShareOf(r.take(400)).isNaN)
+    // a session that does not move is left out of the count
+    val still = Array.tabulate(756)(k => if k % 5 == 0 then 0.0 else fall(k))
+    assert(math.abs(MarketSim.bearUpShareOf(still) - 25.0) < 0.5)
   }
 
   test("the volume's detrend is the trailing median's, the session included") {
