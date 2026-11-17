@@ -1,5 +1,12 @@
 ## v0.25.2 — unreleased
 
+**A random stream is the same on every platform.** The normal sampler's tail draw (about 1 in 3,900) took its
+logarithm from the platform's math library, which on Windows differs from Linux's in the last digit on some inputs.
+It now goes through `ln_1p_strict` (Rust, moved to `numpy_rng` and re-exported from `market_sim`) and
+`StrictMath.log1p` (Scala), equal to the bit, so a Windows and a Linux build print identical history rows. Against
+0.25.1 a path can differ in its last digits (4 of 80 hundred-year histories on Windows, at most 7e-13 relative; the
+`-validate` text unchanged).
+
 **`0.25.2-nasdaq`: more 10%+ declines inside booms.** The 0.25.1 Nasdaq recipe re-solved locally with the boom's
 volatility searched (`-boomvol` 0.43 between `-boomvollo` 0.20 and `-boomvolhi` 0.45) and both vol coupling rows
 held. Its set, `0.25.2-nasdaq.json` (103 members, member 0 the recipe), against the 0.25.1 set's 122: the ledger

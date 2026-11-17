@@ -140,11 +140,11 @@ class NumPyRNG(seed: Long = 0L) {
         done = true
       } else if (idx == 0) {
         // Tail case
-        var xx = -ziggurat_nor_inv_r * Math.log1p(-nextDouble())
-        var yy = -Math.log1p(-nextDouble())
+        var xx = -ziggurat_nor_inv_r * StrictMath.log1p(-nextDouble())
+        var yy = -StrictMath.log1p(-nextDouble())
         while (yy + yy <= xx * xx) {
-          xx = -ziggurat_nor_inv_r * Math.log1p(-nextDouble())
-          yy = -Math.log1p(-nextDouble())
+          xx = -ziggurat_nor_inv_r * StrictMath.log1p(-nextDouble())
+          yy = -StrictMath.log1p(-nextDouble())
         }
         val tailSign = if (((rabs >>> 8) & 0x1) != 0) -1.0 else 1.0
         result = tailSign * (ZIGNOR_R + xx)

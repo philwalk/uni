@@ -7,20 +7,13 @@
 //! function are integer arithmetic, and `next_f64` closes with a division by
 //! 2^53, which is exact.
 //!
-//! `randn` is the one method that cannot make that promise, because its wedge and
-//! tail branches call `exp` and `ln_1p` and neither the JVM's `Math.*` nor Rust's
-//! `f64::*` promises a bit-identical result — each is accurate to within an ulp,
-//! which is a weaker claim. Measured rather than assumed, over six seeds and a
-//! million draws each:
-//!
-//! - This port agrees with NumPy 2.4.6 on every one of those draws.
-//! - It differs from the JVM on about 2.5 draws per million, always a tail draw
-//!   and always by exactly one ulp — `Math.log1p` rounding, not an algorithmic
-//!   difference. The JVM is the outlier of the three.
-//! - The wedge's `exp` comparison never once disagreed. That is the failure that
-//!   would actually matter: it decides whether to consume another draw, so a
-//!   single disagreement desynchronizes the streams permanently instead of
-//!   perturbing one value.
+//! `randn`'s tail branch draws through [`ln_1p_strict`] (fdlibm's `log1p`, `StrictMath.log1p` in
+//! the Scala twin), so a tail draw is the same on every platform and in both twins. Its wedge
+//! branch still calls the platform `exp`, accurate to within an ulp and not promised bit-identical.
+//! Over six seeds and a million draws each the wedge's `exp` comparison never once
+//! disagreed with the JVM's. That is the failure that would matter: it decides whether
+//! to consume another draw, so a single disagreement desynchronizes the streams
+//! permanently instead of perturbing one value.
 //!
 //! `tests/numpy_rng_parity.rs` pins all of this.
 //!
@@ -179,21 +172,19 @@ impl NumPyRng {
     /// extracted by the caller — an oddity of NumPy's implementation, preserved
     /// because dropping it would change the stream.
     ///
-    /// `ln_1p` feeds the returned value directly, so this is the one path where a
-    /// sub-ulp libm difference between the JVM and Rust shows up as a one-ulp
-    /// difference in output rather than as a control-flow divergence. Reached on
-    /// about 1 draw in 3900 — every |z| > R draw comes from here, and every
-    /// measured Scala/Rust difference is one of them.
+    /// The logarithm feeds the returned value directly, so it is [`ln_1p_strict`]: a
+    /// platform `ln_1p` differs by an ulp between C libraries and moved this draw with
+    /// it. Reached on about 1 draw in 3900 — every |z| > R draw comes from here.
     ///
     /// `ziggurat::R` is read here and nowhere else, which is what made it
     /// possible for a wrong value to sit in the Scala source undetected: it
     /// displaces exactly these draws and leaves every other one correct.
     fn sample_tail(&mut self, rabs: u64) -> f64 {
-        let mut xx = -ziggurat::INV_R * (-self.next_f64()).ln_1p();
-        let mut yy = -(-self.next_f64()).ln_1p();
+        let mut xx = -ziggurat::INV_R * ln_1p_strict(-self.next_f64());
+        let mut yy = -ln_1p_strict(-self.next_f64());
         while yy + yy <= xx * xx {
-            xx = -ziggurat::INV_R * (-self.next_f64()).ln_1p();
-            yy = -(-self.next_f64()).ln_1p();
+            xx = -ziggurat::INV_R * ln_1p_strict(-self.next_f64());
+            yy = -ln_1p_strict(-self.next_f64());
         }
         let sign = if (rabs >> 8) & 1 != 0 { -1.0 } else { 1.0 };
         sign * (ziggurat::R + xx)
@@ -329,6 +320,98 @@ fn initial_state(seed: u64) -> (u128, u128) {
     let state = inc.wrapping_add(init_state); // step(0, inc) == inc
     let state = state.wrapping_mul(MULT).wrapping_add(inc);
     (state, inc)
+}
+
+/// The deterministic ln(1 + x): fdlibm's `log1p`, operation for operation in both twins and equal
+/// to Java's `StrictMath.log1p` TO THE BIT. Under one ulp from the true value, and total as the
+/// platform call is: NaN below -1 and for NaN, -inf at -1, +inf at +inf, a zero returned with its
+/// sign. The normal sampler's tail draws through it, so a stream is the same on every platform.
+#[must_use]
+pub fn ln_1p_strict(x: f64) -> f64 {
+    // fdlibm's constants, as BIT PATTERNS so the twins' are identical by inspection
+    const LN2_HI: f64 = f64::from_bits(0x3FE6_2E42_FEE0_0000);
+    const LN2_LO: f64 = f64::from_bits(0x3DEA_39EF_3579_3C76);
+    const TWO_THIRDS: f64 = f64::from_bits(0x3FE5_5555_5555_5555);
+    const LP1: f64 = f64::from_bits(0x3FE5_5555_5555_5593);
+    const LP2: f64 = f64::from_bits(0x3FD9_9999_9997_FA04);
+    const LP3: f64 = f64::from_bits(0x3FD2_4924_9422_9359);
+    const LP4: f64 = f64::from_bits(0x3FCC_71C5_1D8E_78AF);
+    const LP5: f64 = f64::from_bits(0x3FC7_4664_96CB_03DE);
+    const LP6: f64 = f64::from_bits(0x3FC3_9A09_D078_C69F);
+    const LP7: f64 = f64::from_bits(0x3FC2_F112_DF3E_5244);
+    // the high word as fdlibm's signed int, sign-extended, and its magnitude
+    let hx = x.to_bits().cast_signed() >> 32;
+    let ax = hx & 0x7fff_ffff;
+    // x < 0.41422, every negative x included
+    let low = hx < 0x3FDA_827A;
+    if low && ax >= 0x3ff0_0000 {
+        return if x == -1.0 {
+            f64::NEG_INFINITY
+        } else {
+            f64::NAN
+        };
+    }
+    if low && ax < 0x3e20_0000 {
+        // |x| < 2^-29, and below 2^-54 the argument is its own log
+        return if ax < 0x3c90_0000 { x } else { x - x * x * 0.5 };
+    }
+    if hx >= 0x7ff0_0000 {
+        return x + x;
+    }
+    // (k, f, hu, c): 1 + x = 2^k (1 + f) with 1 + f in [sqrt(1/2), sqrt(2)), hu zero where
+    // |f| < 2^-20, and c the rounding error of 1 + x relative to it
+    let (k, f, hu, c) = if low && (hx > 0 || (hx < 0 && ax <= 0x3fd2_bec3)) {
+        // -0.2929 < x < 0.41422: x is f itself
+        (0_i64, x, 1_i64, 0.0)
+    } else {
+        // past 2^53 the sum 1 + x is x and carries no rounding error
+        let summed = hx < 0x4340_0000;
+        let u = if summed { 1.0 + x } else { x };
+        // u is positive, so its sign bit is clear and the shifts read fdlibm's hu
+        let ub = u.to_bits();
+        let ku = (ub >> 52).cast_signed() - 1023;
+        let c = if !summed {
+            0.0
+        } else if ku > 0 {
+            (1.0 - (u - x)) / u
+        } else {
+            (x - (u - 1.0)) / u
+        };
+        let hm = ((ub >> 32) & 0x000f_ffff).cast_signed();
+        let lo = ub & 0xffff_ffff;
+        if hm < 0x6a09e {
+            let m = f64::from_bits(((hm | 0x3ff0_0000).cast_unsigned() << 32) | lo);
+            (ku, m - 1.0, hm, c)
+        } else {
+            let m = f64::from_bits(((hm | 0x3fe0_0000).cast_unsigned() << 32) | lo);
+            (ku + 1, m - 1.0, (0x0010_0000 - hm) >> 2, c)
+        }
+    };
+    let dk = k as f64;
+    let hfsq = 0.5 * f * f;
+    if hu == 0 {
+        if f == 0.0 {
+            return if k == 0 {
+                0.0
+            } else {
+                dk * LN2_HI + (c + dk * LN2_LO)
+            };
+        }
+        let r = hfsq * (1.0 - TWO_THIRDS * f);
+        return if k == 0 {
+            f - r
+        } else {
+            dk * LN2_HI - ((r - (dk * LN2_LO + c)) - f)
+        };
+    }
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let r = z * (LP1 + z * (LP2 + z * (LP3 + z * (LP4 + z * (LP5 + z * (LP6 + z * LP7))))));
+    if k == 0 {
+        f - (hfsq - s * (hfsq + r))
+    } else {
+        dk * LN2_HI - ((hfsq - (s * (hfsq + r) + (dk * LN2_LO + c))) - f)
+    }
 }
 
 #[cfg(test)]

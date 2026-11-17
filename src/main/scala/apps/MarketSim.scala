@@ -3833,8 +3833,7 @@ object MarketSim:
   /** The deterministic ln(1 + x): fdlibm's `log1p`, operation for operation in both twins and
     * equal to `StrictMath.log1p` TO THE BIT.  Under one ulp from the true value, and total as the
     * platform call is: NaN below -1 and for NaN, -inf at -1, +inf at +inf, a zero returned with
-    * its sign.  The normal sampler's tail does not call it: that stays on the platform `log1p`, so
-    * the paths of published worlds do not move. */
+    * its sign.  The normal sampler's tail draws through `StrictMath.log1p`, its equal. */
   def ln1pStrict(x: Double): Double =
     // the high word as fdlibm's signed int, sign-extended, and its magnitude
     val hx = java.lang.Double.doubleToRawLongBits(x) >> 32
