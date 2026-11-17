@@ -19440,7 +19440,7 @@ $body
     // this seam redirects only this process, not the library.
     uni.cli.ArgsParser.exitFn = _ => sys.exit(2)
     seedsOf(args.toVector) match
-      case Some((seeds, rest, rowsFile)) => runSeeds(rest, seeds, rowsFile)
+      case Some((seeds, rest, rowsFile, look)) => runSeeds(rest, seeds, rowsFile, look)
       case None                          => runMain(args, keep = false)
 
   /** One read of `-validate -seeds` (`runMain` keeping it): its history rows, its ledger rows'
@@ -19542,8 +19542,9 @@ $body
   /** `-validate -seeds S1,S2,...`: the seeds, the arguments each read runs on (`-seeds` and
     * `-historyrows` taken out) and the file the pooled rows go to (`-historyrows`, empty without
     * it); None without `-seeds`.  Seeds whose reads share a path are refused: path k of a read at
-    * seed s runs at s + 7919 k, so the pool would count that history twice. */
-  private def seedsOf(args: Vector[String]): Option[(Vector[Long], Vector[String], String)] =
+    * seed s runs at s + 7919 k, so the pool would count that history twice.  The last is
+    * `-marginlook` (0 without it), taken out of the arguments too. */
+  private def seedsOf(args: Vector[String]): Option[(Vector[Long], Vector[String], String, Double)] =
     args.indexOf("-seeds") match
       case -1 => None
       case i =>
@@ -19564,15 +19565,20 @@ $body
           val d = math.abs(seeds(k) - b)
           if d % 7919 == 0 && d / 7919 < paths then
             usage(s"-seeds ${seeds(k)} and $b read the same paths (path k runs at seed + 7919 k)")
-        def split(rest: List[String], kept: Vector[String], file: String): (Vector[String], String) = rest match
-          case "-seeds" :: _ :: tail       => split(tail, kept, file)
-          case "-seeds" :: Nil             => (kept, file)
-          case "-historyrows" :: f :: tail => split(tail, kept, f)
-          case "-historyrows" :: Nil       => usage("-historyrows wants a file")
-          case a :: tail                   => split(tail, kept :+ a, file)
-          case Nil                         => (kept, file)
-        val (rest, rowsFile) = split(args.toList, Vector.empty, "")
-        Some((seeds, rest, rowsFile))
+        def lookOf(v: String): Double =
+          v.toDoubleOption.filter(_ > 0.0).getOrElse(usage("-marginlook wants a clearance in sds above 0"))
+        def split(rest: List[String], kept: Vector[String], file: String, look: Double): (Vector[String], String, Double) =
+          rest match
+            case "-seeds" :: _ :: tail       => split(tail, kept, file, look)
+            case "-seeds" :: Nil             => (kept, file, look)
+            case "-marginlook" :: v :: tail  => split(tail, kept, file, lookOf(v))
+            case "-marginlook" :: Nil        => usage("-marginlook wants a clearance in sds above 0")
+            case "-historyrows" :: f :: tail => split(tail, kept, f, look)
+            case "-historyrows" :: Nil       => usage("-historyrows wants a file")
+            case a :: tail                   => split(tail, kept :+ a, file, look)
+            case Nil                         => (kept, file, look)
+        val (rest, rowsFile, look) = split(args.toList, Vector.empty, "", 0.0)
+        Some((seeds, rest, rowsFile, look))
 
   /** Exits 1 when a class the run requires (`-gate`) failed, naming the failures; the exit code
     * follows those classes and nothing more. */
@@ -19601,19 +19607,52 @@ $body
       println(f"    THIN  ${g.named}%s: mean ${g.mean}%.4f sd ${g.sd}%.4f (${g.sds}%.2f sds)")
     }
 
+  /** THE MARGIN'S FIRST LOOK (`-marginlook SDS`): the share of its edge the pooled collapse reading
+    * must stay inside for the look to settle a member. */
+  val MarginLookCollapse: Double = 0.85
+
+  /** Whether the first `MarginMinReads` reads settle a member without the rest: every clause read
+    * and its mean clearance at least `look` of the reads' sds, and the pooled collapse reading
+    * (`collapse`, the reading and its edge) absent or inside `MarginLookCollapse` of the edge.  A
+    * member the look does not settle is read on, and the margin over every read decides as before. */
+  def firstLookSettles(ms: Vector[Margin], collapse: (Double, Double), look: Double): Boolean =
+    ms.nonEmpty && ms.forall(m => m.ok && m.sds >= look) &&
+      (collapse._1.isNaN || (collapse._2 < 0.0 && collapse._1 >= MarginLookCollapse * collapse._2))
+
+  /** Whether the reads so far are the margin's first look and settle the member (`firstLookSettles`
+    * over exactly `MarginMinReads` reads). */
+  private def readsSettle(reads: Vector[SeedRead], look: Double): Boolean =
+    reads.length == MarginMinReads &&
+      firstLookSettles(margins(reads.map(_.clauses)),
+                       (collapseReading(reads.map(_.worstYearsLow), reads.map(_.worstYearCount)), reads.head.collapseEdge),
+                       look)
+
+  /** The verdict's reads on `seeds` in order, each printed under its head, stopped at the margin's
+    * first look where `look` is above 0 and those reads settle the member. */
+  private def readSeeds(args: Vector[String], seeds: Vector[Long], look: Double): Vector[SeedRead] =
+    val asked = seeds.length
+    @annotation.tailrec
+    def go(k: Int, reads: Vector[SeedRead]): Vector[SeedRead] =
+      if k == asked || (look > 0.0 && asked > MarginMinReads && readsSettle(reads, look)) then reads
+      else
+        println(s"== read ${k + 1} of $asked: seed ${seeds(k)}")
+        val r = runMain((args ++ Vector("-seed", seeds(k).toString)).toArray, keep = true).getOrElse(
+          usage("-seeds reads the -validate verdict; this command line runs another mode"))
+        go(k + 1, reads :+ r)
+    go(0, Vector.empty)
+
   /** THE VERDICT OVER SEVERAL READS (`-validate -seeds`), the set loop's and the recipe judge's:
     * each read printed as `-validate` prints it, then the membership over all of them -- each
     * read's bound classes, from `MarginMinReads` reads each clause's margin (`margins`), and the
     * record placed once among every read's histories pooled.  The exit code follows `-gate` as a
     * single read's does, a class failing where any read fails its bounds (under `MarginMinReads`
     * reads) or a clause its margin (from there), and fidelity where the pooled placement fails or
-    * is undecided.  With `-historyrows` the pooled rows are written. */
-  private def runSeeds(args: Vector[String], seeds: Vector[Long], rowsFile: String): Unit =
-    val reads = seeds.zipWithIndex.map { (s, k) =>
-      println(s"== read ${k + 1} of ${seeds.length}: seed $s")
-      runMain((args ++ Vector("-seed", s.toString)).toArray, keep = true).getOrElse(
-        usage("-seeds reads the -validate verdict; this command line runs another mode"))
-    }
+    * is undecided.  With `-historyrows` the pooled rows are written.  With `-marginlook SDS` (`look`
+    * above 0) and more than `MarginMinReads` seeds, the reads stop at `MarginMinReads` where those
+    * settle the member (`firstLookSettles`) and the membership is over them. */
+  private def runSeeds(args: Vector[String], asked: Vector[Long], rowsFile: String, look: Double): Unit =
+    val reads = readSeeds(args, asked, look)
+    val seeds = asked.take(reads.length)
     val t0 = System.nanoTime
     val pooled = pooledHistoryRows(reads.map(_.hrows))
     val histories = pooled.headOption.fold(0)(_.reads.length)
@@ -19650,6 +19689,10 @@ $body
     println(f"  $CollapseGate%s, pooled: the bound's history ${collapse._1}%+.2f against the edge " +
             f"${collapse._2}%+.2f  ${pass(collapse._1.isNaN || collapse._1 >= collapse._2)}%s")
     if margined then printMargins(ms, reads.length)
+    if reads.length < asked.length then
+      println(f"  the first look: every clause at least $look%.2f sds over the first ${reads.length}%d of " +
+              f"${asked.length}%d reads and the pooled collapse reading inside $MarginLookCollapse%.2f of its edge; " +
+              "the rest not read")
     println()
     println(s"  the record among the ${reads.length} reads' $histories histories pooled:")
     printPlacement(pl, PlacementAlpha, reads.head.shown)

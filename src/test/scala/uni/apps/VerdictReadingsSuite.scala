@@ -125,6 +125,18 @@ class VerdictReadingsSuite extends FunSuite:
     assert(MarketSim.margins(clauses(Vector(0.01, 0.02, 0.01, 0.02))).isEmpty)
   }
 
+  test("the margin's first look settles a member only with every clause wide and the collapse reading inside") {
+    def mg(mean: Double, sd: Double) =
+      MarketSim.Margin("", "", MarketSim.GateClass.values.head, mean, sd, MarketSim.marginNeed(16),
+                       mean >= MarketSim.marginNeed(16) * sd)
+    val wide = Vector(mg(5.0, 1.0), mg(1.0, 0.0))
+    assert(MarketSim.firstLookSettles(wide, (-2.0, -2.4), 4.0))
+    assert(MarketSim.firstLookSettles(wide, (Double.NaN, -2.4), 4.0))
+    assert(!MarketSim.firstLookSettles(wide, (-2.1, -2.4), 4.0))
+    assert(!MarketSim.firstLookSettles(Vector(mg(5.0, 1.0), mg(3.5, 1.0)), (-2.0, -2.4), 4.0))
+    assert(!MarketSim.firstLookSettles(Vector.empty, (-2.0, -2.4), 4.0))
+  }
+
   test("bandedOf keeps exactly the rows that carry a record band") {
     val rows = MarketSim.fidelityRows(a, st, None, 27, 8, MarketSim.DefaultSeed, world)
     val b    = MarketSim.bandedOf(rows)

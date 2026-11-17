@@ -25,7 +25,7 @@ twins.
 
 **A margin may settle at its first look.** `-marginlook S` on a `-validate` over 40 reads stops at 16 when every
 clause clears by S sds and the pooled collapse share is inside 0.85 of its bound, and reads all 40 otherwise; off
-without the flag. Rust only.
+without the flag. Both twins.
 
 **`0.25.2-sp500`: both vol coupling rows inside the pool.** The 0.25.1 S&P recipe re-solved locally with the
 equity amplifier's dials, `slowLev` and the first-leg break searched (`-ampfast` 0.35 at 3.9 sessions, `-ampwhole`
