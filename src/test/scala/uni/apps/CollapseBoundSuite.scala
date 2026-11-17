@@ -72,6 +72,20 @@ class CollapseBoundSuite extends FunSuite:
     assert(path(_.copy(ampFast = 1.0)) != path(_.copy(ampFast = 1.0, ampFastHalf = 10.0)))
   }
 
+  test("the boom's volatility is inert off and moves the path") {
+    val w = MarketSim.namedWorld("0.25.1-nasdaq").map(_._1).getOrElse(fail("a recipe"))
+    assert(w.ext.boomVol == 0.0)
+    MarketSim.Recipes.foreach((n, r, _) => assertEquals(r.ext.boomVol > 0.0, n == "0.25.2-nasdaq", s"recipe $n"))
+    val base = MarketSim.simulate(w, 20, 7L).price.toVector
+    def path(f: MarketSim.WorldExt => MarketSim.WorldExt): Vector[Double] =
+      MarketSim.simulate(w.copy(ext = f(w.ext)), 20, 7L).price.toVector
+    def far(p: Vector[Double]): Double = p.zip(base).map((x, y) => math.abs(math.log(x / y))).max
+    assert(path(_.copy(boomVolLo = 0.05, boomVolHi = 0.60)) == base)
+    val on = path(_.copy(boomVol = 0.4))
+    assert(far(on) > 1e-3)
+    assert(path(_.copy(boomVol = 0.4, boomVolHi = 0.80)) != on)
+  }
+
   test("the energy score reads the record as its cloud") {
     val xs = Vector(3.0, 1.0, 2.0)
     assert(math.abs(MarketSim.energyScore(xs, 2.0, 0.0) - MarketSim.crps(xs, 2.0)) < 1e-14)

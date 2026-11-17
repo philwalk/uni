@@ -1,5 +1,25 @@
 ## v0.25.2 — unreleased
 
+**`0.25.2-nasdaq`: more 10%+ declines inside booms.** The 0.25.1 Nasdaq recipe re-solved locally with the boom's
+volatility searched (`-boomvol` 0.43 between `-boomvollo` 0.20 and `-boomvolhi` 0.45) and both vol coupling rows
+held. Its set, `0.25.2-nasdaq.json` (103 members, member 0 the recipe), against the 0.25.1 set's 122: the ledger
+29.38 against 30.07 (−0.69 [−1.21, −0.15]), the whitened surprise −12.3 [−21.2, −3.2] at 103 members each,
+`declines 10%+ a century` 0.38 from 0.64, `kurtosis` 0.64 from 0.95, `worst crash %` 1.82 from 1.96, `downside vol
+excess %` 0.37 from 0.00, no set miss, the three release tests passing against the whole set and against
+103-member subsets of it, every member inside the collapse bound. `0.25.1-nasdaq` and its set stay as published;
+pin `0.25.2-nasdaq` in its place. Both twins.
+
+**A run-up is more volatile.** Three dials, off by default and bit-identical off, carried by `0.25.2-nasdaq` alone:
+`-boomvol K` scales the equity noise and the vol regime's multiplier by exp(K × share), share the place of the
+trailing 252 sessions' log return between `-boomvollo` (0.15) and `-boomvolhi` (0.45). The Nasdaq record's near-peak
+time is 30-45% more volatile with the year's return above +30% than otherwise and the worlds' was equal; the S&P
+record shows no such gap. All three are searched (122 dials; an archive searched under 119 does not resume). Both
+twins.
+
+**A margin may settle at its first look.** `-marginlook S` on a `-validate` over 40 reads stops at 16 when every
+clause clears by S sds and the pooled collapse share is inside 0.85 of its bound, and reads all 40 otherwise; off
+without the flag. Rust only.
+
 **`0.25.2-sp500`: both vol coupling rows inside the pool.** The 0.25.1 S&P recipe re-solved locally with the
 equity amplifier's dials, `slowLev` and the first-leg break searched (`-ampfast` 0.35 at 3.9 sessions, `-ampwhole`
 0.51, `-ampequity` 0.53, `-slowlev` 0.89; the break at depth 0.040, size 0.028, 12 sessions, bought back over 74),

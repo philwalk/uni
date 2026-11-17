@@ -438,6 +438,9 @@ const SPIKE_DECAY: f64 = 2.0;
 /// `World::leg_break_depth`: the rally off the low, in log (8%), that ends a decline's first leg
 const LEG_BREAK_RALLY: f64 = 0.07696;
 
+/// `World::boom_vol`: the sessions of the trailing return the boom is read on
+const BOOM_VOL_SESSIONS: usize = 252;
+
 /// THE FIRST-LEG BREAK's state (`World::leg_break_depth`): the running peak of the log price, the
 /// low since it, whether the decline's first leg is over or its break has fired, and the
 /// sessions of the sale and of the buy-back still to run.
@@ -790,7 +793,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 183] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 185] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1005,6 +1008,13 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 183] = [
         )
     },
     |w| positive_refusal("-ampequity", w.amp_equity),
+    |w| non_neg_refusal("-boomvol", w.boom_vol),
+    |w| {
+        refused(
+            w.boom_vol_lo.is_nan() || w.boom_vol_hi.is_nan() || w.boom_vol_hi <= w.boom_vol_lo,
+            "-boomvolhi wants a run-up above -boomvollo",
+        )
+    },
     |w| non_neg_refusal("-slowbeta", w.slow_beta),
     |w| {
         refused(
@@ -1512,6 +1522,9 @@ pub fn default_world() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -1684,6 +1697,9 @@ fn v0_19_2() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -1991,6 +2007,9 @@ fn v0_24_1() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.3,
         slow_beta: 0.55,
@@ -2227,7 +2246,7 @@ pub fn recipes() -> Vec<(&'static str, World, &'static str)> {
     rows.extend(rows_0246(nq_0244));
     rows.extend(rows_0250(nq_0244));
     rows.extend(rows_0251(nq_0244));
-    rows.extend(rows_0252());
+    rows.extend(rows_0252(nq_0244));
     rows
 }
 
@@ -2622,13 +2641,121 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// The 0.25.2 recipe.
-fn rows_0252() -> Vec<(&'static str, World, &'static str)> {
-    vec![(
-        "0.25.2-sp500",
-        recipe_0252_sp500(recipe_0251_sp500(recipe_0250_sp500(v0_24_6_sp500()))),
-        "sp500",
-    )]
+/// `0.25.2-nasdaq` (2026-11-16), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
+/// re-solved locally with the boom's volatility searched (`boom_vol` 0.43 between a trailing-year
+/// log return of 0.20 and 0.45) and both vol coupling rows held. Its 103-member set 29.38 against
+/// the 0.25.1 set's 30.07, -0.69 [-1.21, -0.15], the whitened surprise -12.3 [-21.2, -3.2] at 103
+/// members each; `declines 10%+ a century` 0.38 from 0.64, `kurtosis` 0.64 from 0.95, no set miss,
+/// every member inside the collapse bound.
+fn recipe_0252_nasdaq(mut w: World) -> World {
+    w.trend_share = 0.05;
+    w.depth = 16.159207;
+    w.boom_vol = 0.43111908;
+    w.boom_vol_lo = 0.20060974;
+    w.drift = 0.1392528;
+    w.fund_vol = 0.051355607;
+    w.rate_mean = 0.042431782;
+    w.vol_of_vol = 0.024387904;
+    w.leverage = 0.090620967;
+    w.down_shock = 0.0079634332;
+    w.jump_skew = 0.11185037;
+    w.jump_rate = 0.0043000377;
+    w.news_rate = 3.0992857;
+    w.news_size = 0.027219833;
+    w.news_lev = 20.670297;
+    w.news_revert = 0.25078506;
+    w.news_scale = 0.24429918;
+    w.news_bond = 0.16092074;
+    w.news_bond_skip = 0.29641853;
+    w.credit_regime = 0.12958838;
+    w.credit_regime_rate = 0.53847017;
+    w.noise_skew = 0.37915186;
+    w.value_pull = 0.025275489;
+    w.recovery_floor = 0.18973861;
+    w.boom_size = 1.6302259;
+    w.boom_len = 3.1841272;
+    w.recess_rate = 0.82057354;
+    w.recess_size = 0.28101879;
+    w.recess_len = 1.5936661;
+    w.recess_recover = 0.6347073;
+    w.recess_news = 2.1552278;
+    w.recess_reprice = 0.94078488;
+    w.recess_shape = 1.0248359;
+    w.overshoot = 1.0;
+    w.leg_break_depth = 0.17863821;
+    w.leg_break_size = 0.080365854;
+    w.leg_break_days = 8.5194423;
+    w.leg_break_back = 65.527965;
+    w.overshoot_rate = 0.19519372;
+    w.recess_credit = 1.7679511;
+    w.recess_infl = 0.50652416;
+    w.drift_sd = 0.042369146;
+    w.boom_fade = 0.5;
+    w.delev_rate = 1.2412301;
+    w.delev_from = 4.9938124;
+    w.delev_len = 0.02;
+    w.vol_pull = 0.33741955;
+    w.belief_share = 0.82863618;
+    w.belief_years = 2.4238594;
+    w.cap_years = 2.5081043;
+    w.cycle_sd = 0.0024515464;
+    w.crowd_impact = 0.15924958;
+    w.crowd_adjust = 3.4201263;
+    w.term_premium = 0.082257861;
+    w.defl_prob = 0.13583457;
+    w.defl_size = 0.026125206;
+    w.spike_rate = 0.037189733;
+    w.spike_neg = 0.20713518;
+    w.spike_size = 0.00385107;
+    w.term_press = 0.51063769;
+    w.brk_nominal = 0.12371257;
+    w.cpi_noise_level = 0.99889439;
+    w.yield_beta = 0.025434749;
+    w.yield_lag = 34.890765;
+    w.exp_anchor = 0.48641931;
+    w.yield_anchor = 0.6946732;
+    w.vol_feedback = 0.26177724;
+    w.value_cap = 0.050084248;
+    w.value_cap_fall = 0.0056428291;
+    w.recess_spread = 0.0;
+    w.recess_transient = 0.32662402;
+    w.easing = 0.082246821;
+    w.floorhold = 0.075668071;
+    w.refuge = 0.094368401;
+    w.refuge_days = 0.84306444;
+    w.lev_gain = 5.4712878;
+    w.noise_scale = 1.532017;
+    w.drawdown_vol = 1.4298408;
+    w.decline_vol_attack = 0.030166231;
+    w.drawdown_cap = 1.0071004;
+    w.slow_share = 0.30393076;
+    w.slow_cap = 2.6025013;
+    w.slow_vol = 1.2807166;
+    w.slow_perm = 0.2908783;
+    w.slow_beta = 0.64682302;
+    w.infl_size = 0.048746094;
+    w.discount = 8.5923811;
+    w.discount_ref = 10.665215;
+    w.margin = 0.0050634353;
+    w
+}
+
+/// The 0.25.2 recipes.
+fn rows_0252(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
+    vec![
+        (
+            "0.25.2-sp500",
+            recipe_0252_sp500(recipe_0251_sp500(recipe_0250_sp500(v0_24_6_sp500()))),
+            "sp500",
+        ),
+        (
+            "0.25.2-nasdaq",
+            recipe_0252_nasdaq(recipe_0251_nasdaq(recipe_0250_nasdaq(v0_24_6_nasdaq(
+                nq_0244,
+            )))),
+            "nasdaq",
+        ),
+    ]
 }
 
 /// The 0.25.1 recipes.
@@ -3712,6 +3839,9 @@ fn v0_23_0() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -3905,6 +4035,9 @@ fn v0_22_1() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4100,6 +4233,9 @@ fn v0_22_0() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4295,6 +4431,9 @@ fn v0_21_0() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -4450,6 +4589,9 @@ fn v0_20_0() -> World {
         amp_fast_half: 5.0,
         amp_whole: 0.0,
         amp_equity: 1.0,
+        boom_vol: 0.0,
+        boom_vol_lo: 0.15,
+        boom_vol_hi: 0.45,
         slow_phi: 0.996,
         slow_perm: 0.30,
         slow_beta: 0.55,
@@ -5332,6 +5474,17 @@ pub struct World {
     /// markets keep `stress`. The fast state adds to the amplification's level, and `stress`
     /// alone would take the level back out of the bond markets too. 1 is bit-identical.
     pub amp_equity: f64,
+    /// THE BOOM'S VOLATILITY (`-boomvol`, 0 off): the equity noise scaled by exp(boom_vol * share)
+    /// in a run-up, `share` the place of the trailing year's log return between `boom_vol_lo`
+    /// and `boom_vol_hi`, 0 below and 1 above. The Nasdaq record's near-peak time with the year's
+    /// return above 30% is 30 to 45% more volatile than its other near-peak time and starts 2.6
+    /// to 3.6 declines of 10%+ a year against 0.75 outside it; a world without the dial has the
+    /// two the same and 1.5 against 0.76. 0 is bit-identical.
+    pub boom_vol: f64,
+    /// the trailing year's log return where the boom's volatility starts (`-boomvollo`, 0.15)
+    pub boom_vol_lo: f64,
+    /// the trailing year's log return where it is whole (`-boomvolhi`, 0.45)
+    pub boom_vol_hi: f64,
     /// the state's persistence. Scaled by sqrt(1 - phi^2) on input, so `slow_lev` stays in
     /// stationary units — unscaled, its variance runs 11x nominal and volatility reaches 200%.
     pub slow_phi: f64,
@@ -9779,6 +9932,13 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     let mut burst_slow = 0.0f64;
     let mut burst_owed = 0.0f64;
     let mut leg_break = LegBreak::new();
+    // THE BOOM'S VOLATILITY (`boom_vol`): the last year's log prices, a ring
+    let mut boom_past: Vec<f64> = if w.boom_vol > 0.0 {
+        Vec::with_capacity(BOOM_VOL_SESSIONS)
+    } else {
+        Vec::new()
+    };
+    let mut boom_at = 0usize;
     let mut rrec_left = 0usize;
     let mut rrec_step = 0.0f64;
     let mut recess_count = 0usize;
@@ -10676,6 +10836,24 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             d_noise * regime_m
         } else {
             d_noise
+        };
+        // THE BOOM'S VOLATILITY (`boom_vol`): the session's noise scaled where the trailing
+        // year's return is inside the run-up; nothing in the first year
+        let (regime_m, d_noise) = if w.boom_vol > 0.0 {
+            let share = if boom_past.len() < BOOM_VOL_SESSIONS {
+                boom_past.push(eq_m.log_p);
+                0.0
+            } else {
+                let old = boom_past[boom_at];
+                boom_past[boom_at] = eq_m.log_p;
+                boom_at = (boom_at + 1) % BOOM_VOL_SESSIONS;
+                ((eq_m.log_p - old - w.boom_vol_lo) / (w.boom_vol_hi - w.boom_vol_lo))
+                    .clamp(0.0, 1.0)
+            };
+            let m = exp_det(w.boom_vol * share);
+            (regime_m * m, d_noise * m)
+        } else {
+            (regime_m, d_noise)
         };
         if vp_on {
             vp.lev_kick = w.leverage * kick_s;
@@ -28774,7 +28952,7 @@ const IDENTITY_PARAMS: &[&str] = &["duration", "bond10", "tips", "divYield"];
 /// are in this order too, so the order is also the archive's format. Same shape as `EMIT_SCHEMA` /
 /// `EmitSchema`: the literal is in the model, checked by each twin's own contract test, and
 /// changing one twin without the other cannot pass.
-pub const CALIBRATE_DIAL_ORDER: [&str; 119] = [
+pub const CALIBRATE_DIAL_ORDER: [&str; 122] = [
     "depth",
     "trendShare",
     "drift",
@@ -28797,6 +28975,9 @@ pub const CALIBRATE_DIAL_ORDER: [&str; 119] = [
     "ampFastHalf",
     "ampWhole",
     "ampEquity",
+    "boomVol",
+    "boomVolLo",
+    "boomVolHi",
     "jumpVar",
     "jumpRate",
     "leverage",
@@ -29089,6 +29270,21 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
             1.5,
             |w, x| w.amp_equity = x,
             |w| w.amp_equity,
+        ),
+        ("boomVol", 0.0, 0.8, |w, x| w.boom_vol = x, |w| w.boom_vol),
+        (
+            "boomVolLo",
+            0.0,
+            0.25,
+            |w, x| w.boom_vol_lo = x,
+            |w| w.boom_vol_lo,
+        ),
+        (
+            "boomVolHi",
+            0.30,
+            0.80,
+            |w, x| w.boom_vol_hi = x,
+            |w| w.boom_vol_hi,
         ),
         // In the ranges from the release it arrived in. `fund_vol` sat outside them for four
         // releases and that is exactly why its defect survived four releases of one-knob-at-a-time
@@ -33762,6 +33958,32 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             w.amp_whole,
             0.0,
         ),
+        (
+            &["ampWhole", "ampFastHalf", "ampFast", "ampEquity", "stress"][..],
+            "boomVol",
+            w.boom_vol,
+            0.0,
+        ),
+        (
+            &["boomVol"][..],
+            "boomVolLo",
+            if w.boom_vol > 0.0 {
+                w.boom_vol_lo
+            } else {
+                0.15
+            },
+            0.15,
+        ),
+        (
+            &["boomVolLo", "boomVol"][..],
+            "boomVolHi",
+            if w.boom_vol > 0.0 {
+                w.boom_vol_hi
+            } else {
+                0.45
+            },
+            0.45,
+        ),
         (&["termVol"][..], "termPress", w.term_press, 0.0),
         (&["declineVol", "jumpResp"][..], "declineVolHalf", half, 5.0),
         (
@@ -34942,6 +35164,9 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("ampFast", "0"),
     ("ampFastHalf", "5"),
     ("ampWhole", "0"),
+    ("boomVol", "0"),
+    ("boomVolLo", "0.15"),
+    ("boomVolHi", "0.45"),
 ];
 
 /// `-worldset F -worldindex K` runs member K of an exported archive. Pre-scanned as `-atrelease`
@@ -35005,7 +35230,7 @@ pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args = with_world_set(args);
     match seeds_of(&args) {
-        Some((seeds, rest, rows_file)) => run_seeds(&rest, &seeds, &rows_file),
+        Some((seeds, rest, rows_file, look)) => run_seeds(&rest, &seeds, &rows_file, look),
         None => {
             run_main(&args, false);
         }
@@ -35036,8 +35261,9 @@ struct SeedRead {
 /// `-validate -seeds S1,S2,...`: the seeds, the arguments each read runs on (`-seeds` and
 /// `-historyrows` taken out) and the file the pooled rows go to (`-historyrows`, empty without
 /// it); `None` without `-seeds`. Seeds whose reads share a path are refused: path k of a read at
-/// seed s runs at s + 7919 k, so the pool would count that history twice.
-fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String)> {
+/// seed s runs at s + 7919 k, so the pool would count that history twice. The last is
+/// `-marginlook` (0 without it), taken out of the arguments too.
+fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String, f64)> {
     let i = args.iter().position(|a| a == "-seeds")?;
     if args[i + 1..].iter().any(|a| a == "-seeds") {
         cli_die("-seeds given twice");
@@ -35083,11 +35309,19 @@ fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String)> {
     }
     let mut rest = Vec::with_capacity(args.len());
     let mut rows_file = String::new();
+    let mut look = 0.0_f64;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "-seeds" => {
                 it.next();
+            }
+            "-marginlook" => {
+                look = it
+                    .next()
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| *v > 0.0)
+                    .unwrap_or_else(|| cli_die("-marginlook wants a clearance in sds above 0"));
             }
             "-historyrows" => {
                 rows_file = it
@@ -35098,7 +35332,7 @@ fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String)> {
             _ => rest.push(a.clone()),
         }
     }
-    Some((seeds, rest, rows_file))
+    Some((seeds, rest, rows_file, look))
 }
 
 /// The membership over a `-seeds` run's reads: the record placed once among their histories
@@ -35304,6 +35538,22 @@ pub fn margins(reads: &[&[GateClause]]) -> Vec<Margin> {
         .collect()
 }
 
+/// THE MARGIN'S FIRST LOOK (`-marginlook SDS`): the share of its edge the pooled collapse reading
+/// must stay inside for the look to settle a member.
+pub const MARGIN_LOOK_COLLAPSE: f64 = 0.85;
+
+/// Whether the first `MARGIN_MIN_READS` reads settle a member without the rest: every clause read
+/// and its mean clearance at least `look` of the reads' sds, and the pooled collapse reading
+/// (`collapse`, the reading and its edge) absent or inside `MARGIN_LOOK_COLLAPSE` of the edge. A
+/// member the look does not settle is read on, and the margin over every read decides as before.
+#[must_use]
+pub fn first_look_settles(margins: &[Margin], collapse: (f64, f64), look: f64) -> bool {
+    !margins.is_empty()
+        && margins.iter().all(|m| m.ok && m.sds() >= look)
+        && (collapse.0.is_nan()
+            || (collapse.1 < 0.0 && collapse.0 >= MARGIN_LOOK_COLLAPSE * collapse.1))
+}
+
 /// The margin over `n` reads as the membership prints it: the need, each class's closest clause,
 /// and every clause short of the need as `THIN`.
 fn print_margins(margins: &[Margin], n: usize) {
@@ -35340,26 +35590,55 @@ fn print_margins(margins: &[Margin], n: usize) {
     }
 }
 
+/// The verdict's reads on `seeds` in order, each printed under its head, stopped at the margin's
+/// first look where `look` is above 0 and those reads settle the member.
+fn read_seeds(args: &[String], seeds: &[u64], look: f64) -> Vec<SeedRead> {
+    let asked = seeds.len();
+    let mut reads: Vec<SeedRead> = Vec::with_capacity(asked);
+    for (k, s) in seeds.iter().enumerate() {
+        println!("== read {} of {}: seed {s}", k + 1, asked);
+        let mut a = args.to_vec();
+        a.extend(["-seed".to_string(), s.to_string()]);
+        reads.push(run_main(&a, true).unwrap_or_else(|| {
+            cli_die("-seeds reads the -validate verdict; this command line runs another mode")
+        }));
+        if look > 0.0 && asked > MARGIN_MIN_READS && reads_settle(&reads, look) {
+            break;
+        }
+    }
+    reads
+}
+
+/// Whether the reads so far are the margin's first look and settle the member
+/// (`first_look_settles` over exactly `MARGIN_MIN_READS` reads).
+fn reads_settle(reads: &[SeedRead], look: f64) -> bool {
+    if reads.len() != MARGIN_MIN_READS {
+        return false;
+    }
+    let clauses: Vec<&[GateClause]> = reads.iter().map(|r| r.clauses.as_slice()).collect();
+    let collapse = (
+        collapse_reading(
+            &reads.iter().map(|r| r.worst_years_low).collect::<Vec<_>>(),
+            &reads.iter().map(|r| r.worst_year_count).collect::<Vec<_>>(),
+        ),
+        reads[0].collapse_edge,
+    );
+    first_look_settles(&margins(&clauses), collapse, look)
+}
+
 /// THE VERDICT OVER SEVERAL READS (`-validate -seeds`), the set loop's and the recipe judge's:
 /// each read printed as `-validate` prints it, then the membership over all of them -- each read's
 /// bound classes, from `MARGIN_MIN_READS` reads each clause's margin (`margins`), and the record
 /// placed once among every read's histories pooled. The exit code follows `-gate` as a single
 /// read's does, a class failing where any read fails its bounds (under `MARGIN_MIN_READS` reads)
 /// or a clause its margin (from there), and fidelity where the pooled placement fails or is
-/// undecided. With `-historyrows` the pooled rows are written.
-fn run_seeds(args: &[String], seeds: &[u64], rows_file: &str) {
-    let reads: Vec<SeedRead> = seeds
-        .iter()
-        .enumerate()
-        .map(|(k, s)| {
-            println!("== read {} of {}: seed {s}", k + 1, seeds.len());
-            let mut a = args.to_vec();
-            a.extend(["-seed".to_string(), s.to_string()]);
-            run_main(&a, true).unwrap_or_else(|| {
-                cli_die("-seeds reads the -validate verdict; this command line runs another mode")
-            })
-        })
-        .collect();
+/// undecided. With `-historyrows` the pooled rows are written. With `-marginlook SDS` (`look`
+/// above 0) and more than `MARGIN_MIN_READS` seeds, the reads stop at `MARGIN_MIN_READS` where
+/// those settle the member (`first_look_settles`) and the membership is over them.
+fn run_seeds(args: &[String], seeds: &[u64], rows_file: &str, look: f64) {
+    let asked = seeds.len();
+    let reads = read_seeds(args, seeds, look);
+    let seeds = &seeds[..reads.len()];
     let t0 = std::time::Instant::now();
     let m = membership(&reads);
     eprintln!(
@@ -35414,6 +35693,14 @@ fn run_seeds(args: &[String], seeds: &[u64], rows_file: &str) {
     );
     if margined {
         print_margins(&m.margins, reads.len());
+    }
+    if reads.len() < asked {
+        println!(
+            "  the first look: every clause at least {} sds over the first {} of {asked} reads and the pooled collapse reading inside {} of its edge; the rest not read",
+            jf(look, 0, 2),
+            reads.len(),
+            jf(MARGIN_LOOK_COLLAPSE, 0, 2)
+        );
     }
     println!();
     println!(
@@ -35780,6 +36067,9 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut amp_fast_half = dw.amp_fast_half;
     let mut amp_whole = dw.amp_whole;
     let mut amp_equity = dw.amp_equity;
+    let mut boom_vol = dw.boom_vol;
+    let mut boom_vol_lo = dw.boom_vol_lo;
+    let mut boom_vol_hi = dw.boom_vol_hi;
     let mut drawdown_cap = dw.drawdown_cap;
     let mut slow_phi = dw.slow_phi;
     let mut slow_perm = dw.slow_perm;
@@ -36060,6 +36350,9 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-ampfasthalf" => amp_fast_half = req_f64(&mut it, "-ampfasthalf"),
             "-ampwhole" => amp_whole = req_f64(&mut it, "-ampwhole"),
             "-ampequity" => amp_equity = req_f64(&mut it, "-ampequity"),
+            "-boomvol" => boom_vol = req_f64(&mut it, "-boomvol"),
+            "-boomvollo" => boom_vol_lo = req_f64(&mut it, "-boomvollo"),
+            "-boomvolhi" => boom_vol_hi = req_f64(&mut it, "-boomvolhi"),
             "-drawdowncap" => drawdown_cap = req_f64(&mut it, "-drawdowncap"),
             "-slowphi" => slow_phi = req_f64(&mut it, "-slowphi"),
             "-slowperm" => slow_perm = req_f64(&mut it, "-slowperm"),
@@ -36374,6 +36667,9 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         amp_fast_half,
         amp_whole,
         amp_equity,
+        boom_vol,
+        boom_vol_lo,
+        boom_vol_hi,
         drawdown_cap,
         slow_phi,
         slow_perm,
@@ -38213,6 +38509,26 @@ mod seeds_tests {
         assert!((margin_need(4) - 6.530_335).abs() < 1e-5);
         assert!((margin_need(16) - 3.037_402).abs() < 1e-5);
         assert!((margin_need(40) - 2.741_553).abs() < 1e-5);
+        // the first look: every clause at the look's sds and the collapse reading inside its edge
+        let mg = |mean: f64, sd: f64| Margin {
+            gate: String::new(),
+            label: "",
+            class: GateClass::ALL[0],
+            mean,
+            sd,
+            need: margin_need(16),
+            ok: mean >= margin_need(16) * sd,
+        };
+        let wide = [mg(5.0, 1.0), mg(1.0, 0.0)];
+        assert!(first_look_settles(&wide, (-2.0, -2.4), 4.0));
+        assert!(first_look_settles(&wide, (f64::NAN, -2.4), 4.0));
+        assert!(!first_look_settles(&wide, (-2.1, -2.4), 4.0));
+        assert!(!first_look_settles(
+            &[mg(5.0, 1.0), mg(3.5, 1.0)],
+            (-2.0, -2.4),
+            4.0
+        ));
+        assert!(!first_look_settles(&[], (-2.0, -2.4), 4.0));
     }
 
     #[test]
@@ -49186,12 +49502,12 @@ mod valuation_cycle_tests {
 
     /// The first-leg break on the Nasdaq recipe, four seeds of 100 years: the share of the
     /// declines of 20% that reach it on their first leg rises. Off in every world but
-    /// `0.25.1-nasdaq` and `0.25.2-sp500`; with the depth at 0 its size and sessions change nothing; refused on
+    /// the 0.25.1 Nasdaq recipe and the 0.25.2 recipes; with the depth at 0 its size and sessions change nothing; refused on
     /// without a session to sell or buy back in.
     #[test]
     fn the_leg_break_completes_declines_on_their_first_leg() {
         for (n, w, _) in recipes() {
-            let on = ["0.25.1-nasdaq", "0.25.2-sp500"].contains(&n);
+            let on = ["0.25.1-nasdaq", "0.25.2-sp500", "0.25.2-nasdaq"].contains(&n);
             assert!((w.leg_break_depth > 0.0) == on, "{n}");
         }
         let (_, recipe, _) = recipes()
@@ -50357,7 +50673,8 @@ mod lin_vol_tests {
                     "0.25.0-sp500",
                     "0.25.1-sp500",
                     "0.25.1-nasdaq",
-                    "0.25.2-sp500"
+                    "0.25.2-sp500",
+                    "0.25.2-nasdaq"
                 ]
                 .contains(&n),
                 "recipe {n}"
@@ -50710,6 +51027,44 @@ mod collapse_tests {
         assert!(far(&with(&|v| v.drawdown_cap = 1e6)) < 1e-4);
         assert!(far(&with(&|v| v.slow_cap = 1.0)) > 1e-3);
         assert!(far(&with(&|v| v.drawdown_cap = 0.05)) > 1e-3);
+    }
+
+    /// THE BOOM'S VOLATILITY is off to the bit at 0, its two bounds inert without it, and on it
+    /// moves the path.
+    #[test]
+    fn the_booms_volatility_is_inert_off_and_moves_the_path() {
+        let w = recipe("0.25.1-nasdaq");
+        assert!(w.boom_vol == 0.0, "the frozen world carries none of it");
+        for (n, r, _) in recipes() {
+            assert_eq!(r.boom_vol > 0.0, n == "0.25.2-nasdaq", "recipe {n}");
+        }
+        let base = simulate(&w, 20, 7).price;
+        let with = |f: &dyn Fn(&mut World)| {
+            let mut v = w;
+            f(&mut v);
+            simulate(&v, 20, 7).price
+        };
+        let far = |p: &[f64]| {
+            p.iter()
+                .zip(&base)
+                .map(|(x, y)| (x / y).ln().abs())
+                .fold(0.0, f64::max)
+        };
+        assert!(
+            with(&|v| {
+                v.boom_vol_lo = 0.05;
+                v.boom_vol_hi = 0.60;
+            }) == base
+        );
+        let on = with(&|v| v.boom_vol = 0.4);
+        assert!(far(&on) > 1e-3);
+        // the bounds are read where the dial is on
+        assert!(
+            with(&|v| {
+                v.boom_vol = 0.4;
+                v.boom_vol_hi = 0.80;
+            }) != on
+        );
     }
 
     /// THE AMPLIFIER DIALS are off to the bit at their defaults, a half-life without its gain is

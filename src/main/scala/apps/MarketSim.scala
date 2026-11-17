@@ -1614,6 +1614,15 @@ object MarketSim:
                             // THE EQUITY AMPLIFIER'S STRENGTH over the world's `stress`
                             // (`-ampequity`, 1 bit-identical): the bond markets keep `stress`
                             ampEquity: Double = 1.0,
+                            // THE BOOM'S VOLATILITY (`-boomvol`, 0 off and bit-identical): the equity
+                            // noise scaled by exp(boomVol * share) in a run-up, `share` the place of the
+                            // trailing year's log return between `boomVolLo` and `boomVolHi`, 0 below
+                            // and 1 above
+                            boomVol: Double = 0.0,
+                            // the trailing year's log return where it starts (`-boomvollo`)
+                            boomVolLo: Double = 0.15,
+                            // and where it is whole (`-boomvolhi`)
+                            boomVolHi: Double = 0.45,
                             // THE DRAWDOWN GAP'S CEILING: the linear vol answer's gap term reads
                             // B tanh(G / B), B = drawdownCap in log gap; 0 is off and bit-identical
                             drawdownCap: Double = 0.0,
@@ -2904,7 +2913,14 @@ object MarketSim:
                                       drawdownCap = 0.75753082, slowCap = 2.5729321)),
             "nasdaq"))
 
-  /** THE 0.25.2 RECIPE: member 0 of the 0.25.2 S&P set.
+  /** THE 0.25.2 RECIPES: each member 0 of its 0.25.2 set.
+    *
+    * `0.25.2-nasdaq` (2026-11-16): the 0.25.1 Nasdaq recipe re-solved locally with the boom's
+    * volatility searched (`boomVol` 0.43 between a trailing-year log return of 0.20 and 0.45) and
+    * both vol coupling rows held.  Its 103-member set 29.38 against the 0.25.1 set's 30.07, -0.69
+    * [-1.21, -0.15], the whitened surprise -12.3 [-21.2, -3.2] at 103 members each; `declines 10%+ a
+    * century` 0.38 from 0.64, `kurtosis` 0.64 from 0.95, no set miss, every member inside the
+    * collapse bound.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
     *
     * `0.25.2-sp500` (2026-11-15): the 0.25.1 S&P recipe re-solved locally with the equity amplifier's
     * four dials (`ampFast` 0.35 at a half-life of 3.9 sessions, `ampWhole` 0.51, `ampEquity` 0.53),
@@ -2917,6 +2933,7 @@ object MarketSim:
     * `recipe_0252_sp500`, field for field. */
   val Recipes0252: Vector[(String, World, String)] =
     val sp = Recipes0251.find(_._1 == "0.25.1-sp500").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-sp500"))
+    val nq = Recipes0251.find(_._1 == "0.25.1-nasdaq").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-nasdaq"))
     Vector(("0.25.2-sp500",
             sp.copy(trendShare = 0.12526992, depth = 17.256097, stress = 3.2511975, drift = 0.14192022,
                     fundVol = 0.030000000, volOfVol = 0.022228071, leverage = 0.055540265, downShock = 0.015637363,
@@ -2947,7 +2964,35 @@ object MarketSim:
                                       recessTransient = 0.31112353, noiseScale = 1.1868418, declineVol = 0.44690174,
                                       declineVolHalf = 6.7683857, drawdownVol = 2.0646007,
                                       declineVolAttack = 0.93515513, drawdownCap = 8.3945339, slowCap = 3.2005794)),
-            "sp500"))
+            "sp500"),
+           ("0.25.2-nasdaq",
+            nq.copy(trendShare = 0.05, depth = 16.159207, drift = 0.1392528, fundVol = 0.051355607,
+                    rateMean = 0.042431782, volOfVol = 0.024387904, leverage = 0.090620967, downShock = 0.0079634332,
+                    jumpSkew = 0.11185037, jumpRate = 0.0043000377, newsRate = 3.0992857, newsSize = 0.027219833,
+                    newsLev = 20.670297, newsRevert = 0.25078506, newsScale = 0.24429918, newsBond = 0.16092074,
+                    newsBondSkip = 0.29641853, creditRegime = 0.12958838, creditRegimeRate = 0.53847017,
+                    noiseSkew = 0.37915186, valuePull = 0.025275489, recoveryFloor = 0.18973861, boomSize = 1.6302259,
+                    boomLen = 3.1841272, recessRate = 0.82057354, recessSize = 0.28101879, recessLen = 1.5936661,
+                    recessRecover = 0.6347073, recessNews = 2.1552278, recessReprice = 0.94078488,
+                    recessShape = 1.0248359, overshoot = 1.0, overshootRate = 0.19519372, recessCredit = 1.7679511,
+                    recessInfl = 0.50652416, driftSd = 0.042369146, boomFade = 0.5, delevRate = 1.2412301,
+                    delevFrom = 4.9938124, delevLen = 0.02, volPull = 0.33741955, beliefShare = 0.82863618,
+                    beliefYears = 2.4238594, capYears = 2.5081043, cycleSd = 0.0024515464, crowdImpact = 0.15924958,
+                    easing = 0.082246821, floorhold = 0.075668071, refuge = 0.094368401, refugeDays = 0.84306444,
+                    levGain = 5.4712878, slowShare = 0.30393076, slowVol = 1.2807166, slowPerm = 0.2908783,
+                    slowBeta = 0.64682302, inflSize = 0.048746094, discount = 8.5923811, discountRef = 10.665215,
+                    margin = 0.0050634353,
+                    ext = nq.ext.copy(boomVol = 0.43111908, boomVolLo = 0.20060974, legBreakDepth = 0.17863821,
+                                      legBreakSize = 0.080365854, legBreakDays = 8.5194423, legBreakBack = 65.527965,
+                                      crowdAdjust = 3.4201263, termPremium = 0.082257861, deflProb = 0.13583457,
+                                      deflSize = 0.026125206, spikeRate = 0.037189733, spikeNeg = 0.20713518,
+                                      spikeSize = 0.00385107, termPress = 0.51063769, brkNominal = 0.12371257,
+                                      cpiNoiseLevel = 0.99889439, yieldBeta = 0.025434749, yieldLag = 34.890765,
+                                      expAnchor = 0.48641931, yieldAnchor = 0.6946732, volFeedback = 0.26177724,
+                                      valueCap = 0.050084248, valueCapFall = 0.0056428291, recessSpread = 0.0,
+                                      recessTransient = 0.32662402, noiseScale = 1.532017, drawdownVol = 1.4298408,
+                                      declineVolAttack = 0.030166231, drawdownCap = 1.0071004, slowCap = 2.6025013)),
+            "nasdaq"))
 
   val Recipes: Vector[(String, World, String)] =
     Recipes0231 ++ MacroRecipes ++ Recipes0241 ++ Recipes0242 ++ Recipes0243 ++ Recipes0244 ++
@@ -3032,6 +3077,8 @@ object MarketSim:
   val BurstBackCap = 0.5
   /** `WorldExt.legBreakDepth`: the rally off the low, in log (8%), that ends a decline's first leg */
   val LegBreakRally = 0.07696
+  /** `WorldExt.boomVol`: the sessions of the trailing return the boom is read on */
+  val BoomVolSessions = 252
   /** THE SHARE COUNTS' PROCESS, read on the record's capital flow between industries (the 49-industry
     * file's 40 with a full history, a year's flow the growth of firms x average size less the
     * return): sessions between steps, the persistent growth rate's half-life in years and sd a
@@ -3378,6 +3425,8 @@ object MarketSim:
     w => positiveRefusal("-ampfasthalf", w.ext.ampFastHalf),
     w => refused(!(w.ext.ampWhole >= 0.0 && w.ext.ampWhole <= 1.0), "-ampwhole wants a share in [0, 1]"),
     w => positiveRefusal("-ampequity", w.ext.ampEquity),
+    w => nonNegRefusal("-boomvol", w.ext.boomVol),
+    w => refused(!(w.ext.boomVolHi > w.ext.boomVolLo), "-boomvolhi wants a run-up above -boomvollo"),
     w => nonNegRefusal("-slowbeta", w.slowBeta),
     w => refused(!(w.slowShare >= 0.0 && w.slowShare < 1.0), "-slowshare is a share in [0, 1)"),
     w => refused(!(w.slowPhi >= 0.0 && w.slowPhi < 1.0), "-slowphi is a persistence in [0, 1)"),
@@ -6252,6 +6301,10 @@ object MarketSim:
     private val delev = new Deleveraging(w, seed)
     private val over = new Overshoot(w)
     private val legBreak = new LegBreak(w)
+    // THE BOOM'S VOLATILITY (`boomVol`): the last year's log prices, a ring
+    private val boomPast = new Array[Double](if w.ext.boomVol > 0.0 then BoomVolSessions else 0)
+    private var boomSeen = 0
+    private var boomAt = 0
     private var boom = 0.0; private var boomLeft = 0; private var boomStep = 0.0; private var boomCount = 0
     // THE CHANNELS' INPUTS, recorded per session and sampled AFTER the loop by `deriveChannels`
     // (see it for why the level is a world constant, never read off the path being emitted): the
@@ -6844,7 +6897,25 @@ object MarketSim:
         else 1.0
       // THE RECESSION'S VOL (see `recessVol`): the decline runs inside a turbulent spell
       regimeM = recessionVolMult(w, regimeM0, recessLeft, recessTotal)
-      val dNoise  = if w.creditRegime > 0.0 || w.recessVol > 0.0 then dNoiseR * regimeM else dNoiseR
+      val dNoiseG = if w.creditRegime > 0.0 || w.recessVol > 0.0 then dNoiseR * regimeM else dNoiseR
+      // THE BOOM'S VOLATILITY (`boomVol`): the session's noise scaled where the trailing year's
+      // return is inside the run-up; nothing in the first year
+      val dNoise =
+        if w.ext.boomVol > 0.0 then
+          val share =
+            if boomSeen < BoomVolSessions then
+              boomPast(boomSeen) = eqM.logP
+              boomSeen += 1
+              0.0
+            else
+              val old = boomPast(boomAt)
+              boomPast(boomAt) = eqM.logP
+              boomAt = (boomAt + 1) % BoomVolSessions
+              math.max(0.0, math.min(1.0, (eqM.logP - old - w.ext.boomVolLo) / (w.ext.boomVolHi - w.ext.boomVolLo)))
+          val m = expDet(w.ext.boomVol * share)
+          regimeM = regimeM * m
+          dNoiseG * m
+        else dNoiseG
       if vparts.isDefined then
         vs.levKick = w.leverage * kickS
         vs.volResp = w.volResp * volRespS
@@ -15340,7 +15411,7 @@ object MarketSim:
   val CalibrateDialOrder: Vector[String] = Vector(
     "depth", "trendShare", "drift", "fundVol", "crowdImpact", "stress", "valuePull",
     "recoveryDrag", "recoveryFloor", "disasterRate", "disasterSize", "disasterRecover",
-    "beliefShare", "capYears", "volOfVol", "slowCap", "drawdownCap", "slowLev", "ampFast", "ampFastHalf", "ampWhole", "ampEquity", "jumpVar", "jumpRate", "leverage", "downShock",
+    "beliefShare", "capYears", "volOfVol", "slowCap", "drawdownCap", "slowLev", "ampFast", "ampFastHalf", "ampWhole", "ampEquity", "boomVol", "boomVolLo", "boomVolHi", "jumpVar", "jumpRate", "leverage", "downShock",
     "jumpSkew", "newsRate", "newsSize", "refugeDays", "easing", "refuge", "inflSize",
     "discount", "margin", "slowShare", "slowVol", "slowBeta", "slowPerm", "beliefYears", "bustAmp",
     "cycleSd", "cycleYears", "beliefLeak", "newsLev", "newsRevert", "newsScale", "newsBond",
@@ -15396,6 +15467,9 @@ object MarketSim:
     ("ampFastHalf", 2.0, 12.0, (w, x) => w.copy(ext = w.ext.copy(ampFastHalf = x)), _.ext.ampFastHalf),
     ("ampWhole",    0.0, 1.0, (w, x) => w.copy(ext = w.ext.copy(ampWhole = x)), _.ext.ampWhole),
     ("ampEquity",   0.2, 1.5, (w, x) => w.copy(ext = w.ext.copy(ampEquity = x)), _.ext.ampEquity),
+    ("boomVol",     0.0, 0.8, (w, x) => w.copy(ext = w.ext.copy(boomVol = x)), _.ext.boomVol),
+    ("boomVolLo",   0.0, 0.25, (w, x) => w.copy(ext = w.ext.copy(boomVolLo = x)), _.ext.boomVolLo),
+    ("boomVolHi",   0.30, 0.80, (w, x) => w.copy(ext = w.ext.copy(boomVolHi = x)), _.ext.boomVolHi),
     // In the ranges from the release it arrived in.  `fundVol` sat outside them for four releases
     // and that is exactly why its defect survived four releases of one-knob-at-a-time sweeps; a
     // mechanism the search cannot reach is a mechanism nobody will find the wrong value of.
@@ -18717,7 +18791,8 @@ object MarketSim:
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
-    ("ampEquity", "1"), ("ampFast", "0"), ("ampFastHalf", "5"), ("ampWhole", "0"))
+    ("ampEquity", "1"), ("ampFast", "0"), ("ampFastHalf", "5"), ("ampWhole", "0"),
+    ("boomVol", "0"), ("boomVolLo", "0.15"), ("boomVolHi", "0.45"))
 
   /** Every `World` field, in declaration order, as the indented body of a JSON object.  A world
     * that reaches a consumer without its parameters cannot be re-simulated.
@@ -18859,6 +18934,9 @@ object MarketSim:
       (Vector("ampEquity", "stress"), "ampFast", w.ext.ampFast, 0.0),
       (Vector("ampFast"), "ampFastHalf", if w.ext.ampFast > 0.0 then w.ext.ampFastHalf else 5.0, 5.0),
       (Vector("ampFastHalf", "ampFast", "ampEquity", "stress"), "ampWhole", w.ext.ampWhole, 0.0),
+      (Vector("ampWhole", "ampFastHalf", "ampFast", "ampEquity", "stress"), "boomVol", w.ext.boomVol, 0.0),
+      (Vector("boomVol"), "boomVolLo", if w.ext.boomVol > 0.0 then w.ext.boomVolLo else 0.15, 0.15),
+      (Vector("boomVolLo", "boomVol"), "boomVolHi", if w.ext.boomVol > 0.0 then w.ext.boomVolHi else 0.45, 0.45),
       (Vector("termVol"), "termPress", w.ext.termPress, 0.0),
       (Vector("declineVol", "jumpResp"), "declineVolHalf", half, 5.0),
       (Vector("declineVolHalf", "declineVol", "jumpResp"), "drawdownVol", w.ext.drawdownVol, 0.0),
@@ -19796,6 +19874,7 @@ $body
     var spikeNeg = dw.ext.spikeNeg; var slowCap = dw.ext.slowCap; var drawdownCap = dw.ext.drawdownCap
     var ampFast = dw.ext.ampFast; var ampFastHalf = dw.ext.ampFastHalf
     var ampWhole = dw.ext.ampWhole; var ampEquity = dw.ext.ampEquity
+    var boomVol = dw.ext.boomVol; var boomVolLo = dw.ext.boomVolLo; var boomVolHi = dw.ext.boomVolHi
     var termPress = dw.ext.termPress; var cycleVol = dw.ext.cycleVol; var burstBack = dw.ext.burstBack
     var legBreakDepth = dw.ext.legBreakDepth; var legBreakSize = dw.ext.legBreakSize
     var legBreakDays = dw.ext.legBreakDays; var legBreakBack = dw.ext.legBreakBack
@@ -19982,6 +20061,9 @@ $body
       case "-ampfasthalf" => ampFastHalf = numOr("-ampfasthalf", consumeNext)
       case "-ampwhole"   => ampWhole = numOr("-ampwhole", consumeNext)
       case "-ampequity"  => ampEquity = numOr("-ampequity", consumeNext)
+      case "-boomvol"    => boomVol = numOr("-boomvol", consumeNext)
+      case "-boomvollo"  => boomVolLo = numOr("-boomvollo", consumeNext)
+      case "-boomvolhi"  => boomVolHi = numOr("-boomvolhi", consumeNext)
       case "-drawdowncap" => drawdownCap = numOr("-drawdowncap", consumeNext)
       case "-termvol"    => termVol = numOr("-termvol", consumeNext)
       case "-termpress"  => termPress = numOr("-termpress", consumeNext)
@@ -20190,6 +20272,7 @@ $body
                                  spikeNeg = spikeNeg, slowCap = slowCap, drawdownCap = drawdownCap,
                                  ampFast = ampFast, ampFastHalf = ampFastHalf, ampWhole = ampWhole,
                                  ampEquity = ampEquity,
+                                 boomVol = boomVol, boomVolLo = boomVolLo, boomVolHi = boomVolHi,
                                  sectorChase = sectorChase, sectorLevelHalf = sectorLevelHalf, sectorFlow = sectorFlow,
                                  sectorBreadth = sectorBreadth,
                                  sectorBetaLift = sectorBetaLift, sectorIdioSpread = sectorIdioSpread,
