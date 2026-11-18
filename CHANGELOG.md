@@ -6,7 +6,7 @@ only above its floor, what the read's own histories score as the record (64 of t
 and 120 of the Nasdaq's 149 under their floor, so the ledger total falls under centring alone. Off by default and
 bit-identical off. Rust harness only.
 
-**Fewer up days in a bear state.** Two dials, off by default and bit-identical off, in no published world:
+**Fewer up days in a bear state.** Two dials, off by default and bit-identical off, carried by `0.25.2-nasdaq` alone:
 `-bearnews K` scales the news channel's event rate and its compensator by 1 − K × bear, and `-bearflip K` the day
 flip's share of the compensator the same way (the lift pays what the flips no longer do, so the mean holds). Bear is
 the place of the log drawdown from the running peak between 0.05 and 0.15 times the place of the trailing year's log
@@ -36,14 +36,15 @@ It now goes through `ln_1p_strict` (Rust, moved to `numpy_rng` and re-exported f
 `-validate` text unchanged). The depth rows' random-walk share (`equity d5 / d10 / d20 vs real`) takes its
 exponential from the deterministic `exp_det` in both twins, where the platform's left the twins an ulp apart.
 
-**`0.25.2-nasdaq`: more 10%+ declines inside booms.** The 0.25.1 Nasdaq recipe re-solved locally with the boom's
-volatility searched (`-boomvol` 0.43 between `-boomvollo` 0.20 and `-boomvolhi` 0.45) and both vol coupling rows
-held. Its set, `0.25.2-nasdaq.json` (103 members, member 0 the recipe), against the 0.25.1 set's 122: the ledger
-29.38 against 30.07 (−0.69 [−1.21, −0.15]), the whitened surprise −12.3 [−21.2, −3.2] at 103 members each,
-`declines 10%+ a century` 0.38 from 0.64, `kurtosis` 0.64 from 0.95, `worst crash %` 1.82 from 1.96, `downside vol
-excess %` 0.37 from 0.00, no set miss, the three release tests passing against the whole set and against
-103-member subsets of it, every member inside the collapse bound. `0.25.1-nasdaq` and its set stay as published;
-pin `0.25.2-nasdaq` in its place. Both twins.
+**`0.25.2-nasdaq`: more volatile run-ups, fewer up days in a bear state.** The 0.25.1 Nasdaq recipe re-solved
+locally on the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.20 and
+`-boomvolhi` 0.45) and the bear state's dials (`-bearnews` 0.375, `-bearflip` 0.5) searched and both vol coupling
+rows and the bear state's up-day share held. Its set, `0.25.2-nasdaq.json` (97 members, member 0 the recipe),
+against the 0.25.1 set's 122 on 150 rows: the excess over the floor 6.28 against 8.90 (−2.62 [−2.96, −2.26]), the
+ledger 30.93 against 32.97 (−2.04 [−2.63, −1.45]), `run-up vol ratio` inside the pool (11.1% of it at or above the
+record, from 0.8%), and one set miss, `up-day share in a bear state %`, with 2.1% [1.7%, 2.8%] of the pool as low
+as the record against the 0.25.1 set's 0.9%. The three release tests pass and every member is inside the collapse
+bound. `0.25.1-nasdaq` and its set stay as published; pin `0.25.2-nasdaq` in its place. Both twins.
 
 **A run-up is more volatile.** Three dials, off by default and bit-identical off, carried by `0.25.2-nasdaq` alone:
 `-boomvol K` scales the equity noise and the vol regime's multiplier by exp(K × share), share the place of the

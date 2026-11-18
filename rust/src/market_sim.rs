@@ -2665,101 +2665,120 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-nasdaq` (2026-11-16), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
-/// re-solved locally with the boom's volatility searched (`boom_vol` 0.43 between a trailing-year
-/// log return of 0.20 and 0.45) and both vol coupling rows held. Its 103-member set 29.38 against
-/// the 0.25.1 set's 30.07, -0.69 [-1.21, -0.15], the whitened surprise -12.3 [-21.2, -3.2] at 103
-/// members each; `declines 10%+ a century` 0.38 from 0.64, `kurtosis` 0.64 from 0.95, no set miss,
-/// every member inside the collapse bound.
+/// `0.25.2-nasdaq` (2026-11-18), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
+/// re-solved locally with the boom's volatility (`boom_vol` 0.44 between a trailing-year log
+/// return of 0.20 and 0.45) and the bear state's dials (`bear_news` 0.375, `bear_flip` 0.5)
+/// searched, on the excess over the floor, with both vol coupling rows and the bear state's up-day
+/// share held. The set's numbers are the CHANGELOG's.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one recipe literal, every moved dial named"
+)]
 fn recipe_0252_nasdaq(mut w: World) -> World {
+    w.decline_vol_attack = 0.0;
+    w.decline_vol_half = 5.0;
     w.trend_share = 0.05;
     w.depth = 16.159207;
-    w.boom_vol = 0.43111908;
-    w.boom_vol_lo = 0.20060974;
-    w.drift = 0.1392528;
+    w.amp_fast = 0.03;
+    w.amp_whole = 0.005390625;
+    w.boom_vol = 0.44311908;
+    w.boom_vol_lo = 0.20310974;
+    w.bear_news = 0.375;
+    w.bear_flip = 0.5;
+    w.drift = 0.1372528;
     w.fund_vol = 0.051355607;
     w.rate_mean = 0.042431782;
     w.vol_of_vol = 0.024387904;
-    w.leverage = 0.090620967;
+    w.leverage = 0.093620967;
     w.down_shock = 0.0079634332;
     w.jump_skew = 0.11185037;
     w.jump_rate = 0.0043000377;
     w.news_rate = 3.0992857;
-    w.news_size = 0.027219833;
-    w.news_lev = 20.670297;
-    w.news_revert = 0.25078506;
-    w.news_scale = 0.24429918;
+    w.news_size = 0.028219833;
+    w.news_lev = 20.070297;
+    w.news_revert = 0.23078506;
+    w.news_scale = 0.25429918;
     w.news_bond = 0.16092074;
     w.news_bond_skip = 0.29641853;
-    w.credit_regime = 0.12958838;
-    w.credit_regime_rate = 0.53847017;
+    w.credit_regime = 0.11758838;
+    w.credit_regime_rate = 0.5118832;
     w.noise_skew = 0.37915186;
-    w.value_pull = 0.025275489;
-    w.recovery_floor = 0.18973861;
+    w.news_flip = 0.66993902;
+    w.value_pull = 0.030075489;
+    w.recovery_drag = 1.1229858;
+    w.recovery_floor = 0.16993861;
+    w.boom_rate = 1.2829727;
     w.boom_size = 1.6302259;
     w.boom_len = 3.1841272;
-    w.recess_rate = 0.82057354;
+    w.recess_rate = 0.80057354;
     w.recess_size = 0.28101879;
     w.recess_len = 1.5936661;
     w.recess_recover = 0.6347073;
-    w.recess_news = 2.1552278;
+    w.recess_news = 2.2052278;
+    w.recess_vol = 0.01375;
     w.recess_reprice = 0.94078488;
-    w.recess_shape = 1.0248359;
-    w.overshoot = 1.0;
+    w.recess_base = 0.97257734;
+    w.recess_shape = 0.9648359;
+    w.overshoot = 0.994375;
     w.leg_break_depth = 0.17863821;
     w.leg_break_size = 0.080365854;
     w.leg_break_days = 8.5194423;
     w.leg_break_back = 65.527965;
     w.overshoot_rate = 0.19519372;
     w.recess_credit = 1.7679511;
-    w.recess_infl = 0.50652416;
+    w.recess_infl = 0.56652416;
     w.drift_sd = 0.042369146;
-    w.boom_fade = 0.5;
-    w.delev_rate = 1.2412301;
-    w.delev_from = 4.9938124;
+    w.boom_fade = 0.615;
+    w.delev_rate = 1.1712301;
+    w.delev_from = 4.7538124;
+    w.delev_size = 0.066274025;
     w.delev_len = 0.02;
     w.vol_pull = 0.33741955;
-    w.belief_share = 0.82863618;
-    w.belief_years = 2.4238594;
-    w.cap_years = 2.5081043;
-    w.cycle_sd = 0.0024515464;
-    w.crowd_impact = 0.15924958;
-    w.crowd_adjust = 3.4201263;
-    w.term_premium = 0.082257861;
-    w.defl_prob = 0.13583457;
-    w.defl_size = 0.026125206;
-    w.spike_rate = 0.037189733;
+    w.belief_share = 0.83833618;
+    w.belief_years = 2.4938594;
+    w.cap_years = 2.6681043;
+    w.cycle_sd = 0.0;
+    w.cycle_years = 8.3620412;
+    w.crowd_impact = 0.16114958;
+    w.crowd_adjust = 2.9401263;
+    w.term_premium = 0.068757861;
+    w.defl_prob = 0.14183457;
+    w.defl_size = 0.025125206;
+    w.spike_rate = 0.019297433;
     w.spike_neg = 0.20713518;
-    w.spike_size = 0.00385107;
-    w.term_press = 0.51063769;
+    w.spike_size = 0.00225107;
+    w.term_press = 0.43063769;
     w.brk_nominal = 0.12371257;
-    w.cpi_noise_level = 0.99889439;
-    w.yield_beta = 0.025434749;
+    w.cpi_noise_level = 1.0138944;
+    w.policy_growth = 0.1063438;
+    w.yield_beta = 0.022434749;
     w.yield_lag = 34.890765;
     w.exp_anchor = 0.48641931;
-    w.yield_anchor = 0.6946732;
+    w.yield_anchor = 0.6846732;
     w.vol_feedback = 0.26177724;
     w.value_cap = 0.050084248;
-    w.value_cap_fall = 0.0056428291;
+    w.value_cap_fall = 0.0059249706;
     w.recess_spread = 0.0;
     w.recess_transient = 0.32662402;
     w.easing = 0.082246821;
-    w.floorhold = 0.075668071;
+    w.floorhold = 0.063668071;
     w.refuge = 0.094368401;
     w.refuge_days = 0.84306444;
-    w.lev_gain = 5.4712878;
+    w.lev_gain = 5.5396789;
     w.noise_scale = 1.532017;
+    w.decline_vol = 0.00375;
     w.drawdown_vol = 1.4298408;
-    w.decline_vol_attack = 0.030166231;
-    w.drawdown_cap = 1.0071004;
+    w.drawdown_cap = 0.99451165;
+    w.bust_amp = 0.20993062;
     w.slow_share = 0.30393076;
-    w.slow_cap = 2.6025013;
-    w.slow_vol = 1.2807166;
+    w.slow_cap = 2.56997;
+    w.slow_vol = 1.2607166;
+    w.slow_lev = 1.088;
     w.slow_perm = 0.2908783;
     w.slow_beta = 0.64682302;
     w.infl_size = 0.048746094;
     w.discount = 8.5923811;
-    w.discount_ref = 10.665215;
+    w.discount_ref = 10.465215;
     w.margin = 0.0050634353;
     w
 }
@@ -51244,14 +51263,18 @@ mod collapse_tests {
         );
     }
 
-    /// THE BEAR STATE'S NEWS AND DAY FLIP are off to the bit at 0, in no recipe, and each one on
-    /// moves the path.
+    /// THE BEAR STATE'S NEWS AND DAY FLIP are off to the bit at 0, in `0.25.2-nasdaq` alone, and each
+    /// one on moves the path.
     #[test]
     fn the_bear_states_dials_are_inert_off_and_move_the_path() {
         for (n, r, _) in recipes() {
-            assert!(r.bear_news == 0.0 && r.bear_flip == 0.0, "recipe {n}");
+            let on = n == "0.25.2-nasdaq";
+            assert!(
+                (r.bear_news > 0.0) == on && (r.bear_flip > 0.0) == on,
+                "recipe {n}"
+            );
         }
-        let w = recipe("0.25.2-nasdaq");
+        let w = recipe("0.25.1-nasdaq");
         assert!(w.news_rate > 0.0 && w.news_flip > 0.0);
         let base = simulate(&w, 20, 7).price;
         let with = |f: &dyn Fn(&mut World)| {

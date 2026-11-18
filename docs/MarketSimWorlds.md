@@ -308,8 +308,9 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (32 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (75 members), replaces the S&P's: both vol
-coupling rows inside its pool and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (103 members),
-replaces the Nasdaq's: the boom's volatility in every member and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
+coupling rows inside its pool and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (97 members),
+replaces the Nasdaq's: the boom's volatility and the bear state's dials in every member, and one set miss,
+`up-day share in a bear state %`. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
 sampler; the 0.24.6 sets (and the 0.24.5 sets, which ran low on return per vol) stay as published. The
 members sample what the record leaves uncertain: one history pins the long-run drift, the term premium and
@@ -2951,12 +2952,14 @@ rows a seed against 1.50 (better on 13 seeds, worse on 2; sign test p 0.007), th
 seeds against 17 and the 10-year rows on one against 17. Each is member 0 of its `0.24.6` set, and
 the worlds to pin in place of the 0.24.5 recipes.
 
-**`0.25.2-nasdaq`** is member 0 of the `0.25.2` Nasdaq set: the `0.25.1-nasdaq` recipe re-solved locally with
-the boom's volatility searched (`-boomvol` 0.43 between `-boomvollo` 0.20 and `-boomvolhi` 0.45) and both vol
-coupling rows held. Its 103-member set scores 29.38 against the 0.25.1 set's 30.07 (−0.69 [−1.21, −0.15]) with
-the whitened surprise −12.3 [−21.2, −3.2] at 103 members each; `declines 10%+ a century` reads 0.38 from 0.64,
-`kurtosis` 0.64 from 0.95 and `worst crash %` 1.82 from 1.96, the set has no miss, and every member is inside
-the collapse bound. The world to pin in place of `0.25.1-nasdaq`.
+**`0.25.2-nasdaq`** is member 0 of the `0.25.2` Nasdaq set: the `0.25.1-nasdaq` recipe re-solved locally on
+the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.20 and `-boomvolhi`
+0.45) and the bear state's dials (`-bearnews` 0.375, `-bearflip` 0.5) searched and both vol coupling rows and the
+bear state's up-day share held. Its 97-member set reads an excess over the floor of 6.28 against the 0.25.1 set's
+8.90 (−2.62 [−2.96, −2.26]) and a ledger of 30.93 against 32.97; `run-up vol ratio` is inside the pool (11.1% of
+it at or above the record, from 0.8%), `up-day share in a bear state %` is the one set miss (2.1% of the pool as
+low as the record, from 0.9%), and every member is inside the collapse bound. The world to pin in place of
+`0.25.1-nasdaq`.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally with the
 equity amplifier's four dials (`-ampfast` 0.35 at `-ampfasthalf` 3.9 sessions, `-ampwhole` 0.51, `-ampequity`
