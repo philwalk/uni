@@ -307,8 +307,8 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (32 me
 `0.25.1-nasdaq.json` (47), member 0 the recipe itself, every member one the set loop admitted under the
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
-and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (75 members), replaces the S&P's: both vol
-coupling rows inside its pool and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (97 members),
+and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (104 members), replaces the S&P's: both vol
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (97 members),
 replaces the Nasdaq's: the boom's volatility and the bear state's dials in every member, and one set miss,
 `up-day share in a bear state %`. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -2961,14 +2961,16 @@ it at or above the record, from 0.8%), `up-day share in a bear state %` is the o
 low as the record, from 0.9%), and every member is inside the collapse bound. The world to pin in place of
 `0.25.1-nasdaq`.
 
-**`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally with the
-equity amplifier's four dials (`-ampfast` 0.35 at `-ampfasthalf` 3.9 sessions, `-ampwhole` 0.51, `-ampequity`
-0.53), `-slowlev` 0.89 and the first-leg break (`-legbreakdepth` 0.040, `-legbreaksize` 0.028, 12 sessions,
-bought back over 74) searched, both vol coupling rows held, and the yield-curve dials at the 0.25.1 values. Its
-75-member set scores 31.14 against the 0.25.1 set's 31.54 (−0.40 [−1.04, +0.35]) with the whitened surprise
-−31.7 [−40.9, −22.5] at 75 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are back
-inside the pool (5.6% and 6.1% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every
-member is inside the collapse bound. The world to pin in place of `0.25.1-sp500`.
+**`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the
+excess over the floor, with the equity amplifier's four dials (`-ampfast` 0.38 at `-ampfasthalf` 3.8 sessions,
+`-ampwhole` 0.53, `-ampequity` 0.55), `-slowlev` 0.92, the first-leg break (`-legbreakdepth` 0.036, `-legbreaksize`
+0.035, 12 sessions, bought back over 67), the boom's volatility (`-boomvol` 0.59 between `-boomvollo` 0.10 and
+`-boomvolhi` 0.30) and the bear state's dials (`-bearnews` 0.80, `-bearflip` 0.5) searched, and both vol coupling
+rows, the bear state's up-day share and `run-up vol ratio` held. Its 104-member set reads an excess over the floor
+of 5.78 against the 0.25.1 set's 7.28 (−1.50 [−1.99, −1.12]) and a ledger of 34.22 against 34.23, with the whitened
+surprise −46.1 [−57.0, −35.6] at 90 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are
+inside the pool (5.7% and 5.9% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every member
+is inside the collapse bound. The world to pin in place of `0.25.1-sp500`.
 
 **`0.25.1-sp500` and `0.25.1-nasdaq`** are each member 0 of its `0.25.1` set: the 0.25.0 recipe below under
 the one-expectation form (`-yieldanchor` 0.73 / 0.63) and the bond's vol regime (`-termpress` 1, `-termvol`

@@ -2931,48 +2931,51 @@ object MarketSim:
     * both vol coupling rows and the bear state's up-day share held.  The set's numbers are the
     * CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
     *
-    * `0.25.2-sp500` (2026-11-15): the 0.25.1 S&P recipe re-solved locally with the equity amplifier's
-    * four dials (`ampFast` 0.35 at a half-life of 3.9 sessions, `ampWhole` 0.51, `ampEquity` 0.53),
-    * `slowLev` 0.89 and the first-leg break (depth 0.040, size 0.028, 12 sessions, bought back over
-    * 74) searched, both vol coupling rows held, and the yield-curve dials at the 0.25.1 values.  Its
-    * 75-member set 31.14 against the 0.25.1 set's 31.54, -0.40 [-1.04, +0.35], the whitened surprise
-    * -31.7 [-40.9, -22.5] at 75 members each; `vol coupling monthly corr` and `vol coupling quarterly
-    * corr` back inside the pool (5.6% and 6.1% of it beyond the record, from 1.7% and 2.2%), no set
-    * miss, every member inside the collapse bound.  The literal is the Rust twin's
+    * `0.25.2-sp500` (2026-11-18): the 0.25.1 S&P recipe re-solved locally on the excess over the
+    * floor with the equity amplifier's four dials (`ampFast` 0.38 at a half-life of 3.8 sessions,
+    * `ampWhole` 0.53, `ampEquity` 0.55), `slowLev` 0.92, the first-leg break (depth 0.036, size 0.035,
+    * 12 sessions, bought back over 67), the boom's volatility (`boomVol` 0.59 between a trailing-year
+    * log return of 0.10 and 0.30) and the bear state's dials (`bearNews` 0.80, `bearFlip` 0.5)
+    * searched, with both vol coupling rows, the bear state's up-day share and the run-up's vol ratio
+    * held.  The set's numbers are the CHANGELOG's.  The literal is the Rust twin's
     * `recipe_0252_sp500`, field for field. */
   val Recipes0252: Vector[(String, World, String)] =
     val sp = Recipes0251.find(_._1 == "0.25.1-sp500").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-sp500"))
     val nq = Recipes0251.find(_._1 == "0.25.1-nasdaq").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-nasdaq"))
     Vector(("0.25.2-sp500",
-            sp.copy(trendShare = 0.12526992, depth = 17.256097, stress = 3.2511975, drift = 0.14192022,
-                    fundVol = 0.030000000, volOfVol = 0.022228071, leverage = 0.055540265, downShock = 0.015637363,
-                    jumpSkew = 1.0524817, jumpVar = 0.10795992, newsRate = 4.9454641, newsSize = 0.018592642,
-                    newsLev = 4.7898283, newsRevert = 0.38151724, newsScale = 0.48087121, newsBond = 0.31445068,
-                    newsBondSkip = 0.0084798552, creditRegime = 0.31759504, creditRegimeRate = 1.4346309,
-                    noiseSkew = 0.63925110, newsFlip = 0.53245776, valuePull = 0.15246159, recoveryDrag = 0.0000000,
-                    recoveryFloor = 0.23519609, boomRate = 2.2433967, boomSize = 0.76678077, boomLen = 14.406416,
-                    recessRate = 0.30656454, recessSize = 0.29235410, recessLen = 1.3178496,
-                    recessRecover = 0.49780979, recessNews = 1.1692218, recessVol = 0.0053831959,
-                    recessReprice = 0.95817420, recessBase = 0.53536275, recessShape = 2.1938179,
-                    overshoot = 0.31384323, overshootRate = 0.19262276, recessRecMult = 1.6811025,
-                    recessCredit = 13.576562, regimeDrift = 0.00085427779, driftSd = 0.013785033,
-                    boomFade = 6.3995843, delevRate = 1.0349660, delevFrom = 2.4751418, delevSize = 0.28961040,
-                    delevLen = 0.086722803, volPull = 2.7509748, beliefShare = 0.96938351, beliefYears = 3.2943739,
-                    beliefLeak = 0.33392315, capYears = 0.055405702, cycleSd = 0.11142811, cycleYears = 17.782944,
-                    crowdImpact = 0.046922881, easing = 0.15000000, refuge = 0.072897040, refugeDays = 1.0219377,
-                    levGain = 3.8615277, bustAmp = 0.17438406, slowShare = 0.60866803, slowVol = 1.0729769,
-                    slowLev = 0.89479970, slowPerm = 0.33752598, slowBeta = 0.78642782, inflSize = 0.063510181,
-                    discount = 5.5365551, discountRef = 1.6734554, margin = 0.0077003522,
-                    ext = sp.ext.copy(ampEquity = 0.53492844, ampFast = 0.35000000, ampFastHalf = 3.9276531,
-                                      ampWhole = 0.51035441, legBreakDepth = 0.039658787, legBreakSize = 0.028299413,
-                                      legBreakDays = 12.010799, legBreakBack = 73.948757, crowdAdjust = 0.76197326,
-                                      cpiNoise = 0.0061692570, deflProb = 0.0076643664, deflSize = 0.046487920,
-                                      spikeRate = 0.43415005, spikeNeg = 0.62931461, spikeSize = 0.035833407,
-                                      cpiNoiseLevel = 0.76006884, valueCap = 0.0073904111,
-                                      valueCapFall = 0.0040663538, recessSpread = 0.086824176,
-                                      recessTransient = 0.31112353, noiseScale = 1.1868418, declineVol = 0.44690174,
-                                      declineVolHalf = 6.7683857, drawdownVol = 2.0646007,
-                                      declineVolAttack = 0.93515513, drawdownCap = 8.3945339, slowCap = 3.2005794)),
+            sp.copy(trendShare = 0.10901992, depth = 17.706097, stress = 3.2511975, drift = 0.14342022,
+                    fundVol = 0.03, rateMean = 0.073993401, volOfVol = 0.021928071, leverage = 0.055540265,
+                    downShock = 0.015137363, jumpSkew = 1.0874817, jumpVar = 0.10595992, newsRate = 4.9446914,
+                    newsSize = 0.020092642, newsLev = 5.9898283, newsRevert = 0.38651724, newsScale = 0.45087121,
+                    newsBond = 0.31445068, newsBondSkip = 0.0084798552, creditRegime = 0.31759504,
+                    creditRegimeRate = 1.3815019, noiseSkew = 0.6250011, newsFlip = 0.52245776,
+                    valuePull = 0.14766159, recoveryDrag = 0.225, recoveryFloor = 0.23519609, boomRate = 2.3833967,
+                    boomSize = 0.85678077, boomLen = 14.706416, recessRate = 0.31656454, recessSize = 0.2923541,
+                    recessLen = 1.2743496, recessRecover = 0.48280979, recessNews = 1.1072708, recessVol = 0.0,
+                    recessReprice = 0.9381742, recessBase = 0.52036275, recessShape = 2.0438179,
+                    overshoot = 0.32384323, overshootRate = 0.18987276, recessRecMult = 1.6436025,
+                    recessCredit = 14.776562, recessInfl = 0.29053322, regimeDrift = 0.00082427779,
+                    driftSd = 0.013785033, boomFade = 5.7670843, delevRate = 1.094966, delevFrom = 2.2951418,
+                    delevSize = 0.2951104, delevLen = 0.076922804, volPull = 2.8709748, beliefShare = 0.93873421,
+                    beliefYears = 3.3293739, beliefLeak = 0.34292315, capYears = 0.23643214, cycleSd = 0.11742811,
+                    cycleYears = 17.612944, crowdImpact = 0.050722881, easing = 0.15, floorhold = 0.12578171,
+                    refuge = 0.06289704, refugeDays = 1.0219377, levGain = 3.9580659, bustAmp = 0.15938406,
+                    slowShare = 0.60066803, slowVol = 0.9929769, slowLev = 0.9187997, slowPerm = 0.34252598,
+                    slowBeta = 0.76242782, inflSize = 0.063060181, discount = 5.3265551, discountRef = 1.8734554,
+                    margin = 0.0077003522,
+                    ext = sp.ext.copy(ampEquity = 0.54792844, ampFast = 0.38, ampFastHalf = 3.8276531,
+                                      ampWhole = 0.53035441, boomVol = 0.592, boomVolLo = 0.1025,
+                                      boomVolHi = 0.303125, bearNews = 0.80078125, bearFlip = 0.5,
+                                      legBreakDepth = 0.035908787, legBreakSize = 0.035299413,
+                                      legBreakDays = 12.145799, legBreakBack = 67.048757, crowdAdjust = 0.64197325,
+                                      cpiNoise = 0.006019257, deflProb = 0.0, deflSize = 0.04148792,
+                                      spikeRate = 0.44915005, spikeNeg = 0.63931461, spikeSize = 0.037433407,
+                                      termVol = 0.0063809413, termPress = 0.73900131, cpiNoiseLevel = 0.75256884,
+                                      policyGrowth = 0.10883831, yieldBeta = 0.0002412657, yieldAnchor = 0.62536667,
+                                      valueCap = 0.0074827912, valueCapFall = 0.004168648, recessSpread = 0.10682418,
+                                      recessTransient = 0.29112353, noiseScale = 1.1808418, declineVol = 0.44390174,
+                                      declineVolHalf = 6.5883857, drawdownVol = 2.0646007,
+                                      declineVolAttack = 0.91199528, drawdownCap = 8.0797389, slowCap = 3.2395865)),
             "sp500"),
            ("0.25.2-nasdaq",
             nq.copy(trendShare = 0.05, depth = 16.159207, drift = 0.1372528, fundVol = 0.051355607,

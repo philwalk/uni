@@ -6,7 +6,7 @@ only above its floor, what the read's own histories score as the record (64 of t
 and 120 of the Nasdaq's 149 under their floor, so the ledger total falls under centring alone. Off by default and
 bit-identical off. Rust harness only.
 
-**Fewer up days in a bear state.** Two dials, off by default and bit-identical off, carried by `0.25.2-nasdaq` alone:
+**Fewer up days in a bear state.** Two dials, off by default and bit-identical off, carried by the 0.25.2 recipes alone:
 `-bearnews K` scales the news channel's event rate and its compensator by 1 − K × bear, and `-bearflip K` the day
 flip's share of the compensator the same way (the lift pays what the flips no longer do, so the mean holds). Bear is
 the place of the log drawdown from the running peak between 0.05 and 0.15 times the place of the trailing year's log
@@ -46,7 +46,7 @@ record, from 0.8%), and one set miss, `up-day share in a bear state %`, with 2.1
 as the record against the 0.25.1 set's 0.9%. The three release tests pass and every member is inside the collapse
 bound. `0.25.1-nasdaq` and its set stay as published; pin `0.25.2-nasdaq` in its place. Both twins.
 
-**A run-up is more volatile.** Three dials, off by default and bit-identical off, carried by `0.25.2-nasdaq` alone:
+**A run-up is more volatile.** Three dials, off by default and bit-identical off, carried by the 0.25.2 recipes alone:
 `-boomvol K` scales the equity noise and the vol regime's multiplier by exp(K × share), share the place of the
 trailing 252 sessions' log return between `-boomvollo` (0.15) and `-boomvolhi` (0.45). The Nasdaq record's near-peak
 time is 30-45% more volatile with the year's return above +30% than otherwise and the worlds' was equal; the S&P
@@ -57,15 +57,18 @@ twins.
 clause clears by S sds and the pooled collapse share is inside 0.85 of its bound, and reads all 40 otherwise; off
 without the flag. Both twins.
 
-**`0.25.2-sp500`: both vol coupling rows inside the pool.** The 0.25.1 S&P recipe re-solved locally with the
-equity amplifier's dials, `slowLev` and the first-leg break searched (`-ampfast` 0.35 at 3.9 sessions, `-ampwhole`
-0.51, `-ampequity` 0.53, `-slowlev` 0.89; the break at depth 0.040, size 0.028, 12 sessions, bought back over 74),
-both coupling rows held and the yield-curve dials at the 0.25.1 values. Its set, `0.25.2-sp500.json` (75 members,
-member 0 the recipe), against the 0.25.1 set's 90: the ledger 31.14 against 31.54 (−0.40 [−1.04, +0.35]), the
-whitened surprise −31.7 [−40.9, −22.5] at 75 members each, `vol coupling monthly corr` at 5.6% of the pool beyond
-the record (1.7%) and `vol coupling quarterly corr` at 6.1% (2.2%), no set miss, the three release tests passing
-against the whole set and against 75-member subsets of it, every member inside the collapse bound. `0.25.1-sp500`
-and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
+**`0.25.2-sp500`: both vol coupling rows inside the pool, more volatile run-ups, fewer up days in a bear state.**
+The 0.25.1 S&P recipe re-solved locally on the excess over the floor, with the equity amplifier's dials, `slowLev`,
+the first-leg break, the boom's volatility and the bear state's dials searched (`-ampfast` 0.38 at 3.8 sessions,
+`-ampwhole` 0.53, `-ampequity` 0.55, `-slowlev` 0.92; the break at depth 0.036, size 0.035, 12 sessions, bought back
+over 67; `-boomvol` 0.59 between `-boomvollo` 0.10 and `-boomvolhi` 0.30; `-bearnews` 0.80, `-bearflip` 0.5) and both
+coupling rows, the bear state's up-day share and `run-up vol ratio` held. Its set, `0.25.2-sp500.json` (104 members,
+member 0 the recipe), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 5.78 against 7.28 (−1.50
+[−1.99, −1.12]), the ledger 34.22 against 34.23 (−0.01 [−0.82, +0.62]), the whitened surprise −46.1 [−57.0, −35.6] at
+90 members each, `vol coupling monthly corr` at 5.7% of the pool beyond the record (1.7%) and `vol coupling quarterly
+corr` at 5.9% (2.2%), `run-up vol ratio` with 23.4% of the pool at or above the record and `up-day share in a bear
+state %` with 8.5% as low as it, no set miss. The three release tests pass and every member is inside the collapse
+bound. `0.25.1-sp500` and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
 
 **The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a
 proposal with probability P (at least one) and keeps the rest at the parent's value; `-holdprice W` adds W times a
@@ -80,7 +83,7 @@ rows in a release build. The sample sd now reads `NaN` under two values in both 
 in every build and a client needs no `overflow-checks = false` override for the crate.
 
 **The equity amplifier answers a decline within the week.** Four dials, off by default and bit-identical off, carried
-by `0.25.2-sp500` alone: `-ampfast` adds to the spiral's stress state (half-life 17 sessions) a second state of the
+by the 0.25.2 recipes alone: `-ampfast` adds to the spiral's stress state (half-life 17 sessions) a second state of the
 same one-sided signal at `-ampfasthalf` sessions (5); `-ampwhole` reads a share of that signal on the session's whole
 printed loss in place of the market step's own return; `-ampequity` scales the equity spiral's gain over `-stress`,
 which the bond markets keep. All four are searched, and `slowLev` with them (119 dials; an archive searched under 114
