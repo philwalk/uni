@@ -385,6 +385,9 @@ impl ObjectiveKind {
 struct Ledger {
     rows: Vec<LedgerSpec>,
     index: HashMap<&'static str, usize>,
+    /// THE EXCESS OVER THE FLOOR (`-floor`, ruled 2026-11-17): a row's energy distance counts only
+    /// above its floor (`ledger_floor`)
+    floor: bool,
 }
 
 struct LedgerSpec {
@@ -711,7 +714,16 @@ fn ledger_vector(
         let crps = hist
             .iter()
             .find(|h| h.name == *name)
-            .and_then(|h| h.record.map(|rec| ledger_crps(&h.reads, rec, scale)))
+            .and_then(|h| {
+                h.record.map(|rec| {
+                    let c = ledger_crps(&h.reads, rec, scale);
+                    if table.floor {
+                        (c - ledger_floor(&h.reads, scale)).max(0.0)
+                    } else {
+                        c
+                    }
+                })
+            })
             .unwrap_or(f64::NAN);
         if crps.is_nan() {
             continue;
@@ -755,6 +767,31 @@ fn ledger_crps(reads: &[f64], record: f64, scale: f64) -> f64 {
         .map(|&x| if x.is_nan() { x } else { x.clamp(lo, hi) })
         .collect();
     ms::energy_score(&clipped, record, scale) / scale
+}
+
+/// The histories that stand in as the record for a row's floor (`ledger_floor`).
+const LEDGER_FLOOR_STANDINS: usize = 64;
+
+/// A ROW'S FLOOR (ruled 2026-11-17): what the read's own histories score as the record, the mean
+/// of `ledger_crps` over `LEDGER_FLOOR_STANDINS` of the readings standing in for it, evenly spaced
+/// through their order. A world that reproduced the record would score its floor, and the real
+/// record of a fitted world scores under it on most rows, so a row's distance under its floor is
+/// centring and not fit. 0 under two readable histories, which leaves the distance as it is.
+fn ledger_floor(reads: &[f64], scale: f64) -> f64 {
+    let mut x: Vec<f64> = reads.iter().copied().filter(|v| v.is_finite()).collect();
+    let n = x.len();
+    if n < 2 {
+        return 0.0;
+    }
+    x.sort_by(f64::total_cmp);
+    let k = LEDGER_FLOOR_STANDINS.min(n);
+    let mut sum = 0.0f64;
+    for j in 0..k {
+        // the middle of the j-th of k equal slices of the order
+        let y = x[(2 * j + 1) * n / (2 * k)];
+        sum += ledger_crps(&x, y, scale);
+    }
+    sum / k as f64
 }
 
 /// Each graded row's ledger score, its weight times (the energy distance + `LEDGER_SIGN_K` x sign
@@ -2592,6 +2629,21 @@ fn hold_text(hold: &[(&'static str, f64)]) -> String {
     }
 }
 
+/// The ledger's rules in an objective's digest: the sign share's and the score's form, and the
+/// floor where the score is the excess over it; empty without a ledger table.
+fn ledger_rule_lines(ledger: &Ledger) -> String {
+    let mut text = String::new();
+    if !ledger.rows.is_empty() {
+        let _ = writeln!(text, "ledger sign|{}", ledger_sign_rule());
+        let _ = writeln!(text, "ledger {}", ledger_form());
+        // written only on the excess over the floor, so an archive scored on the total keeps its digest
+        if ledger.floor {
+            let _ = writeln!(text, "ledger floor|standins {LEDGER_FLOOR_STANDINS}");
+        }
+    }
+    text
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "every term the loss applies, named: a struct would hide what the digest records"
@@ -2645,10 +2697,7 @@ fn objective_digest(
     for r in &ledger.rows {
         let _ = write!(text, "ledger|{}", ledger_line(r));
     }
-    if !ledger.rows.is_empty() {
-        let _ = writeln!(text, "ledger sign|{}", ledger_sign_rule());
-        let _ = writeln!(text, "ledger {}", ledger_form());
-    }
+    text.push_str(&ledger_rule_lines(ledger));
     if let Some((name, reference)) = noregress {
         let _ = writeln!(text, "noregress|{name}");
         for (row, d) in reference {
@@ -3647,6 +3696,9 @@ fn usage(msg: &str) -> ! {
                 ;   not need
   -holdprice W  ; price a -hold row past its bar at W times the excess distance, added to the
                 ;   read's score, in place of refusing the candidate (default 0: refused)
+  -floor        ; the ledger objective on THE EXCESS OVER THE FLOOR: each row's distance counts only
+                ;   above what the read's own histories score as the record; the real record of a
+                ;   fitted world scores under that on most rows, and the total falls under centring
   -keep N       ; archive size cap (default 40)
   -sep D        ; minimum separation between members in normalised dial space (default 0.12)
   -bar M        ; THE QUALITY BAR: a feasible candidate enters only if its score is at most M
@@ -3814,6 +3866,8 @@ struct Cfg {
     hold: String,
     /// the price of a held row's excess distance (`-holdprice`, 0: a refusal at the bar)
     hold_price: f64,
+    /// the ledger objective on the excess over the floor (`-floor`)
+    floor: bool,
     /// the share of the free dials a proposal steps (`-subset`, 1: every one)
     subset: f64,
     /// dials held at the parent's value (`-fix`): read off the record, never searched
@@ -3881,6 +3935,7 @@ fn defaults() -> Cfg {
         gap: String::new(),
         hold: String::new(),
         hold_price: 0.0,
+        floor: false,
         subset: 1.0,
         fix: String::new(),
         seed_set: String::new(),
@@ -3944,6 +3999,7 @@ fn parse_args() -> Cfg {
             "-gate" => c.gate = need(&mut i, "-gate"),
             "-hold" => c.hold = need(&mut i, "-hold"),
             "-holdprice" => c.hold_price = fnum(&need(&mut i, "-holdprice"), "-holdprice"),
+            "-floor" => c.floor = true,
             "-subset" => c.subset = fnum(&need(&mut i, "-subset"), "-subset"),
             "-gap" => c.gap = need(&mut i, "-gap"),
             "-fix" => c.fix = need(&mut i, "-fix"),
@@ -4223,7 +4279,9 @@ fn main() {
     let kind = ObjectiveKind::parse(&c.objective);
     let ledger = std::sync::Arc::new(
         if kind == ObjectiveKind::Ledger && !(c.prune || !c.export_to.is_empty()) {
-            read_ledger(&c.ledger)
+            let mut t = read_ledger(&c.ledger);
+            t.floor = c.floor;
+            t
         } else {
             Ledger::default()
         },
@@ -6069,6 +6127,23 @@ mod ledger_tests {
         table: &Ledger,
     ) -> Result<f64, String> {
         ledger_vector(rows, hist, nasdaq(), table).map(|v| ledger_sum(&v, table))
+    }
+
+    /// A row's floor is the mean score of the read's own histories standing in as the record: under it
+    /// for a central record, over it for one outside the pool, the same in any order, none for a thin read.
+    #[test]
+    fn the_floor_is_what_the_reads_own_histories_score_and_the_excess_is_never_negative() {
+        let reads: Vec<f64> = (0..400).map(|i| f64::from(i) / 100.0).collect();
+        // a record at the pool's middle scores under the floor; one far outside it scores over
+        let f = ledger_floor(&reads, 0.5);
+        assert!(f > 0.0);
+        assert!(ledger_crps(&reads, 2.0, 0.5) < f && ledger_crps(&reads, 9.0, 0.5) > f);
+        // the floor does not depend on the readings' order, and a thin read has none
+        let mut back = reads.clone();
+        back.reverse();
+        assert_eq!(ledger_floor(&back, 0.5).to_bits(), f.to_bits());
+        assert_eq!(ledger_floor(&[1.0], 0.5), 0.0);
+        assert_eq!(ledger_floor(&[f64::NAN, f64::NAN], 0.5), 0.0);
     }
 
     /// The score is weight x (the record's CRPS under the histories in the world's record scale,

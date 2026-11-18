@@ -1,5 +1,11 @@
 ## v0.25.2 — unreleased
 
+**The search can score the excess over the floor.** `-floor` under `-objective ledger` counts each row's distance
+only above its floor, what the read's own histories score as the record (64 of them standing in). A history of a
+0.25.2 recipe scores a median 60-68 as its own record against the real record's 28-34, with 137 of the S&P's 170 rows
+and 120 of the Nasdaq's 149 under their floor, so the ledger total falls under centring alone. Off by default and
+bit-identical off. Rust harness only.
+
 **Fewer up days in a bear state.** Two dials, off by default and bit-identical off, in no published world:
 `-bearnews K` scales the news channel's event rate and its compensator by 1 − K × bear, and `-bearflip K` the day
 flip's share of the compensator the same way (the lift pays what the flips no longer do, so the mean holds). Bear is
