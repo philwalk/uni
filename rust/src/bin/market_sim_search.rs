@@ -5326,6 +5326,9 @@ fn main() {
         return;
     }
 
+    // `-steps` is refused before the state records it: a refusal after would leave a directory the
+    // corrected run drifts from
+    check_steps(&c.steps, &c.fix, &ranges());
     write_archive(
         &c.out,
         &start_arc,
@@ -6718,17 +6721,42 @@ fn hold_verdict(price: f64, over: &[(&'static str, Option<f64>)]) -> (Vec<&'stat
     (refused, cost)
 }
 
-/// `-steps` as the state records it: the pairs as given, `(none)` without any.
+/// `-steps` as the state records it: the pairs by name with each multiple in its shortest form and
+/// the multiples of 1 left out, so one setting has one text; `(none)` without any.
 fn steps_text(steps: &str) -> String {
-    let pairs: Vec<&str> = steps
+    let mut pairs: Vec<String> = steps
         .split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())
+        .filter_map(|pair| {
+            let (name, k) = pair.split_once('=')?;
+            let k = k.trim().parse::<f64>().ok()?;
+            ((k - 1.0).abs() > 0.0).then(|| format!("{}={k}", name.trim()))
+        })
         .collect();
+    pairs.sort();
     if pairs.is_empty() {
         "(none)".to_string()
     } else {
         pairs.join(",")
+    }
+}
+
+/// `-steps` against the table and `-fix`: a dial named twice, or one `-fix` holds (its step is
+/// never drawn), is refused with the names and multiples `step_sizes` refuses.
+fn check_steps(steps: &str, fix: &str, rs: &[Range]) {
+    drop(step_sizes(steps, rs));
+    let names: Vec<&str> = steps
+        .split(',')
+        .filter_map(|pair| pair.split_once('=').map(|(name, _)| name.trim()))
+        .collect();
+    for (i, name) in names.iter().enumerate() {
+        if names[..i].contains(name) {
+            usage(&format!("-steps names [{name}] twice"));
+        }
+        if fix.split(',').any(|f| f.trim() == *name) {
+            usage(&format!("-steps names [{name}], which -fix holds"));
+        }
     }
 }
 
