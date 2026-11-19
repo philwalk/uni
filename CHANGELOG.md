@@ -76,6 +76,12 @@ proposal with probability P (at least one) and keeps the rest at the parent's va
 bit-identical off. From a recipe at its plateau, 12 of 12 first candidates were feasible under `-subset 0.08
 -holdprice 20` against 2 of 11 without. Rust harness only.
 
+**The search takes a step size per dial.** `-steps NAME=K,...` multiplies the named dials' mutation sd by K (in
+(0, 4]) and leaves the rest at `-sigma`; off by default and bit-identical off. A set search spends most of its
+children on gate failures that a few dials' steps cause: of 480 children around a Nasdaq recipe, 21.7% passed every
+gate and 16 entered the archive; under `-subset 0.3` 56.5% and 100; under `-subset 0.3 -steps
+termVol=0.25,brkVol=0.25,ampFast=0.5,recessSize=0.5,noiseScale=0.5` 64.6% and 156. Rust harness only.
+
 **A one-year run no longer panics under overflow checks.** A history too short to form one sector momentum spread
 (`-years 1` on `0.25.1-sp500`, and on `0.25.1-nasdaq` with `-emit`) took the sample sd of an empty list and
 subtracted from its zero length: exit 101 in a build with overflow checks on (a dependency built in dev), `NaN`

@@ -2296,6 +2296,7 @@ fn with_settings_before(prior: &mut HashMap<String, String>) {
         ("hold", "(none)"),
         ("holdPrice", "0"),
         ("subset", "1"),
+        ("steps", "(none)"),
         ("fix", "(none)"),
         ("gateClasses", "realism,mechanism"),
         ("gates", "search-ensemble"),
@@ -3694,6 +3695,9 @@ fn usage(msg: &str) -> ! {
                 ;   stepped with probability P and kept at the parent's value otherwise, at least
                 ;   one stepped; a step of every dial at once moves a hundred a child's gain does
                 ;   not need
+  -steps LIST   ; NAME=K,...: the named dials' mutation sd times K (default: every dial at
+                ;   -sigma); a dial whose steps cost a search its candidates on the gates takes a
+                ;   shorter one and the rest keep theirs
   -holdprice W  ; price a -hold row past its bar at W times the excess distance, added to the
                 ;   read's score, in place of refusing the candidate (default 0: refused)
   -floor        ; the ledger objective on THE EXCESS OVER THE FLOOR: each row's distance counts only
@@ -3870,6 +3874,8 @@ struct Cfg {
     floor: bool,
     /// the share of the free dials a proposal steps (`-subset`, 1: every one)
     subset: f64,
+    /// the named dials' step as a multiple of `-sigma` (`-steps NAME=K,...`)
+    steps: String,
     /// dials held at the parent's value (`-fix`): read off the record, never searched
     fix: String,
     /// searched dials moved on every seed world before the search starts (`-seedset`)
@@ -3937,6 +3943,7 @@ fn defaults() -> Cfg {
         hold_price: 0.0,
         floor: false,
         subset: 1.0,
+        steps: String::new(),
         fix: String::new(),
         seed_set: String::new(),
         gate: "realism,mechanism".into(),
@@ -4001,6 +4008,7 @@ fn parse_args() -> Cfg {
             "-holdprice" => c.hold_price = fnum(&need(&mut i, "-holdprice"), "-holdprice"),
             "-floor" => c.floor = true,
             "-subset" => c.subset = fnum(&need(&mut i, "-subset"), "-subset"),
+            "-steps" => c.steps = need(&mut i, "-steps"),
             "-gap" => c.gap = need(&mut i, "-gap"),
             "-fix" => c.fix = need(&mut i, "-fix"),
             "-seedset" => c.seed_set = need(&mut i, "-seedset"),
@@ -4809,6 +4817,7 @@ fn main() {
         ("hold".into(), hold_text(&obj.hold)),
         ("holdPrice".into(), g8(obj.hold_price)),
         ("subset".into(), g8(c.subset)),
+        ("steps".into(), steps_text(&c.steps)),
         (
             "fix".into(),
             if c.fix.trim().is_empty() {
@@ -5365,6 +5374,8 @@ fn main() {
         }
     }
     let fixed: Vec<bool> = rs.iter().map(|r| fix_names.contains(&r.0)).collect();
+    // THE STEP SIZES (`-steps`): each names a dial of the table; 1 everywhere without it
+    let step_of = step_sizes(&c.steps, &rs);
     // THE PROJECTION (`-project`). Held as a `-hold`, a row the loss pulls through every free dial
     // rejects the children that drift from it (search-v144's hold on return per vol starved
     // admission); solved, every child starts on it. The slope is read on the first seed world at its
@@ -5534,7 +5545,7 @@ fn main() {
                                         clamped(&rs[i], parent.dials[i] + (target - h) / slope)
                                     })
                             } else {
-                                stepped(&rs[i], parent.dials[i], zi, c.sigma)
+                                stepped(&rs[i], parent.dials[i], zi, c.sigma * step_of[i])
                             }
                         })
                         .collect(),
@@ -6705,6 +6716,42 @@ fn hold_verdict(price: f64, over: &[(&'static str, Option<f64>)]) -> (Vec<&'stat
                 .sum::<f64>()
     };
     (refused, cost)
+}
+
+/// `-steps` as the state records it: the pairs as given, `(none)` without any.
+fn steps_text(steps: &str) -> String {
+    let pairs: Vec<&str> = steps
+        .split(',')
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .collect();
+    if pairs.is_empty() {
+        "(none)".to_string()
+    } else {
+        pairs.join(",")
+    }
+}
+
+/// THE STEP SIZES (`-steps NAME=K,...`): each dial's multiple of `-sigma`, 1 unless named. A name
+/// outside the table or a multiple outside (0, 4] is refused.
+fn step_sizes(steps: &str, rs: &[Range]) -> Vec<f64> {
+    let mut out = vec![1.0; rs.len()];
+    for pair in steps.split(',').map(str::trim).filter(|x| !x.is_empty()) {
+        let Some((name, k)) = pair.split_once('=') else {
+            usage(&format!("-steps wants NAME=K, got [{pair}]"));
+        };
+        let Some(i) = rs.iter().position(|r| r.0 == name.trim()) else {
+            usage(&format!(
+                "-steps names [{name}], which is not a searched dial"
+            ));
+        };
+        let k = fnum(k.trim(), "-steps");
+        if !(k > 0.0 && k <= 4.0) {
+            usage(&format!("-steps wants a multiple in (0, 4] for [{name}]"));
+        }
+        out[i] = k;
+    }
+    out
 }
 
 /// THE DIALS A PROPOSAL STEPS (`-subset`): every dial at a share of 1, with no draw taken; below
