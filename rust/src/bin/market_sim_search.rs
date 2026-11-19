@@ -2296,7 +2296,7 @@ fn with_settings_before(prior: &mut HashMap<String, String>) {
         ("hold", "(none)"),
         ("holdPrice", "0"),
         ("subset", "1"),
-        ("steps", "(none)"),
+        ("stepSizes", "(none)"),
         ("fix", "(none)"),
         ("gateClasses", "realism,mechanism"),
         ("gates", "search-ensemble"),
@@ -4817,7 +4817,7 @@ fn main() {
         ("hold".into(), hold_text(&obj.hold)),
         ("holdPrice".into(), g8(obj.hold_price)),
         ("subset".into(), g8(c.subset)),
-        ("steps".into(), steps_text(&c.steps)),
+        ("stepSizes".into(), steps_text(&c.steps)),
         (
             "fix".into(),
             if c.fix.trim().is_empty() {
