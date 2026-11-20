@@ -15,6 +15,13 @@ at full strength on the unsolved 0.25.2 recipes `up-day share in a bear state %`
 S&P record's 50.7 and 51.7 from 53.0 against the Nasdaq's 50.3. Both are searched (124 dials; an archive searched
 under 122 does not resume). Both twins.
 
+**The policy rate stays at its floor.** One dial, off by default and bit-identical off, in no published world:
+`-floorshadow D` carries the policy rule's rate down to D rate points below zero and publishes its positive part, so
+a rate at the floor leaves it when the rule's rate recovers and not on a session's noise. At 0.02 on an S&P recipe
+`rate floor stays per century` reads 8.8 from 11.4 against the record's 2.8 and `rate floor stay max years` 4.0 from
+3.0 against 8.0, with no other row worse by more than 0.02; the effect saturates near 0.02. Searched (125 dials; an
+archive searched under 124 does not resume). Both twins.
+
 **The bear state's up-day share in the ledger.** One ledger row, `up-day share in a bear state %`
 (`ledgerrows-2026-11-17.tsv`): rising sessions as a percent of the sessions that moved, over the sessions that open
 10% or more below the running peak with the 252 sessions before them down, on the volatility-state window. The
@@ -39,17 +46,18 @@ exponential from the deterministic `exp_det` in both twins, where the platform's
 **`0.25.2-nasdaq`: more volatile run-ups, fewer up days in a bear state.** The 0.25.1 Nasdaq recipe re-solved
 locally on the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.21 and
 `-boomvolhi` 0.455) and the bear state's dials (`-bearnews` 0.825, `-bearflip` 1.0) searched and both vol coupling
-rows and the bear state's up-day share held, then stepped one dial at a time where four paired seed sets agreed:
+rows and the bear state's up-day share held, and with
 the satellite's relative cycle on (`-satcyclesd` 0.0003, `-satdrifthalf` 0.2, `-satlevelhalf` 0.5),
-`-ratespeed` 10, `-boomrate` 2.5, rarer and larger deflations and inflation spikes (`-deflprob` 0.05,
+`-ratespeed` 10, `-boomrate` 2.5, rarer and larger deflations and inflation pulses, 95% of them negative (`-deflprob` 0.05,
 `-deflsize` 0.06, `-spikerate` 0.14, `-spikesize` 0.07, `-spikeneg` 0.95), `-slowlev` 1.328, `-newsrevert` 0.6,
-`-drawdowncap` 0.9, and `-volpull` and `-recesscredit` off. Its set, `0.25.2-nasdaq.json` (104 members, member 0 the recipe), against the 0.25.1 set's 122 on 150
+`-drawdowncap` 0.9, and `-volpull` and `-recesscredit` off. Its set, `0.25.2-nasdaq.json` (104 members, member 0 the recipe), against the
+0.25.1 set's 122 on 150
 rows: the excess over the floor 2.77 against 10.93 (−8.16 [−8.62, −7.72]), the ledger 31.50 against 35.49
 (−3.99 [−4.66, −3.14]), the whitened surprise −60.2 [−69.2, −51.8] at 104 members each, `run-up vol ratio` inside
 the pool (15.7% of it at or above the record, from 0.8%) and `up-day share in a bear state %` inside it (3.5% of it
 as low as the record, from 0.9%). One set miss, `macro spread persistence`, with 2.2% [1.8%, 2.7%] of the pool as
 high as the record against the 0.25.1 set's 5.3%. The three release tests pass and every member is inside the
-collapse bound. The Nasdaq set grades `macro cond lag` on NDX 1990-2026 (−49 months, 37 years) in place of QQQ's
+collapse bound. The Nasdaq set grades `macro cond lag` on NDX 1990-2026 (−49 sessions, 37 years) in place of QQQ's
 four-episode median (+101); the record sits between the 35th and the 67th percentile of every member's histories.
 `0.25.1-nasdaq` and its set stay as published; pin `0.25.2-nasdaq` in its place. Both twins.
 

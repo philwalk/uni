@@ -303,8 +303,8 @@ pass `-anchors nasdaq`, since a member names no anchor set), `0.24.3-nasdaq.json
 their `score` and `worstRow` are that objective's readings. Every member of the three older sets starts at
 fair value, which the stationarity row now refuses, and those with a nonzero `bustAmp` run under the swing's
 ceiling and recovery rule; their `score` and `worstRow` predate all of it. The 0.24.4 set was searched under
-it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (32 members) and
-`0.25.1-nasdaq.json` (47), member 0 the recipe itself, every member one the set loop admitted under the
+it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 members) and
+`0.25.1-nasdaq.json` (122), member 0 the recipe itself, every member one the set loop admitted under the
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (104 members), replaces the S&P's: both vol
@@ -1260,6 +1260,9 @@ nothing but the zero. `0.24.5-nasdaq` reads 2.3% and 25% (inside both bands on e
 seeds) with the floor held while the market is in its drawdown (`-floorhold`); `0.24.5-sp500` reads 4.1% and
 8.7% (records 4.6% and 14.6%, inside both bands on every one of 32 seeds) with the floor held and
 the rate mean at 5.7%; the shipped S&P default's rate level is inside and its floor time is not.
+`-floorshadow D` (off by default) carries the rule's rate to D rate points below zero and publishes
+its positive part, so stays at the floor are fewer and longer: 8.8 a century from 11.4 and a longest
+of 4.0 years from 3.0 at 0.02 on an S&P recipe, against the record's 2.8 and 8.0.
 
 **The rate after a decline** — `post-trough rate %` and `post-trough floor share %` — is the same
 two readings over the two years after each 20% decline's trough, the union of those windows: what
@@ -2955,11 +2958,12 @@ the worlds to pin in place of the 0.24.5 recipes.
 **`0.25.2-nasdaq`** is member 0 of the `0.25.2` Nasdaq set: the `0.25.1-nasdaq` recipe re-solved locally on
 the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.21 and `-boomvolhi`
 0.455) and the bear state's dials (`-bearnews` 0.825, `-bearflip` 1.0) searched and both vol coupling rows and the
-bear state's up-day share held, then stepped one dial at a time where four paired seed sets agreed:
+bear state's up-day share held, and with
 the satellite's relative cycle on (`-satcyclesd` 0.0003, `-satdrifthalf` 0.2, `-satlevelhalf` 0.5),
-`-ratespeed` 10, `-boomrate` 2.5, rarer and larger deflations and inflation spikes (`-deflprob` 0.05,
+`-ratespeed` 10, `-boomrate` 2.5, rarer and larger deflations and inflation pulses, 95% of them negative (`-deflprob` 0.05,
 `-deflsize` 0.06, `-spikerate` 0.14, `-spikesize` 0.07, `-spikeneg` 0.95), `-slowlev` 1.328, `-newsrevert` 0.6,
-`-drawdowncap` 0.9, and `-volpull` and `-recesscredit` off. Its 104-member set reads an excess over the floor of 2.77 against the 0.25.1 set's 10.93
+`-drawdowncap` 0.9, and `-volpull` and `-recesscredit` off. Its 104-member set reads an excess over the floor of 2.77 against the
+0.25.1 set's 10.93
 (−8.16 [−8.62, −7.72]) and a ledger of 31.50 against 35.49; `run-up vol ratio` (15.7% of the pool at or above the
 record, from 0.8%) and `up-day share in a bear state %` (3.5% of it as low as the record, from 0.9%) are inside
 the pool, `macro spread persistence` is the one set miss (2.2% of the pool as high as the record, from 5.3%), and

@@ -1633,6 +1633,13 @@ object MarketSim:
                             // flip's share of the compensator scaled by 1 - bearFlip * bear, the lift
                             // paying what the flips no longer do; a share in [0, 1]
                             bearFlip: Double = 0.0,
+                            // THE SHADOW RATE (`-floorshadow`, rate points, 0 off and bit-identical):
+                            // the policy rule's rate is carried down to this far below zero and the
+                            // published rate is its positive part, so the rate leaves the floor only
+                            // once the rule's rate has climbed back through zero.  Above zero the two
+                            // are the same state.  The yield, the markdown and the macro panel read
+                            // the published rate; no draw is consumed either way
+                            floorShadow: Double = 0.0,
                             // THE DRAWDOWN GAP'S CEILING: the linear vol answer's gap term reads
                             // B tanh(G / B), B = drawdownCap in log gap; 0 is off and bit-identical
                             drawdownCap: Double = 0.0,
@@ -2930,7 +2937,7 @@ object MarketSim:
     * 0.21 and 0.455) and the bear state's dials (`bearNews` 0.825, `bearFlip` 1.0), then stepped
     * one dial at a time where four paired seed sets agreed: the satellite's relative cycle at its
     * adopted values, which the Nasdaq recipes before it carry off, `rateSpeed` 10, `boomRate` 2.5,
-    * rarer and larger deflations and inflation spikes, `slowLev` 1.328, `newsRevert` 0.6,
+    * rarer and larger deflations and inflation pulses, `slowLev` 1.328, `newsRevert` 0.6,
     * `drawdownCap` 0.9, and `volPull` and `recessCredit` off.  The set's numbers are the
     * CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
     *
@@ -3528,6 +3535,7 @@ object MarketSim:
     w => nonNegRefusal("-easing", w.easing),
     w => nonNegRefusal("-unwind", w.unwind),
     w => nonNegRefusal("-floorhold", w.floorhold),
+    w => nonNegRefusal("-floorshadow", w.ext.floorShadow),
     w => nonNegRefusal("-refuge", w.refuge),
     w => nonNegRefusal("-inflsize", w.inflSize),
     w => nonNegRefusal("-ratespeed", w.rateSpeed),
@@ -6135,6 +6143,9 @@ object MarketSim:
                      else expDet(w.stressScale * lnDet(ratio))
 
     private var logVbase = 0.0
+    // the policy rule's rate, carried below the floor by `floorShadow`; the published rate is
+    // its positive part
+    private var shadow = w.rateMean
     private var rate = w.rateMean
     // the markdown's smoothed rate (see `discountLag`), the rate itself while the dial is off
     private var rateMarked = w.rateMean
@@ -6765,8 +6776,12 @@ object MarketSim:
       gSumPg += gEwma
       nPg += 1.0
       val pg = w.ext.policyGrowth * DaysPerYear * (gEwma - gSumPg / nPg)
-      rate = max(0.0, rate + w.rateSpeed * ((w.rateMean + press + pg - acc) - rate) * dt
-                              + 0.01 * (1.0 + 25.0 * Math.max(press, 0.0)) * sqdt * rng.randn())
+      // the rule's rate is carried to `floorShadow` below zero and published at the floor; at 0
+      // the two are one state and this is the released clamp (0.0 - 0.0 is +0.0)
+      shadow = max(0.0 - w.ext.floorShadow,
+                   shadow + w.rateSpeed * ((w.rateMean + press + pg - acc) - shadow) * dt
+                          + 0.01 * (1.0 + 25.0 * Math.max(press, 0.0)) * sqdt * rng.randn())
+      rate = max(0.0, shadow)
       // THE TEN-YEAR YIELD the legs are marked to (item 60): the market's expectation of the
       // average short rate over ten years, on its own estimates -- the rate's long-run mean as
       // the market has seen it, the regime, the spike, accommodation and the rate's gap at their
@@ -15534,7 +15549,7 @@ object MarketSim:
     "discount", "margin", "slowShare", "slowVol", "slowBeta", "slowPerm", "beliefYears", "bustAmp",
     "cycleSd", "cycleYears", "beliefLeak", "newsLev", "newsRevert", "newsScale", "newsBond",
     "noiseSkew", "newsFlip", "newsBondSkip", "creditRegime", "creditRegimeRate", "slowBondInfl",
-    "levGain", "boomRate", "boomSize", "boomLen", "rateMean", "floorhold", "recessRate",
+    "levGain", "boomRate", "boomSize", "boomLen", "rateMean", "floorhold", "floorShadow", "recessRate",
     "recessSize", "recessLen", "recessRecover", "recessNews", "recessVol", "regimeDrift", "spreadDd",
     "disasterAnticipate", "disasterOvershoot",
     "volPull", "discountLag",
@@ -15670,6 +15685,8 @@ object MarketSim:
     ("rateMean",     0.0,  0.08, (w, x) => w.copy(rateMean = x), _.rateMean),
     // THE FLOOR HOLDS (item 34): the drawdown past which the accommodation stops unwinding
     ("floorhold",    0.0,  0.60, (w, x) => w.copy(floorhold = x), _.floorhold),
+    // THE SHADOW RATE: how far below zero the rule's rate is carried, in rate points
+    ("floorShadow",  0.0,  0.1, (w, x) => w.copy(ext = w.ext.copy(floorShadow = x)), _.ext.floorShadow),
     // THE RECESSION (items 32/33): the hazard per unit stress a year, the fall in log, its length
     // in years and the share regained over twice that length
     ("recessRate",   0.0,  2.00, (w, x) => w.copy(recessRate = x), _.recessRate),
@@ -18914,7 +18931,8 @@ object MarketSim:
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
     ("ampEquity", "1"), ("ampFast", "0"), ("ampFastHalf", "5"), ("ampWhole", "0"),
-    ("boomVol", "0"), ("boomVolLo", "0.15"), ("boomVolHi", "0.45"), ("bearNews", "0"), ("bearFlip", "0"))
+    ("boomVol", "0"), ("boomVolLo", "0.15"), ("boomVolHi", "0.45"), ("bearNews", "0"), ("bearFlip", "0"),
+    ("floorShadow", "0"))
 
   /** Every `World` field, in declaration order, as the indented body of a JSON object.  A world
     * that reaches a consumer without its parameters cannot be re-simulated.
@@ -19063,6 +19081,7 @@ object MarketSim:
        "bearNews", w.ext.bearNews, 0.0),
       (Vector("bearNews", "boomVolHi", "boomVolLo", "boomVol", "ampWhole", "ampFastHalf", "ampFast", "ampEquity",
               "stress"), "bearFlip", w.ext.bearFlip, 0.0),
+      (Vector("floorhold"), "floorShadow", w.ext.floorShadow, 0.0),
       (Vector("termVol"), "termPress", w.ext.termPress, 0.0),
       (Vector("declineVol", "jumpResp"), "declineVolHalf", half, 5.0),
       (Vector("declineVolHalf", "declineVol", "jumpResp"), "drawdownVol", w.ext.drawdownVol, 0.0),
@@ -20045,6 +20064,7 @@ $body
     var ampWhole = dw.ext.ampWhole; var ampEquity = dw.ext.ampEquity
     var boomVol = dw.ext.boomVol; var boomVolLo = dw.ext.boomVolLo; var boomVolHi = dw.ext.boomVolHi
     var bearNews = dw.ext.bearNews; var bearFlip = dw.ext.bearFlip
+    var floorShadow = dw.ext.floorShadow
     var termPress = dw.ext.termPress; var cycleVol = dw.ext.cycleVol; var burstBack = dw.ext.burstBack
     var legBreakDepth = dw.ext.legBreakDepth; var legBreakSize = dw.ext.legBreakSize
     var legBreakDays = dw.ext.legBreakDays; var legBreakBack = dw.ext.legBreakBack
@@ -20272,6 +20292,7 @@ $body
       case "-easing"     => easing = numOr("-easing", consumeNext)
       case "-unwind"     => unwind = numOr("-unwind", consumeNext)
       case "-floorhold"  => floorhold = numOr("-floorhold", consumeNext)
+      case "-floorshadow" => floorShadow = numOr("-floorshadow", consumeNext)
       case "-refuge"     => refuge = numOr("-refuge", consumeNext)
       case "-refugedays" => refugeDays = numOr("-refugedays", consumeNext)
       case "-satbeta"    => satBeta = numOr("-satbeta", consumeNext)
@@ -20445,7 +20466,7 @@ $body
                                  ampFast = ampFast, ampFastHalf = ampFastHalf, ampWhole = ampWhole,
                                  ampEquity = ampEquity,
                                  boomVol = boomVol, boomVolLo = boomVolLo, boomVolHi = boomVolHi, bearNews = bearNews,
-                                 bearFlip = bearFlip,
+                                 bearFlip = bearFlip, floorShadow = floorShadow,
                                  sectorChase = sectorChase, sectorLevelHalf = sectorLevelHalf, sectorFlow = sectorFlow,
                                  sectorBreadth = sectorBreadth,
                                  sectorBetaLift = sectorBetaLift, sectorIdioSpread = sectorIdioSpread,

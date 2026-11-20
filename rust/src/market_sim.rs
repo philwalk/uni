@@ -799,7 +799,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 187] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 188] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1262,6 +1262,7 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 187] = [
     |w| non_neg_refusal("-easing", w.easing),
     |w| non_neg_refusal("-unwind", w.unwind),
     |w| non_neg_refusal("-floorhold", w.floorhold),
+    |w| non_neg_refusal("-floorshadow", w.floor_shadow),
     |w| non_neg_refusal("-refuge", w.refuge),
     |w| non_neg_refusal("-inflsize", w.infl_size),
     |w| non_neg_refusal("-ratespeed", w.rate_speed),
@@ -1599,6 +1600,7 @@ pub fn default_world() -> World {
         easing: 0.052,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.115,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -1816,6 +1818,7 @@ fn v0_19_2() -> World {
         easing: 0.045,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.08,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -1976,6 +1979,7 @@ fn v0_24_1() -> World {
         easing: 0.052,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.115,
         refuge_days: 1.0,
         sat_beta: 0.0,
@@ -2688,7 +2692,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
 /// 0.825, `bear_flip` 1.0), then stepped one dial at a time where four paired seed sets agreed:
 /// the satellite's relative cycle at its adopted values (`sat_cycle_0245`), which the Nasdaq
 /// recipes before it carry off, `rate_speed` 10, `boom_rate` 2.5, rarer and larger deflations and
-/// inflation spikes, `slow_lev` 1.328, `news_revert` 0.6, `drawdown_cap` 0.9, and `vol_pull` and
+/// inflation pulses, `slow_lev` 1.328, `news_revert` 0.6, `drawdown_cap` 0.9, and `vol_pull` and
 /// `recess_credit` off. The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
@@ -3968,6 +3972,7 @@ fn v0_23_0() -> World {
         easing: 0.052,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.115,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -4166,6 +4171,7 @@ fn v0_22_1() -> World {
         easing: 0.060,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.11,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -4366,6 +4372,7 @@ fn v0_22_0() -> World {
         easing: 0.060,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.11,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -4566,6 +4573,7 @@ fn v0_21_0() -> World {
         easing: 0.052,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.11,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -4766,6 +4774,7 @@ fn v0_20_0() -> World {
         easing: 0.046,
         unwind: 0.35,
         floorhold: 0.0,
+        floor_shadow: 0.0,
         refuge: 0.11,
         infl_prob: 0.20,
         infl_size: 0.10,
@@ -5896,6 +5905,14 @@ pub struct World {
     /// unchanged and no draw is consumed. The macro panel's slope and 10-year expectation assume
     /// the stock decays at `unwind` (`derive_macro`); during a hold they overstate the decay.
     pub floorhold: f64,
+    /// THE SHADOW RATE (`-floorshadow`, rate points, 0 off): the policy rule's rate is carried
+    /// down to this far below zero and the published rate is its positive part, so the rate
+    /// leaves the floor only once the rule's rate has climbed back through zero -- a brief
+    /// recovery of the target inside a stay no longer lifts the rate off it, and stays that
+    /// were months apart are one. Above zero the two are the same state: a world whose rate
+    /// never reaches the floor is unchanged. The yield, the markdown and the macro panel read
+    /// the published rate. 0 is bit-identical and no draw is consumed either way.
+    pub floor_shadow: f64,
     /// flight-to-quality bid into the bond, per unit of equity stress
     pub refuge: f64,
     pub infl_prob: f64,
@@ -9664,7 +9681,9 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     }
 
     let mut log_vbase = 0.0f64;
-    let mut rate = w.rate_mean;
+    // the policy rule's rate, carried below the floor by `floor_shadow`; the published rate is
+    // its positive part
+    let mut shadow = w.rate_mean;
     // the markdown's smoothed rate (see `discount_lag`), the rate itself while the dial is off
     let mut rate_marked = w.rate_mean;
     // the markdown's reference (see `discount_ref`), `rate_mean` while the dial is off
@@ -10576,10 +10595,14 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         g_sum_pg += g_ewma;
         n_pg += 1.0;
         let pg = w.policy_growth * DAYS_PER_YEAR as f64 * (g_ewma - g_sum_pg / n_pg);
-        rate = 0.0f64.max(
-            rate + w.rate_speed * ((w.rate_mean + press + pg - acc) - rate) * dt
+        // the rule's rate is carried to `floor_shadow` below zero and published at the floor;
+        // at 0 the two are one state and this is the released clamp (0.0 - 0.0 is +0.0)
+        shadow = (0.0 - w.floor_shadow).max(
+            shadow
+                + w.rate_speed * ((w.rate_mean + press + pg - acc) - shadow) * dt
                 + 0.01 * (1.0 + 25.0 * press.max(0.0)) * sqdt * rng.randn(),
         );
+        let rate = 0.0f64.max(shadow);
         // THE TEN-YEAR YIELD the legs are marked to (item 60): the expected average short rate
         // over ten years -- the rate's long-run mean as the market has seen it, the regime, the
         // spike, accommodation and the rate's gap at their decay speeds, the macro panel's
@@ -29079,7 +29102,7 @@ const IDENTITY_PARAMS: &[&str] = &["duration", "bond10", "tips", "divYield"];
 /// are in this order too, so the order is also the archive's format. Same shape as `EMIT_SCHEMA` /
 /// `EmitSchema`: the literal is in the model, checked by each twin's own contract test, and
 /// changing one twin without the other cannot pass.
-pub const CALIBRATE_DIAL_ORDER: [&str; 124] = [
+pub const CALIBRATE_DIAL_ORDER: [&str; 125] = [
     "depth",
     "trendShare",
     "drift",
@@ -29145,6 +29168,7 @@ pub const CALIBRATE_DIAL_ORDER: [&str; 124] = [
     "boomLen",
     "rateMean",
     "floorhold",
+    "floorShadow",
     "recessRate",
     "recessSize",
     "recessLen",
@@ -29668,6 +29692,14 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
             0.6,
             |w, x| w.floorhold = x,
             |w| w.floorhold,
+        ),
+        // THE SHADOW RATE: how far below zero the rule's rate is carried, in rate points
+        (
+            "floorShadow",
+            0.0,
+            0.1,
+            |w, x| w.floor_shadow = x,
+            |w| w.floor_shadow,
         ),
         // THE RECESSION (items 32/33): the hazard per unit stress a year, the fall in log, its
         // length in years and the share regained over twice that length
@@ -34158,6 +34190,7 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             w.bear_flip,
             0.0,
         ),
+        (&["floorhold"][..], "floorShadow", w.floor_shadow, 0.0),
         (&["termVol"][..], "termPress", w.term_press, 0.0),
         (&["declineVol", "jumpResp"][..], "declineVolHalf", half, 5.0),
         (
@@ -35343,6 +35376,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("boomVolHi", "0.45"),
     ("bearNews", "0"),
     ("bearFlip", "0"),
+    ("floorShadow", "0"),
 ];
 
 /// `-worldset F -worldindex K` runs member K of an exported archive. Pre-scanned as `-atrelease`
@@ -36300,6 +36334,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut easing = dw.easing;
     let mut unwind = dw.unwind;
     let mut floorhold = dw.floorhold;
+    let mut floor_shadow = dw.floor_shadow;
     let mut refuge = dw.refuge;
     let mut infl_prob = dw.infl_prob;
     let mut infl_size = dw.infl_size;
@@ -36590,6 +36625,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-easing" => easing = req_f64(&mut it, "-easing"),
             "-unwind" => unwind = req_f64(&mut it, "-unwind"),
             "-floorhold" => floorhold = req_f64(&mut it, "-floorhold"),
+            "-floorshadow" => floor_shadow = req_f64(&mut it, "-floorshadow"),
             "-refuge" => refuge = req_f64(&mut it, "-refuge"),
             // Rejected, not silently reinterpreted: -flight was a rate cut SPEED per year and
             // -easing is a cut CAP in rate points, so every recorded -flight value is wrong by two
@@ -36898,6 +36934,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         easing,
         unwind,
         floorhold,
+        floor_shadow,
         refuge,
         infl_prob,
         infl_size,
@@ -40622,6 +40659,34 @@ mod contract_tests {
         assert!(
             lh > 2 * DAYS_PER_YEAR && lh > lb,
             "the held world's longest floor spell ({lh} sessions) must exceed two years and the              unheld world's ({lb})"
+        );
+    }
+
+    /// The shadow rate: on the floor hold's test world the rule's rate carried below zero joins
+    /// stays -- fewer start and the longest is longer -- and the published rate is never negative.
+    #[test]
+    fn the_shadow_rate_joins_the_floors_stays() {
+        let mut w = named_world("0.24.4-nasdaq").expect("recipe").0;
+        w.rate_mean = 0.03;
+        w.easing = 0.08;
+        w.floorhold = 0.05;
+        let read = |w: &World| -> (f64, f64) {
+            let paths = sim_paths(w, 4, 60, DEFAULT_SEED);
+            assert!(
+                paths.iter().all(|p| p.rate.iter().all(|r| *r >= 0.0)),
+                "the published rate is the rule's positive part"
+            );
+            paths
+                .iter()
+                .map(|p| rate_stay_readings(&p.rate))
+                .fold((0.0, 0.0), |(n, best), r| (n + r[0], f64::max(best, r[1])))
+        };
+        let (stays_off, long_off) = read(&w);
+        w.floor_shadow = 0.02;
+        let (stays_on, long_on) = read(&w);
+        assert!(
+            stays_on < stays_off && long_on > long_off,
+            "the shadow's stays ({stays_on} a century over the paths, longest {long_on} y)              against the clamp's ({stays_off}, {long_off} y)"
         );
     }
 
@@ -47522,7 +47587,8 @@ mod macro_panel_tests {
             ("nasdaq", "QQQ"),
         ];
         // the placement records: each set's own index for the index-relative rows (CRSP for
-        // the S&P, QQQ for the Nasdaq), the shared series for the rest
+        // the S&P, QQQ for the Nasdaq and NDX for its conditions lag), the shared series for
+        // the rest
         for (set, a, idx, lag_idx) in [
             ("sp500", SP500_ANCHORS, "CRSP", "CRSP"),
             ("nasdaq", NASDAQ_ANCHORS, "QQQ", "NDX"),

@@ -1166,6 +1166,22 @@ class MarketSimContractSuite extends FunSuite:
            s"the held world's longest floor spell ($lh sessions) must exceed two years and the unheld world's ($lb)")
   }
 
+  // The shadow rate: on the floor hold's test world the rule's rate carried below zero joins
+  // stays -- fewer start and the longest is longer -- and the published rate is never negative.
+  test("the shadow rate joins the floor's stays") {
+    val w = MarketSim.namedWorld("0.24.4-nasdaq").get._1.copy(rateMean = 0.03, easing = 0.08, floorhold = 0.05)
+    def read(w: MarketSim.World): (Double, Double) =
+      val paths = MarketSim.simPaths(w, 4, 60, MarketSim.DefaultSeed)
+      assert(paths.forall(_.rate.forall(_ >= 0.0)), "the published rate is the rule's positive part")
+      paths.map(p => MarketSim.rateStayReadings(p.rate)).foldLeft((0.0, 0.0)) { case ((n, best), r) =>
+        (n + r(0), math.max(best, r(1)))
+      }
+    val (staysOff, longOff) = read(w)
+    val (staysOn, longOn)   = read(w.copy(ext = w.ext.copy(floorShadow = 0.02)))
+    assert(staysOn < staysOff && longOn > longOff,
+           s"the shadow's stays ($staysOn a century over the paths, longest $longOn y) against the clamp's ($staysOff, $longOff y)")
+  }
+
   // A recession follows stress: on the recipe with the form on, the first session the fundamental
   // leaves the off world's comes after a drawdown, and paths run recessions.
   test("the recession follows a drawdown") {

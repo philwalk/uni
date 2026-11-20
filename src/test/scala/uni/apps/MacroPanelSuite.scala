@@ -202,7 +202,7 @@ class MacroPanelSuite extends FunSuite:
       "leverage concentrates the big peaks on every reference")
     assert(refs.count((s, r) => value(rs, s, s"NFCILEVERAGE/$r", "cond", "lag20_63") < 0.0) >= 3)
     // the placement rows' records: the shape rows are US-wide, the index-relative rows read the
-    // set's own index (CRSP for the S&P, QQQ for the Nasdaq)
+    // set's own index (CRSP for the S&P, QQQ for the Nasdaq and NDX for its conditions lag)
     val measured = Set("spread", "slope", "cond", "ivol")
     for (set, a, ref) <- Vector(("sp500", MarketSim.SP500Anchors, "CRSP"), ("nasdaq", MarketSim.NasdaqAnchors, "QQQ")) do
       val rec = MarketSim.macroPlacementRows(a).map(r => r._1 -> r._4).toMap
