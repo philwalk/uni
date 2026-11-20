@@ -2682,38 +2682,41 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-nasdaq` (2026-11-18), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
-/// re-solved locally with the boom's volatility (`boom_vol` 0.44 between a trailing-year log
-/// return of 0.20 and 0.45) and the bear state's dials (`bear_news` 0.375, `bear_flip` 0.5)
-/// searched, on the excess over the floor, with both vol coupling rows and the bear state's up-day
-/// share held. The set's numbers are the CHANGELOG's.
+/// `0.25.2-nasdaq` (2026-11-20), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
+/// re-solved locally on the excess over the floor with the boom's volatility (`boom_vol` 0.44
+/// between a trailing-year log return of 0.21 and 0.455) and the bear state's dials (`bear_news`
+/// 0.825, `bear_flip` 1.0), then stepped one dial at a time where four paired seed sets agreed:
+/// the satellite's relative cycle at its adopted values (`sat_cycle_0245`), which the Nasdaq
+/// recipes before it carry off, `rate_speed` 10, `boom_rate` 2.5, rarer and larger deflations and
+/// inflation spikes, `slow_lev` 1.328, `news_revert` 0.6, `drawdown_cap` 0.9, and `vol_pull` and
+/// `recess_credit` off. The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
 )]
 fn recipe_0252_nasdaq(mut w: World) -> World {
-    w.decline_vol_attack = 0.0;
-    w.decline_vol_half = 5.0;
-    w.trend_share = 0.05;
+    w.trend_share = 0.05325;
     w.depth = 16.159207;
+    w.stress = 3.4155083;
     w.amp_fast = 0.03;
-    w.amp_whole = 0.005390625;
-    w.boom_vol = 0.44311908;
-    w.boom_vol_lo = 0.20310974;
-    w.bear_news = 0.375;
-    w.bear_flip = 0.5;
+    w.amp_whole = 0.0056738281;
+    w.boom_vol = 0.43511908;
+    w.boom_vol_lo = 0.20560974;
+    w.boom_vol_hi = 0.455;
+    w.bear_news = 0.825;
+    w.bear_flip = 1.0;
     w.drift = 0.1372528;
     w.fund_vol = 0.051355607;
-    w.rate_mean = 0.042431782;
+    w.rate_mean = 0.043231782;
     w.vol_of_vol = 0.024387904;
     w.leverage = 0.093620967;
-    w.down_shock = 0.0079634332;
+    w.down_shock = 0.0074634332;
     w.jump_skew = 0.11185037;
     w.jump_rate = 0.0043000377;
-    w.news_rate = 3.0992857;
-    w.news_size = 0.028219833;
+    w.news_rate = 3.0605446;
+    w.news_size = 0.027719833;
     w.news_lev = 20.070297;
-    w.news_revert = 0.23078506;
+    w.news_revert = 0.6;
     w.news_scale = 0.25429918;
     w.news_bond = 0.16092074;
     w.news_bond_skip = 0.29641853;
@@ -2724,48 +2727,49 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.value_pull = 0.030075489;
     w.recovery_drag = 1.1229858;
     w.recovery_floor = 0.16993861;
-    w.boom_rate = 1.2829727;
+    w.boom_rate = 2.5;
     w.boom_size = 1.6302259;
     w.boom_len = 3.1841272;
     w.recess_rate = 0.80057354;
     w.recess_size = 0.28101879;
     w.recess_len = 1.5936661;
-    w.recess_recover = 0.6347073;
+    w.recess_recover = 0.6447073;
     w.recess_news = 2.2052278;
-    w.recess_vol = 0.01375;
+    w.recess_vol = 0.026875;
     w.recess_reprice = 0.94078488;
-    w.recess_base = 0.97257734;
+    w.recess_base = 1.0025773;
     w.recess_shape = 0.9648359;
-    w.overshoot = 0.994375;
-    w.leg_break_depth = 0.17863821;
+    w.overshoot = 0.98859375;
+    w.leg_break_depth = 0.18113821;
     w.leg_break_size = 0.080365854;
     w.leg_break_days = 8.5194423;
     w.leg_break_back = 65.527965;
     w.overshoot_rate = 0.19519372;
-    w.recess_credit = 1.7679511;
-    w.recess_infl = 0.56652416;
+    w.recess_credit = 0.0;
+    w.recess_infl = 0.62652416;
+    w.regime_drift = 1e-05;
     w.drift_sd = 0.042369146;
-    w.boom_fade = 0.615;
+    w.boom_fade = 0.7875;
     w.delev_rate = 1.1712301;
     w.delev_from = 4.7538124;
-    w.delev_size = 0.066274025;
-    w.delev_len = 0.02;
-    w.vol_pull = 0.33741955;
+    w.delev_size = 0.078705519;
+    w.delev_len = 0.0249;
+    w.vol_pull = 0.0;
     w.belief_share = 0.83833618;
-    w.belief_years = 2.4938594;
+    w.belief_years = 2.5288594;
     w.cap_years = 2.6681043;
     w.cycle_sd = 0.0;
     w.cycle_years = 8.3620412;
     w.crowd_impact = 0.16114958;
-    w.crowd_adjust = 2.9401263;
+    w.crowd_adjust = 2.5801263;
     w.term_premium = 0.068757861;
-    w.defl_prob = 0.14183457;
-    w.defl_size = 0.025125206;
-    w.spike_rate = 0.019297433;
-    w.spike_neg = 0.20713518;
-    w.spike_size = 0.00225107;
+    w.defl_prob = 0.05;
+    w.defl_size = 0.06;
+    w.spike_rate = 0.14;
+    w.spike_neg = 0.95;
+    w.spike_size = 0.07;
     w.term_press = 0.43063769;
-    w.brk_nominal = 0.12371257;
+    w.brk_nominal = 0.14371257;
     w.cpi_noise_level = 1.0138944;
     w.policy_growth = 0.1063438;
     w.yield_beta = 0.022434749;
@@ -2774,28 +2778,34 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.yield_anchor = 0.6846732;
     w.vol_feedback = 0.26177724;
     w.value_cap = 0.050084248;
-    w.value_cap_fall = 0.0059249706;
+    w.value_cap_fall = 0.0056287221;
     w.recess_spread = 0.0;
-    w.recess_transient = 0.32662402;
+    w.recess_transient = 0.31662402;
     w.easing = 0.082246821;
     w.floorhold = 0.063668071;
     w.refuge = 0.094368401;
     w.refuge_days = 0.84306444;
+    w.sat_cycle_sd = 0.0003;
+    w.sat_drift_half = 0.2;
+    w.sat_level_half = 0.5;
     w.lev_gain = 5.5396789;
     w.noise_scale = 1.532017;
-    w.decline_vol = 0.00375;
-    w.drawdown_vol = 1.4298408;
-    w.drawdown_cap = 0.99451165;
-    w.bust_amp = 0.20993062;
+    w.decline_vol = 0.0069375;
+    w.decline_vol_half = 5.54;
+    w.drawdown_vol = 1.6698408;
+    w.decline_vol_attack = 0.00475;
+    w.drawdown_cap = 0.9;
+    w.bust_amp = 0.19793062;
     w.slow_share = 0.30393076;
     w.slow_cap = 2.56997;
     w.slow_vol = 1.2607166;
-    w.slow_lev = 1.088;
-    w.slow_perm = 0.2908783;
+    w.slow_lev = 1.328;
+    w.slow_perm = 0.2808783;
     w.slow_beta = 0.64682302;
     w.infl_size = 0.048746094;
-    w.discount = 8.5923811;
-    w.discount_ref = 10.465215;
+    w.rate_speed = 10.0;
+    w.discount = 8.3823811;
+    w.discount_ref = 10.665215;
     w.margin = 0.0050634353;
     w
 }
@@ -25582,6 +25592,8 @@ pub fn macro_history_read(p: &Path, years: usize) -> [f64; 10] {
 /// premium is VIX against CRSP (36 years); the index-relative rows read the set's index window
 /// (CRSP 1990-2026, 36 years; QQQ 1999-2026, 27 years). Records from macro-2026-09-06.tsv, CRSP for
 /// the S&P set and QQQ for the Nasdaq set; `macro_tests` re-derives every one from the fixture.
+/// The Nasdaq set's conditions lag reads NDX 1990-2026 (37 years, five episodes): QQQ's is a
+/// four-episode median with two late firings, where CRSP, SPY and NDX agree at -44 to -49.
 /// The hazard's mechanism bound reads the null (`macro_bands::HAZARD_NULL`); its level is here.
 #[must_use]
 pub fn macro_placement_rows(a: Anchors) -> [(&'static str, usize, usize, f64); 10] {
@@ -25608,8 +25620,8 @@ pub fn macro_placement_rows(a: Anchors) -> [(&'static str, usize, usize, f64); 1
         (
             "macro cond lag",
             7,
-            rel_h,
-            if nasdaq { 101.0 } else { -48.0 },
+            if nasdaq { 37 } else { rel_h },
+            if nasdaq { -49.0 } else { -48.0 },
         ),
         (
             "macro cond build-up",
@@ -47400,7 +47412,7 @@ mod macro_panel_tests {
 
     /// The macro panel's placement records are the fixture's, each read the way the placement
     /// reads its row: the shared shape rows, the index-relative rows on the set's own index (CRSP,
-    /// QQQ), the oracle bound the best `r2fwd60` of the four members the bound reads.
+    /// QQQ; the Nasdaq's conditions lag on NDX), the oracle bound the best `r2fwd60` of the four members the bound reads.
     #[test]
     fn the_macro_placement_records_are_the_fixtures() {
         let Some(rs) = rows() else { return };
@@ -47428,7 +47440,11 @@ mod macro_panel_tests {
                 value(&rs, "shared", "VIXCLS", "ivol", "ac20"),
                 oracle,
                 rel("BAA10Y", "spread", "lag20_63"),
-                rel("NFCILEVERAGE", "cond", "lag20_63"),
+                if set == "nasdaq" {
+                    value(&rs, set, "NFCILEVERAGE/NDX", "cond", "lag20_63")
+                } else {
+                    rel("NFCILEVERAGE", "cond", "lag20_63")
+                },
                 rel("NFCILEVERAGE", "cond", "prepeak20_63"),
                 rel("NFCILEVERAGE", "cond", "hazard20_63"),
             ];
@@ -47507,8 +47523,10 @@ mod macro_panel_tests {
         ];
         // the placement records: each set's own index for the index-relative rows (CRSP for
         // the S&P, QQQ for the Nasdaq), the shared series for the rest
-        for (set, a) in [("sp500", SP500_ANCHORS), ("nasdaq", NASDAQ_ANCHORS)] {
-            let idx = if set == "nasdaq" { "QQQ" } else { "CRSP" };
+        for (set, a, idx, lag_idx) in [
+            ("sp500", SP500_ANCHORS, "CRSP", "CRSP"),
+            ("nasdaq", NASDAQ_ANCHORS, "QQQ", "NDX"),
+        ] {
             let rec = |row: &str| -> f64 {
                 macro_placement_rows(a)
                     .iter()
@@ -47522,7 +47540,13 @@ mod macro_panel_tests {
             );
             assert_eq!(
                 rec("macro cond lag"),
-                value(&rs, set, &format!("NFCILEVERAGE/{idx}"), "cond", "lag20_63")
+                value(
+                    &rs,
+                    set,
+                    &format!("NFCILEVERAGE/{lag_idx}"),
+                    "cond",
+                    "lag20_63"
+                )
             );
             assert_eq!(
                 rec("macro cond build-up"),

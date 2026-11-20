@@ -215,7 +215,8 @@ class MacroPanelSuite extends FunSuite:
       assert(r2s.nonEmpty, s"$set: no r2fwd60 rows on $ref")
       assertEqualsDouble(rec("macro oracle bound r2"), at4(r2s.max), 1e-12, s"$set oracle")
       assertEqualsDouble(rec("macro spread lag"), at4(value(rs, set, s"BAA10Y/$ref", "spread", "lag20_63")), 1e-12, s"$set spread lag")
-      assertEqualsDouble(rec("macro cond lag"), at4(value(rs, set, s"NFCILEVERAGE/$ref", "cond", "lag20_63")), 1e-12, s"$set cond lag")
+      val lagRef = if set == "nasdaq" then "NDX" else ref
+      assertEqualsDouble(rec("macro cond lag"), at4(value(rs, set, s"NFCILEVERAGE/$lagRef", "cond", "lag20_63")), 1e-12, s"$set cond lag")
       assertEqualsDouble(rec("macro cond build-up"), at4(value(rs, set, s"NFCILEVERAGE/$ref", "cond", "prepeak20_63")), 1e-12, s"$set build-up")
       assertEqualsDouble(rec("macro cond hazard"), at4(value(rs, set, s"NFCILEVERAGE/$ref", "cond", "hazard20_63")), 1e-12, s"$set hazard")
   }

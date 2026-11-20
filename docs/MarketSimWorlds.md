@@ -308,9 +308,9 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (32 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (104 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (97 members),
-replaces the Nasdaq's: the boom's volatility and the bear state's dials in every member, and one set miss,
-`up-day share in a bear state %`. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (104 members),
+replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
+member, and one set miss, `macro spread persistence`. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
 sampler; the 0.24.6 sets (and the 0.24.5 sets, which ran low on return per vol) stay as published. The
 members sample what the record leaves uncertain: one history pins the long-run drift, the term premium and
@@ -2676,7 +2676,7 @@ record's 2.0–2.7× — is the half of the model's 20% declines that still star
 disasters and valuation unwinds at any point of the cycle. The firing lags, which are
 speed-invariant, hold on both worlds: the record's conditions index leads the peak by about two
 months on every reference's classic episodes (QQQ's +101 is a four-episode median with two late
-firings) and the model's index is already firing when the quarter before the peak opens (−63,
+firings, so the Nasdaq set grades the lag on NDX 1990-2026, −49) and the model's index is already firing when the quarter before the peak opens (−63,
 the lookback's edge); its spread trails the peak by one to three weeks and the model's leads it
 by one to three; both lag bands are shared by the two sets, ±40 sessions around the four
 references' median. Both recipes pass realism, mechanism and fidelity on four seeds.
@@ -2953,13 +2953,17 @@ seeds against 17 and the 10-year rows on one against 17. Each is member 0 of its
 the worlds to pin in place of the 0.24.5 recipes.
 
 **`0.25.2-nasdaq`** is member 0 of the `0.25.2` Nasdaq set: the `0.25.1-nasdaq` recipe re-solved locally on
-the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.20 and `-boomvolhi`
-0.45) and the bear state's dials (`-bearnews` 0.375, `-bearflip` 0.5) searched and both vol coupling rows and the
-bear state's up-day share held. Its 97-member set reads an excess over the floor of 6.28 against the 0.25.1 set's
-8.90 (−2.62 [−2.96, −2.26]) and a ledger of 30.93 against 32.97; `run-up vol ratio` is inside the pool (11.1% of
-it at or above the record, from 0.8%), `up-day share in a bear state %` is the one set miss (2.1% of the pool as
-low as the record, from 0.9%), and every member is inside the collapse bound. The world to pin in place of
-`0.25.1-nasdaq`.
+the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.21 and `-boomvolhi`
+0.455) and the bear state's dials (`-bearnews` 0.825, `-bearflip` 1.0) searched and both vol coupling rows and the
+bear state's up-day share held, then stepped one dial at a time where four paired seed sets agreed:
+the satellite's relative cycle on (`-satcyclesd` 0.0003, `-satdrifthalf` 0.2, `-satlevelhalf` 0.5),
+`-ratespeed` 10, `-boomrate` 2.5, rarer and larger deflations and inflation spikes (`-deflprob` 0.05,
+`-deflsize` 0.06, `-spikerate` 0.14, `-spikesize` 0.07, `-spikeneg` 0.95), `-slowlev` 1.328, `-newsrevert` 0.6,
+`-drawdowncap` 0.9, and `-volpull` and `-recesscredit` off. Its 104-member set reads an excess over the floor of 2.77 against the 0.25.1 set's 10.93
+(−8.16 [−8.62, −7.72]) and a ledger of 31.50 against 35.49; `run-up vol ratio` (15.7% of the pool at or above the
+record, from 0.8%) and `up-day share in a bear state %` (3.5% of it as low as the record, from 0.9%) are inside
+the pool, `macro spread persistence` is the one set miss (2.2% of the pool as high as the record, from 5.3%), and
+every member is inside the collapse bound. The world to pin in place of `0.25.1-nasdaq`.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the
 excess over the floor, with the equity amplifier's four dials (`-ampfast` 0.38 at `-ampfasthalf` 3.8 sessions,
