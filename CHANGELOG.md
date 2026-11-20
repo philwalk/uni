@@ -77,12 +77,13 @@ The 0.25.1 S&P recipe re-solved locally on the excess over the floor, with the e
 the first-leg break, the boom's volatility and the bear state's dials searched (`-ampfast` 0.38 at 3.8 sessions,
 `-ampwhole` 0.53, `-ampequity` 0.55, `-slowlev` 0.92; the break at depth 0.036, size 0.035, 12 sessions, bought back
 over 67; `-boomvol` 0.59 between `-boomvollo` 0.10 and `-boomvolhi` 0.30; `-bearnews` 0.80, `-bearflip` 0.5) and both
-coupling rows, the bear state's up-day share and `run-up vol ratio` held. Its set, `0.25.2-sp500.json` (104 members,
-member 0 the recipe), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 5.78 against 7.28 (−1.50
-[−1.99, −1.12]), the ledger 34.22 against 34.23 (−0.01 [−0.82, +0.62]), the whitened surprise −46.1 [−57.0, −35.6] at
-90 members each, `vol coupling monthly corr` at 5.7% of the pool beyond the record (1.7%) and `vol coupling quarterly
-corr` at 5.9% (2.2%), `run-up vol ratio` with 23.4% of the pool at or above the record and `up-day share in a bear
-state %` with 8.5% as low as it, no set miss. The three release tests pass and every member is inside the collapse
+coupling rows, the bear state's up-day share and `run-up vol ratio` held, and
+with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.59,
+`-spikeneg` 0.84, `-floorhold` 0.079, `-boomlen` 16 and `-bustamp` 0.22. Its set, `0.25.2-sp500.json` (104 members,
+member 0 the recipe), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 4.96 against 7.28 (−2.33
+[−2.84, −1.96]), the ledger 33.10 against 34.23 (−1.13 [−1.87, −0.64]), the whitened surprise −72.1 [−82.1, −62.5] at
+90 members each, `vol coupling monthly corr` at 6.7% of the pool beyond the record (1.7%) and `vol coupling quarterly
+corr` at 4.4% (2.2%), no set miss. The three release tests pass and every member is inside the collapse
 bound. `0.25.1-sp500` and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
 
 **The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a

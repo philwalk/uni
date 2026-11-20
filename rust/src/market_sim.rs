@@ -2561,20 +2561,21 @@ fn recipe_0251_nasdaq(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-sp500` (2026-11-18), member 0 of `0.25.2-sp500.json`: the 0.25.1 S&P recipe re-solved
+/// `0.25.2-sp500` (2026-11-20), member 0 of `0.25.2-sp500.json`: the 0.25.1 S&P recipe re-solved
 /// locally on the excess over the floor with the equity amplifier's four dials (`amp_fast` 0.38 at
 /// a half-life of 3.8 sessions, `amp_whole` 0.53, `amp_equity` 0.55), `slow_lev` 0.92, the
 /// first-leg break (depth 0.036, size 0.035, 12 sessions, bought back over 67), the boom's
 /// volatility (`boom_vol` 0.59 between a trailing-year log return of 0.10 and 0.30) and the bear
 /// state's dials (`bear_news` 0.80, `bear_flip` 0.5) searched, with both vol coupling rows, the
-/// bear state's up-day share and the run-up's vol ratio held. The set's numbers are the
-/// CHANGELOG's.
+/// bear state's up-day share and the run-up's vol ratio held, and with the satellite's relative
+/// cycle at 0.0002, `trend_share` 0.24, `news_revert` 0.59, `spike_neg` 0.84, `floorhold` 0.079,
+/// `boom_len` 16 and `bust_amp` 0.22. The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
 )]
 fn recipe_0252_sp500(mut w: World) -> World {
-    w.trend_share = 0.10901992;
+    w.trend_share = 0.23901992;
     w.depth = 17.706097;
     w.stress = 3.2511975;
     w.amp_equity = 0.54792844;
@@ -2597,7 +2598,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.news_rate = 4.9446914;
     w.news_size = 0.020092642;
     w.news_lev = 5.9898283;
-    w.news_revert = 0.38651724;
+    w.news_revert = 0.58651724;
     w.news_scale = 0.45087121;
     w.news_bond = 0.31445068;
     w.news_bond_skip = 0.0084798552;
@@ -2610,7 +2611,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.recovery_floor = 0.23519609;
     w.boom_rate = 2.3833967;
     w.boom_size = 0.85678077;
-    w.boom_len = 14.706416;
+    w.boom_len = 16.0;
     w.recess_rate = 0.31656454;
     w.recess_size = 0.2923541;
     w.recess_len = 1.2743496;
@@ -2649,7 +2650,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.defl_prob = 0.0;
     w.defl_size = 0.04148792;
     w.spike_rate = 0.44915005;
-    w.spike_neg = 0.63931461;
+    w.spike_neg = 0.83931461;
     w.spike_size = 0.037433407;
     w.term_vol = 0.0063809413;
     w.term_press = 0.73900131;
@@ -2662,7 +2663,8 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.recess_spread = 0.10682418;
     w.recess_transient = 0.29112353;
     w.easing = 0.15;
-    w.floorhold = 0.12578171;
+    w.floorhold = 0.078836;
+    w.sat_cycle_sd = 0.0002;
     w.refuge = 0.06289704;
     w.refuge_days = 1.0219377;
     w.lev_gain = 3.9580659;
@@ -2672,7 +2674,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.drawdown_vol = 2.0646007;
     w.decline_vol_attack = 0.91199528;
     w.drawdown_cap = 8.0797389;
-    w.bust_amp = 0.15938406;
+    w.bust_amp = 0.21938406;
     w.slow_share = 0.60066803;
     w.slow_cap = 3.2395865;
     w.slow_vol = 0.9929769;

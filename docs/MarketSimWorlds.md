@@ -2974,10 +2974,12 @@ excess over the floor, with the equity amplifier's four dials (`-ampfast` 0.38 a
 `-ampwhole` 0.53, `-ampequity` 0.55), `-slowlev` 0.92, the first-leg break (`-legbreakdepth` 0.036, `-legbreaksize`
 0.035, 12 sessions, bought back over 67), the boom's volatility (`-boomvol` 0.59 between `-boomvollo` 0.10 and
 `-boomvolhi` 0.30) and the bear state's dials (`-bearnews` 0.80, `-bearflip` 0.5) searched, and both vol coupling
-rows, the bear state's up-day share and `run-up vol ratio` held. Its 104-member set reads an excess over the floor
-of 5.78 against the 0.25.1 set's 7.28 (−1.50 [−1.99, −1.12]) and a ledger of 34.22 against 34.23, with the whitened
-surprise −46.1 [−57.0, −35.6] at 90 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are
-inside the pool (5.7% and 5.9% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every member
+rows, the bear state's up-day share and `run-up vol ratio` held, and
+with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.59,
+`-spikeneg` 0.84, `-floorhold` 0.079, `-boomlen` 16 and `-bustamp` 0.22. Its 104-member set reads an excess over the floor
+of 4.96 against the 0.25.1 set's 7.28 (−2.33 [−2.84, −1.96]) and a ledger of 33.10 against 34.23, with the whitened
+surprise −72.1 [−82.1, −62.5] at 90 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are
+inside the pool (6.7% and 4.4% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every member
 is inside the collapse bound. The world to pin in place of `0.25.1-sp500`.
 
 **`0.25.1-sp500` and `0.25.1-nasdaq`** are each member 0 of its `0.25.1` set: the 0.25.0 recipe below under
