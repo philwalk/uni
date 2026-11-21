@@ -2561,7 +2561,7 @@ fn recipe_0251_nasdaq(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-sp500` (2026-11-20), member 0 of `0.25.2-sp500.json`: the 0.25.1 S&P recipe re-solved
+/// `0.25.2-sp500` (2026-11-21), member 0 of `0.25.2-sp500.json`: the 0.25.1 S&P recipe re-solved
 /// locally on the excess over the floor with the equity amplifier's four dials (`amp_fast` 0.38 at
 /// a half-life of 3.8 sessions, `amp_whole` 0.53, `amp_equity` 0.55), `slow_lev` 0.92, the
 /// first-leg break (depth 0.036, size 0.035, 12 sessions, bought back over 67), the boom's
@@ -2569,7 +2569,8 @@ fn recipe_0251_nasdaq(mut w: World) -> World {
 /// state's dials (`bear_news` 0.80, `bear_flip` 0.5) searched, with both vol coupling rows, the
 /// bear state's up-day share and the run-up's vol ratio held, and with the satellite's relative
 /// cycle at 0.0002, `trend_share` 0.24, `news_revert` 0.59, `spike_neg` 0.84, `floorhold` 0.079,
-/// `boom_len` 16 and `bust_amp` 0.22. The set's numbers are the CHANGELOG's.
+/// `boom_len` 16, `bust_amp` 0.22, `slow_perm` 0.54 and the policy rate's shadow floor
+/// (`floor_shadow` 0.02). The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
@@ -2664,6 +2665,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.recess_transient = 0.29112353;
     w.easing = 0.15;
     w.floorhold = 0.078836;
+    w.floor_shadow = 0.02;
     w.sat_cycle_sd = 0.0002;
     w.refuge = 0.06289704;
     w.refuge_days = 1.0219377;
@@ -2679,7 +2681,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.slow_cap = 3.2395865;
     w.slow_vol = 0.9929769;
     w.slow_lev = 0.9187997;
-    w.slow_perm = 0.34252598;
+    w.slow_perm = 0.54252598;
     w.slow_beta = 0.76242782;
     w.infl_size = 0.063060181;
     w.discount = 5.3265551;

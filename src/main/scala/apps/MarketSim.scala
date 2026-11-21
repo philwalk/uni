@@ -2941,15 +2941,16 @@ object MarketSim:
     * `drawdownCap` 0.9, and `volPull` and `recessCredit` off.  The set's numbers are the
     * CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
     *
-    * `0.25.2-sp500` (2026-11-20): the 0.25.1 S&P recipe re-solved locally on the excess over the
+    * `0.25.2-sp500` (2026-11-21): the 0.25.1 S&P recipe re-solved locally on the excess over the
     * floor with the equity amplifier's four dials (`ampFast` 0.38 at a half-life of 3.8 sessions,
     * `ampWhole` 0.53, `ampEquity` 0.55), `slowLev` 0.92, the first-leg break (depth 0.036, size 0.035,
     * 12 sessions, bought back over 67), the boom's volatility (`boomVol` 0.59 between a trailing-year
     * log return of 0.10 and 0.30) and the bear state's dials (`bearNews` 0.80, `bearFlip` 0.5)
     * searched, with both vol coupling rows, the bear state's up-day share and the run-up's vol ratio
     * held, and with the satellite's relative cycle at 0.0002, `trendShare` 0.24, `newsRevert`
-    * 0.59, `spikeNeg` 0.84, `floorhold` 0.079, `boomLen` 16 and `bustAmp` 0.22.  The set's numbers
-    * are the CHANGELOG's.  The literal is the Rust twin's `recipe_0252_sp500`, field for field. */
+    * 0.59, `spikeNeg` 0.84, `floorhold` 0.079, `boomLen` 16, `bustAmp` 0.22, `slowPerm` 0.54 and the
+    * policy rate's shadow floor (`floorShadow` 0.02).  The set's numbers are the CHANGELOG's.  The
+    * literal is the Rust twin's `recipe_0252_sp500`, field for field. */
   val Recipes0252: Vector[(String, World, String)] =
     val sp = Recipes0251.find(_._1 == "0.25.1-sp500").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-sp500"))
     val nq = Recipes0251.find(_._1 == "0.25.1-nasdaq").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-nasdaq"))
@@ -2972,11 +2973,11 @@ object MarketSim:
                     cycleYears = 17.612944, crowdImpact = 0.050722881, easing = 0.15, floorhold = 0.078836,
                     satCycleSd = 0.0002,
                     refuge = 0.06289704, refugeDays = 1.0219377, levGain = 3.9580659, bustAmp = 0.21938406,
-                    slowShare = 0.60066803, slowVol = 0.9929769, slowLev = 0.9187997, slowPerm = 0.34252598,
+                    slowShare = 0.60066803, slowVol = 0.9929769, slowLev = 0.9187997, slowPerm = 0.54252598,
                     slowBeta = 0.76242782, inflSize = 0.063060181, discount = 5.3265551, discountRef = 1.8734554,
                     margin = 0.0077003522,
-                    ext = sp.ext.copy(ampEquity = 0.54792844, ampFast = 0.38, ampFastHalf = 3.8276531,
-                                      ampWhole = 0.53035441, boomVol = 0.592, boomVolLo = 0.1025,
+                    ext = sp.ext.copy(floorShadow = 0.02, ampEquity = 0.54792844, ampFast = 0.38,
+                                      ampFastHalf = 3.8276531, ampWhole = 0.53035441, boomVol = 0.592, boomVolLo = 0.1025,
                                       boomVolHi = 0.303125, bearNews = 0.80078125, bearFlip = 0.5,
                                       legBreakDepth = 0.035908787, legBreakSize = 0.035299413,
                                       legBreakDays = 12.145799, legBreakBack = 67.048757, crowdAdjust = 0.64197325,

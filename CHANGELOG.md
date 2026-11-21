@@ -15,7 +15,7 @@ at full strength on the unsolved 0.25.2 recipes `up-day share in a bear state %`
 S&P record's 50.7 and 51.7 from 53.0 against the Nasdaq's 50.3. Both are searched (124 dials; an archive searched
 under 122 does not resume). Both twins.
 
-**The policy rate stays at its floor.** One dial, off by default and bit-identical off, in no published world:
+**The policy rate stays at its floor.** One dial, off by default and bit-identical off, on in `0.25.2-sp500`:
 `-floorshadow D` carries the policy rule's rate down to D rate points below zero and publishes its positive part, so
 a rate at the floor leaves it when the rule's rate recovers and not on a session's noise. At 0.02 on an S&P recipe
 `rate floor stays per century` reads 8.8 from 11.4 against the record's 2.8 and `rate floor stay max years` 4.0 from
@@ -79,11 +79,12 @@ the first-leg break, the boom's volatility and the bear state's dials searched (
 over 67; `-boomvol` 0.59 between `-boomvollo` 0.10 and `-boomvolhi` 0.30; `-bearnews` 0.80, `-bearflip` 0.5) and both
 coupling rows, the bear state's up-day share and `run-up vol ratio` held, and
 with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.59,
-`-spikeneg` 0.84, `-floorhold` 0.079, `-boomlen` 16 and `-bustamp` 0.22. Its set, `0.25.2-sp500.json` (104 members,
-member 0 the recipe), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 4.96 against 7.28 (−2.33
-[−2.84, −1.96]), the ledger 33.10 against 34.23 (−1.13 [−1.87, −0.64]), the whitened surprise −72.1 [−82.1, −62.5] at
-90 members each, `vol coupling monthly corr` at 6.7% of the pool beyond the record (1.7%) and `vol coupling quarterly
-corr` at 4.4% (2.2%), no set miss. The three release tests pass and every member is inside the collapse
+`-spikeneg` 0.84, `-floorhold` 0.079, `-boomlen` 16, `-bustamp` 0.22, `-slowperm` 0.54 and `-floorshadow` 0.02.
+Its set, `0.25.2-sp500.json` (99 members, member 0 the recipe, every member carrying the last two values), against
+the 0.25.1 set's 90 on 170 rows: the excess over the floor 4.29 against 7.28 (−3.00 [−3.54, −2.70]), the ledger 32.69
+against 34.23 (−1.54 [−2.26, −0.89]), the whitened surprise −68.5 [−78.3, −60.3] at 90 members each, `vol coupling
+monthly corr` at 7.6% of the pool beyond the record (1.7%) and `vol coupling quarterly corr` at 5.3% (2.2%), no set
+miss. The three release tests pass and every member is inside the collapse
 bound. `0.25.1-sp500` and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
 
 **The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a
