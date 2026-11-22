@@ -2563,14 +2563,16 @@ fn recipe_0251_nasdaq(mut w: World) -> World {
 
 /// `0.25.2-sp500` (2026-11-21), member 0 of `0.25.2-sp500.json`: the 0.25.1 S&P recipe re-solved
 /// locally on the excess over the floor with the equity amplifier's four dials (`amp_fast` 0.38 at
-/// a half-life of 3.8 sessions, `amp_whole` 0.53, `amp_equity` 0.55), `slow_lev` 0.92, the
-/// first-leg break (depth 0.036, size 0.035, 12 sessions, bought back over 67), the boom's
+/// a half-life of 3.8 sessions, `amp_whole` 0.53, `amp_equity` 0.55), `slow_lev` 1.04, the
+/// first-leg break (depth 0.036, size 0.050, 12 sessions, bought back over 67), the boom's
 /// volatility (`boom_vol` 0.59 between a trailing-year log return of 0.10 and 0.30) and the bear
 /// state's dials (`bear_news` 0.80, `bear_flip` 0.5) searched, with both vol coupling rows, the
 /// bear state's up-day share and the run-up's vol ratio held, and with the satellite's relative
-/// cycle at 0.0002, `trend_share` 0.24, `news_revert` 0.59, `spike_neg` 0.84, `floorhold` 0.079,
-/// `boom_len` 16, `bust_amp` 0.22, `slow_perm` 0.54 and the policy rate's shadow floor
-/// (`floor_shadow` 0.02). The set's numbers are the CHANGELOG's.
+/// cycle at 0.0002, `trend_share` 0.24, `news_revert` 0.71, `spike_neg` 0.84, `floorhold` 0.125,
+/// `boom_len` 16, `bust_amp` 0.22, `slow_perm` 0.54, the policy rate's shadow floor
+/// (`floor_shadow` 0.027), `jump_skew` 1.29, `jump_var` 0.12, `recovery_floor` 0.16, `recess_len`
+/// 1.14, `recess_news` 1, `recess_spread` 0.15 and `slow_beta` 0.68, twelve dials stepped together
+/// on the set's excess over the floor. The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
@@ -2594,12 +2596,12 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.vol_of_vol = 0.021928071;
     w.leverage = 0.055540265;
     w.down_shock = 0.015137363;
-    w.jump_skew = 1.0874817;
-    w.jump_var = 0.10595992;
+    w.jump_skew = 1.2894424;
+    w.jump_var = 0.11953921;
     w.news_rate = 4.9446914;
     w.news_size = 0.020092642;
     w.news_lev = 5.9898283;
-    w.news_revert = 0.58651724;
+    w.news_revert = 0.70811356;
     w.news_scale = 0.45087121;
     w.news_bond = 0.31445068;
     w.news_bond_skip = 0.0084798552;
@@ -2609,22 +2611,22 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.news_flip = 0.52245776;
     w.value_pull = 0.14766159;
     w.recovery_drag = 0.225;
-    w.recovery_floor = 0.23519609;
+    w.recovery_floor = 0.16354939;
     w.boom_rate = 2.3833967;
     w.boom_size = 0.85678077;
     w.boom_len = 16.0;
     w.recess_rate = 0.31656454;
     w.recess_size = 0.2923541;
-    w.recess_len = 1.2743496;
+    w.recess_len = 1.1431834;
     w.recess_recover = 0.48280979;
-    w.recess_news = 1.1072708;
+    w.recess_news = 1.0;
     w.recess_vol = 0.0;
     w.recess_reprice = 0.9381742;
     w.recess_base = 0.52036275;
     w.recess_shape = 2.0438179;
     w.overshoot = 0.32384323;
     w.leg_break_depth = 0.035908787;
-    w.leg_break_size = 0.035299413;
+    w.leg_break_size = 0.0503849;
     w.leg_break_days = 12.145799;
     w.leg_break_back = 67.048757;
     w.overshoot_rate = 0.18987276;
@@ -2661,11 +2663,11 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.yield_anchor = 0.62536667;
     w.value_cap = 0.0074827912;
     w.value_cap_fall = 0.004168648;
-    w.recess_spread = 0.10682418;
+    w.recess_spread = 0.15237479;
     w.recess_transient = 0.29112353;
     w.easing = 0.15;
-    w.floorhold = 0.078836;
-    w.floor_shadow = 0.02;
+    w.floorhold = 0.12501235;
+    w.floor_shadow = 0.02748589;
     w.sat_cycle_sd = 0.0002;
     w.refuge = 0.06289704;
     w.refuge_days = 1.0219377;
@@ -2680,9 +2682,9 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w.slow_share = 0.60066803;
     w.slow_cap = 3.2395865;
     w.slow_vol = 0.9929769;
-    w.slow_lev = 0.9187997;
+    w.slow_lev = 1.036569;
     w.slow_perm = 0.54252598;
-    w.slow_beta = 0.76242782;
+    w.slow_beta = 0.68012148;
     w.infl_size = 0.063060181;
     w.discount = 5.3265551;
     w.discount_ref = 1.8734554;

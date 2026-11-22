@@ -2943,13 +2943,15 @@ object MarketSim:
     *
     * `0.25.2-sp500` (2026-11-21): the 0.25.1 S&P recipe re-solved locally on the excess over the
     * floor with the equity amplifier's four dials (`ampFast` 0.38 at a half-life of 3.8 sessions,
-    * `ampWhole` 0.53, `ampEquity` 0.55), `slowLev` 0.92, the first-leg break (depth 0.036, size 0.035,
+    * `ampWhole` 0.53, `ampEquity` 0.55), `slowLev` 1.04, the first-leg break (depth 0.036, size 0.050,
     * 12 sessions, bought back over 67), the boom's volatility (`boomVol` 0.59 between a trailing-year
     * log return of 0.10 and 0.30) and the bear state's dials (`bearNews` 0.80, `bearFlip` 0.5)
     * searched, with both vol coupling rows, the bear state's up-day share and the run-up's vol ratio
     * held, and with the satellite's relative cycle at 0.0002, `trendShare` 0.24, `newsRevert`
-    * 0.59, `spikeNeg` 0.84, `floorhold` 0.079, `boomLen` 16, `bustAmp` 0.22, `slowPerm` 0.54 and the
-    * policy rate's shadow floor (`floorShadow` 0.02).  The set's numbers are the CHANGELOG's.  The
+    * 0.71, `spikeNeg` 0.84, `floorhold` 0.125, `boomLen` 16, `bustAmp` 0.22, `slowPerm` 0.54, the
+    * policy rate's shadow floor (`floorShadow` 0.027), `jumpSkew` 1.29, `jumpVar` 0.12, `recoveryFloor`
+    * 0.16, `recessLen` 1.14, `recessNews` 1, `recessSpread` 0.15 and `slowBeta` 0.68, twelve dials
+    * stepped together on the set's excess over the floor.  The set's numbers are the CHANGELOG's.  The
     * literal is the Rust twin's `recipe_0252_sp500`, field for field. */
   val Recipes0252: Vector[(String, World, String)] =
     val sp = Recipes0251.find(_._1 == "0.25.1-sp500").map(_._2).getOrElse(sys.error("no base recipe 0.25.1-sp500"))
@@ -2957,35 +2959,35 @@ object MarketSim:
     Vector(("0.25.2-sp500",
             sp.copy(trendShare = 0.23901992, depth = 17.706097, stress = 3.2511975, drift = 0.14342022,
                     fundVol = 0.03, rateMean = 0.073993401, volOfVol = 0.021928071, leverage = 0.055540265,
-                    downShock = 0.015137363, jumpSkew = 1.0874817, jumpVar = 0.10595992, newsRate = 4.9446914,
-                    newsSize = 0.020092642, newsLev = 5.9898283, newsRevert = 0.58651724, newsScale = 0.45087121,
+                    downShock = 0.015137363, jumpSkew = 1.2894424, jumpVar = 0.11953921, newsRate = 4.9446914,
+                    newsSize = 0.020092642, newsLev = 5.9898283, newsRevert = 0.70811356, newsScale = 0.45087121,
                     newsBond = 0.31445068, newsBondSkip = 0.0084798552, creditRegime = 0.31759504,
                     creditRegimeRate = 1.3815019, noiseSkew = 0.6250011, newsFlip = 0.52245776,
-                    valuePull = 0.14766159, recoveryDrag = 0.225, recoveryFloor = 0.23519609, boomRate = 2.3833967,
+                    valuePull = 0.14766159, recoveryDrag = 0.225, recoveryFloor = 0.16354939, boomRate = 2.3833967,
                     boomSize = 0.85678077, boomLen = 16.0, recessRate = 0.31656454, recessSize = 0.2923541,
-                    recessLen = 1.2743496, recessRecover = 0.48280979, recessNews = 1.1072708, recessVol = 0.0,
+                    recessLen = 1.1431834, recessRecover = 0.48280979, recessNews = 1.0, recessVol = 0.0,
                     recessReprice = 0.9381742, recessBase = 0.52036275, recessShape = 2.0438179,
                     overshoot = 0.32384323, overshootRate = 0.18987276, recessRecMult = 1.6436025,
                     recessCredit = 14.776562, recessInfl = 0.29053322, regimeDrift = 0.00082427779,
                     driftSd = 0.013785033, boomFade = 5.7670843, delevRate = 1.094966, delevFrom = 2.2951418,
                     delevSize = 0.2951104, delevLen = 0.076922804, volPull = 2.8709748, beliefShare = 0.93873421,
                     beliefYears = 3.3293739, beliefLeak = 0.34292315, capYears = 0.23643214, cycleSd = 0.11742811,
-                    cycleYears = 17.612944, crowdImpact = 0.050722881, easing = 0.15, floorhold = 0.078836,
+                    cycleYears = 17.612944, crowdImpact = 0.050722881, easing = 0.15, floorhold = 0.12501235,
                     satCycleSd = 0.0002,
                     refuge = 0.06289704, refugeDays = 1.0219377, levGain = 3.9580659, bustAmp = 0.21938406,
-                    slowShare = 0.60066803, slowVol = 0.9929769, slowLev = 0.9187997, slowPerm = 0.54252598,
-                    slowBeta = 0.76242782, inflSize = 0.063060181, discount = 5.3265551, discountRef = 1.8734554,
+                    slowShare = 0.60066803, slowVol = 0.9929769, slowLev = 1.036569, slowPerm = 0.54252598,
+                    slowBeta = 0.68012148, inflSize = 0.063060181, discount = 5.3265551, discountRef = 1.8734554,
                     margin = 0.0077003522,
-                    ext = sp.ext.copy(floorShadow = 0.02, ampEquity = 0.54792844, ampFast = 0.38,
+                    ext = sp.ext.copy(floorShadow = 0.02748589, ampEquity = 0.54792844, ampFast = 0.38,
                                       ampFastHalf = 3.8276531, ampWhole = 0.53035441, boomVol = 0.592, boomVolLo = 0.1025,
                                       boomVolHi = 0.303125, bearNews = 0.80078125, bearFlip = 0.5,
-                                      legBreakDepth = 0.035908787, legBreakSize = 0.035299413,
+                                      legBreakDepth = 0.035908787, legBreakSize = 0.0503849,
                                       legBreakDays = 12.145799, legBreakBack = 67.048757, crowdAdjust = 0.64197325,
                                       cpiNoise = 0.006019257, deflProb = 0.0, deflSize = 0.04148792,
                                       spikeRate = 0.44915005, spikeNeg = 0.83931461, spikeSize = 0.037433407,
                                       termVol = 0.0063809413, termPress = 0.73900131, cpiNoiseLevel = 0.75256884,
                                       policyGrowth = 0.10883831, yieldBeta = 0.0002412657, yieldAnchor = 0.62536667,
-                                      valueCap = 0.0074827912, valueCapFall = 0.004168648, recessSpread = 0.10682418,
+                                      valueCap = 0.0074827912, valueCapFall = 0.004168648, recessSpread = 0.15237479,
                                       recessTransient = 0.29112353, noiseScale = 1.1808418, declineVol = 0.44390174,
                                       declineVolHalf = 6.5883857, drawdownVol = 2.0646007,
                                       declineVolAttack = 0.91199528, drawdownCap = 8.0797389, slowCap = 3.2395865)),

@@ -75,16 +75,17 @@ without the flag. Both twins.
 **`0.25.2-sp500`: both vol coupling rows inside the pool, more volatile run-ups, fewer up days in a bear state.**
 The 0.25.1 S&P recipe re-solved locally on the excess over the floor, with the equity amplifier's dials, `slowLev`,
 the first-leg break, the boom's volatility and the bear state's dials searched (`-ampfast` 0.38 at 3.8 sessions,
-`-ampwhole` 0.53, `-ampequity` 0.55, `-slowlev` 0.92; the break at depth 0.036, size 0.035, 12 sessions, bought back
+`-ampwhole` 0.53, `-ampequity` 0.55, `-slowlev` 1.04; the break at depth 0.036, size 0.050, 12 sessions, bought back
 over 67; `-boomvol` 0.59 between `-boomvollo` 0.10 and `-boomvolhi` 0.30; `-bearnews` 0.80, `-bearflip` 0.5) and both
 coupling rows, the bear state's up-day share and `run-up vol ratio` held, and
-with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.59,
-`-spikeneg` 0.84, `-floorhold` 0.079, `-boomlen` 16, `-bustamp` 0.22, `-slowperm` 0.54 and `-floorshadow` 0.02.
-Its set, `0.25.2-sp500.json` (99 members, member 0 the recipe, every member carrying the last two values), against
-the 0.25.1 set's 90 on 170 rows: the excess over the floor 4.29 against 7.28 (−3.00 [−3.54, −2.70]), the ledger 32.69
-against 34.23 (−1.54 [−2.26, −0.89]), the whitened surprise −68.5 [−78.3, −60.3] at 90 members each, `vol coupling
-monthly corr` at 7.6% of the pool beyond the record (1.7%) and `vol coupling quarterly corr` at 5.3% (2.2%), no set
-miss. The three release tests pass and every member is inside the collapse
+with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.71,
+`-spikeneg` 0.84, `-floorhold` 0.125, `-boomlen` 16, `-bustamp` 0.22, `-slowperm` 0.54 and `-floorshadow` 0.027,
+and `-jumpskew` 1.29, `-jumpvar` 0.12, `-recoveryfloor` 0.16, `-recesslen` 1.14, `-recessnews` 1, `-recessspread` 0.15 and `-slowbeta` 0.68: twelve dials stepped by the same amounts in every member, the step fitted on the judged members' ledger
+rows to lower the set's excess over the floor. Its set, `0.25.2-sp500.json` (85 members, member 0 the recipe, each
+member judged where the step put it), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 3.01 against
+7.28 (−4.27 [−4.56, −3.88]), the ledger 32.41 against 34.23 (−1.82 [−2.77, −0.15]), the whitened surprise −66.3
+[−76.8, −56.8] at 85 members each, `vol coupling monthly corr` at 10.8% of the pool beyond the record (1.7%) and `vol
+coupling quarterly corr` at 3.4% (2.2%), no set miss. The three release tests pass and every member is inside the collapse
 bound. `0.25.1-sp500` and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
 
 **The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a
