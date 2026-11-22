@@ -35389,9 +35389,55 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("floorShadow", "0"),
 ];
 
+/// THE RELEASE'S OWN SETS, carried in the binary: each set's name, the anchor set it was judged
+/// against and its file's text. `-worldset NAME` reads one as `-atrelease` reads a recipe, so a
+/// client that installs the published crate can name the set its pin was released with. The
+/// texts are the files under `test-data/worlds/`, byte for byte (`release_sets_are_the_files`).
+const RELEASE_SETS: [(&str, &str, &str); 2] = [
+    (
+        "0.25.2-sp500",
+        "sp500",
+        include_str!("market_sim_sets/0.25.2-sp500.json"),
+    ),
+    (
+        "0.25.2-nasdaq",
+        "nasdaq",
+        include_str!("market_sim_sets/0.25.2-nasdaq.json"),
+    ),
+];
+
+/// The carried set of that name: its anchor set and its text.
+fn release_set(name: &str) -> Option<(&'static str, &'static str)> {
+    RELEASE_SETS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, anchors, text)| (*anchors, *text))
+}
+
+/// `-worldsetdump NAME` prints a carried set's file and nothing else, so a client can count its
+/// members and read their weights without the repository.
+fn dump_world_set(args: &[String]) -> bool {
+    let Some(i) = args.iter().position(|a| a == "-worldsetdump") else {
+        return false;
+    };
+    let name = args
+        .get(i + 1)
+        .unwrap_or_else(|| cli_die("-worldsetdump wants a set's name"));
+    let (_, text) = release_set(name).unwrap_or_else(|| {
+        cli_die(&format!(
+            "-worldsetdump {name} names no set this binary carries; it has [{}]",
+            RELEASE_SETS.map(|(n, _, _)| n).join(", ")
+        ))
+    });
+    print!("{text}");
+    true
+}
+
 /// `-worldset F -worldindex K` runs member K of an exported archive. Pre-scanned as `-atrelease`
 /// is, but it arrives as ARGUMENTS placed BEFORE the command line's own, so a dial flag after it
-/// still overrides the member.
+/// still overrides the member. F is a carried set's name (`RELEASE_SETS`) or a file's path; a
+/// name always reads the carried set, whatever the working directory holds, and selects the
+/// set's anchors as a recipe's name does (`-anchors` after it overrides).
 fn with_world_set(args: Vec<String>) -> Vec<String> {
     let Some(i) = args.iter().position(|a| a == "-worldset") else {
         if args.iter().any(|a| a == "-worldindex") {
@@ -35416,11 +35462,20 @@ fn with_world_set(args: Vec<String>) -> Vec<String> {
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or_else(|| cli_die("-worldindex wants a member number")),
     };
-    if !std::path::Path::new(&file).exists() {
-        cli_die(&format!("-worldset {file} does not exist"));
-    }
-    let text = std::fs::read_to_string(&file)
-        .unwrap_or_else(|e| cli_die(&format!("-worldset {file} cannot be read: {e}")));
+    let carried = release_set(&file);
+    let text = match carried {
+        Some((_, text)) => text.to_string(),
+        None => {
+            if !std::path::Path::new(&file).exists() {
+                cli_die(&format!(
+                    "-worldset {file} does not exist, and names no set this binary carries; it has [{}]",
+                    RELEASE_SETS.map(|(n, _, _)| n).join(", ")
+                ));
+            }
+            std::fs::read_to_string(&file)
+                .unwrap_or_else(|e| cli_die(&format!("-worldset {file} cannot be read: {e}")))
+        }
+    };
     let mut out = world_set_flags(&text, &file, index).unwrap_or_else(|m| cli_die(&m));
     // THE RULER SETS THE BASKET: with `-basketruler` on the command line the member's own basket
     // size and dials give way to the ruler's, as a recipe's do; a `-basket*` flag after
@@ -35432,6 +35487,9 @@ fn with_world_set(args: Vec<String>) -> Vec<String> {
             .flatten()
             .cloned()
             .collect();
+    }
+    if let Some((anchors, _)) = carried {
+        out.splice(0..0, ["-anchors".to_string(), anchors.to_string()]);
     }
     out.extend(args);
     out
@@ -35448,6 +35506,9 @@ const BASKET_FLAGS: [&str; 5] = [
 
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if dump_world_set(&args) {
+        return;
+    }
     let args = with_world_set(args);
     match seeds_of(&args) {
         Some((seeds, rest, rows_file, look)) => run_seeds(&rest, &seeds, &rows_file, look),
@@ -48342,6 +48403,46 @@ mod basket_ruler_tests {
             plain.len() + 2,
             "five flag pairs dropped, the ruler pair added"
         );
+    }
+
+    /// The sets the binary carries are the repository's files, byte for byte.
+    #[test]
+    fn release_sets_are_the_files() {
+        for (name, _, text) in RELEASE_SETS {
+            let Some(file) = read(&format!("../test-data/worlds/{name}.json")) else {
+                continue;
+            };
+            assert!(file == text, "{name}: the carried set is not the file");
+        }
+    }
+
+    /// `-worldset NAME` seeds a member as the set's file does, and selects the set's anchors
+    /// ahead of the member's flags.
+    #[test]
+    fn a_named_set_reads_as_its_file() {
+        for (name, anchors, _) in RELEASE_SETS {
+            let file = format!("../test-data/worlds/{name}.json");
+            if !std::path::Path::new(&file).exists() {
+                continue;
+            }
+            let seeded = |set: &str| {
+                let out = with_world_set(
+                    ["-worldset", set, "-worldindex", "3"]
+                        .iter()
+                        .map(|s| (*s).to_string())
+                        .collect(),
+                );
+                let at = out.iter().position(|a| a == "-worldset").unwrap();
+                out[..at].to_vec()
+            };
+            let (named, filed) = (seeded(name), seeded(&file));
+            assert_eq!(named[..2], ["-anchors".to_string(), anchors.to_string()]);
+            assert_eq!(
+                named[2..],
+                filed[..],
+                "{name}: the name and the file differ"
+            );
+        }
     }
 
     const CLOSES: &str = "../test-data/equity-anchors/basket-closes-synthetic-2026-10-04.csv";

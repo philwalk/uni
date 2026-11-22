@@ -379,8 +379,12 @@ object MarketSim:
     "              ;   rather than from one best fit.  Seeded as -atrelease is, and explicit",
     "              ;   dial flags override it wherever they appear.  Refuses a file whose",
     "              ;   dials are not exactly this binary's -- an omitted dial would take the",
-    "              ;   shipped default and be a different world under a member's name",
+    "              ;   shipped default and be a different world under a member's name.  F is",
+    "              ;   also the NAME of a set this release carries (0.25.2-sp500,",
+    "              ;   0.25.2-nasdaq): the name reads the carried set whatever the working",
+    "              ;   directory holds, and selects its anchors",
     "-worldindex K ; which member of -worldset's file, by its own `member` number; default 0",
+    "-worldsetdump NAME ; print a carried set's file and nothing else",
     "-atrelease V  ; seed every dial from release V's frozen world (the -releases rows, or the",
     "              ;   current version) so a pinned consumer takes binary fixes without taking a",
     "              ;   recalibration; explicit dial flags override it wherever they appear.  Or a",
@@ -18880,15 +18884,35 @@ object MarketSim:
   def withoutBasketFlags(seeded: Seq[String]): Seq[String] =
     seeded.grouped(2).filterNot(p => BasketFlags.contains(p.head)).flatten.toSeq
 
+  /** THE RELEASE'S OWN SETS, carried in the jar: each set's name and the anchor set it was judged
+    * against.  `-worldset NAME` reads one as `-atrelease` reads a recipe, so a client that takes
+    * the published artifact can name the set its pin was released with.  The resources are the
+    * files under `test-data/worlds/`, byte for byte. */
+  val ReleaseSets: Vector[(String, String)] =
+    Vector("0.25.2-sp500" -> "sp500", "0.25.2-nasdaq" -> "nasdaq")
+
+  /** The carried set of that name: its file's text. */
+  def releaseSetText(name: String): Option[String] =
+    ReleaseSets.find(_._1 == name).map { _ =>
+      val in = getClass.getResourceAsStream(s"/uni/worlds/$name.json")
+      try String(in.readAllBytes, java.nio.charset.StandardCharsets.UTF_8) finally in.close()
+    }
+
+  /** A set by name or by path: a carried set's name always reads the carried set, whatever the
+    * working directory holds. */
   def worldSetArgs(file: String, index: Int): Seq[String] =
     val MemberLine = """^"member":\s*(\d+),?$""".r
     val FieldLine  = """^"([A-Za-z][A-Za-z0-9]*)":\s*(.+?),?$""".r
-    val p = file.asPath
-    if !p.exists then usage(s"-worldset $file does not exist")
     // The file this program writes: one `"key": value` a line inside a member's `world` block.  A
     // general JSON parser would buy nothing here and cost a dependency -- a foreign file fails the
     // key check below, which is the check that matters.
-    val ls = p.lines.toVector.map(_.trim)
+    val ls = releaseSetText(file).map(_.linesIterator.toVector).getOrElse {
+      val p = file.asPath
+      if !p.exists then
+        usage(s"-worldset $file does not exist, and names no set this binary carries; it has " +
+              ReleaseSets.map(_._1).mkString("[", ", ", "]"))
+      p.lines.toVector
+    }.map(_.trim)
     val opens = ls.indices.filter(i => ls(i) == "\"world\": {").toVector
     if opens.isEmpty then
       usage(s"-worldset $file holds no world block; -export writes the file this reads")
@@ -20000,9 +20024,20 @@ $body
             s"${Recipes.map(_._1).mkString("[", ", ", "]")}"))
     // A recipe carries the anchor set it was verified against; `-anchors` in the loop overrides.
     recipeAnchors.foreach(a => anchorSpec = a)
+    // `-worldsetdump NAME` prints a carried set's file and nothing else, so a client can count its
+    // members and read their weights without the repository.
+    args.indexOf("-worldsetdump") match
+      case -1 =>
+      case i  =>
+        if i + 1 >= args.length then usage("-worldsetdump wants a set's name")
+        print(releaseSetText(args(i + 1)).getOrElse(usage(
+          s"-worldsetdump ${args(i + 1)} names no set this binary carries; it has " +
+          ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
+        System.exit(0)
     // `-worldset F -worldindex K` runs member K of an exported archive.  Pre-scanned as
     // `-atrelease` is, but it arrives as ARGUMENTS placed BEFORE the command line's own, so a
-    // dial flag after it still overrides the member.
+    // dial flag after it still overrides the member.  A carried set's name selects the set's
+    // anchors as a recipe's name does; `-anchors` after it overrides.
     val worldSet: Seq[String] =
       args.indexOf("-worldset") match
         case -1 =>
@@ -20022,7 +20057,8 @@ $body
           // basket size and dials give way to the ruler's, as a recipe's do; a `-basket*` flag
           // after `-worldset` still overrides
           val seeded = worldSetArgs(args(i + 1), k)
-          if args.contains("-basketruler") then withoutBasketFlags(seeded) else seeded
+          val member = if args.contains("-basketruler") then withoutBasketFlags(seeded) else seeded
+          ReleaseSets.find(_._1 == args(i + 1)).fold(member)((_, a) => Seq("-anchors", a) ++ member)
     var trendShare = dw.trendShare; var depth = dw.depth
     var stress = dw.stress; var beta = dw.beta
     var volPersist = dw.volPersist; var volOfVol = dw.volOfVol

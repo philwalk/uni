@@ -1,5 +1,12 @@
 ## v0.25.2 — unreleased
 
+**A release's sets by name.** `-worldset 0.25.2-nasdaq` (or `0.25.2-sp500`) reads the set the binary carries, as
+`-atrelease` reads a recipe: the name always means the carried set, whatever the working directory holds, and it
+selects the set's anchors (`-anchors` after it overrides). A path still reads a file; a file of that exact name is
+reached as `./0.25.2-nasdaq`. `-worldsetdump NAME` prints a carried set's file and nothing else, for its member count
+and `coverageWeight`s. A client installing the published crate or jar can now pin the set its release shipped with.
+The two files add about 0.95 MB to the binary. Both twins.
+
 **The search can score the excess over the floor.** `-floor` under `-objective ledger` counts each row's distance
 only above its floor, what the read's own histories score as the record (64 of them standing in). A history of a
 0.25.2 recipe scores a median 60-68 as its own record against the real record's 28-34, with 137 of the S&P's 170 rows

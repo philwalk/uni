@@ -370,6 +370,19 @@ exactly this binary's is refused rather than filled in — an omitted dial would
 default and be a different world under the member's name. `-worldset` and `-atrelease` each name
 a whole world, so giving both is refused.
 
+**The release's own sets are carried in the binary** and named as a recipe is:
+
+```
+market_sim.exe -worldset 0.25.2-nasdaq -worldindex 3 -paths 200 -years 40 -emitall -emit m3.tsv
+market_sim.exe -worldsetdump 0.25.2-nasdaq > 0.25.2-nasdaq.json
+```
+
+A carried set's name always reads the carried set, whatever the working directory holds, and selects the
+set's anchors (`-anchors` after it overrides); a file of that exact name is reached as `./0.25.2-nasdaq`.
+`-worldsetdump` prints the set's file and nothing else, which is how a client without the repository
+counts the members and reads their `coverageWeight`s. This release carries `0.25.2-sp500` and
+`0.25.2-nasdaq`; an earlier release's set is read from its file.
+
 **How to read a ranking across the set.** Run the strategy on every member and rank it on each.
 A ranking that holds across every member is the claim the set exists to support: it holds across
 every world consistent with the record, which is stronger than holding on the one path history

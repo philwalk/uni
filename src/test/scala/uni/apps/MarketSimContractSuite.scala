@@ -849,6 +849,17 @@ class MarketSimContractSuite extends FunSuite:
     assert(absent.contains("-worldindex 7 is not in"), absent)
   }
 
+  test("a carried set is the repository's file, and its name reads as the file does") {
+    for (name, _) <- MarketSim.ReleaseSets do
+      val file = java.nio.file.Path.of(s"test-data/worlds/$name.json")
+      assume(java.nio.file.Files.exists(file), s"$file is not in this checkout")
+      val text = String(java.nio.file.Files.readAllBytes(file), "UTF-8")
+      assertEquals(MarketSim.releaseSetText(name), Some(text), s"$name: the carried set is not the file")
+      assertEquals(MarketSim.worldSetArgs(name, 3), MarketSim.worldSetArgs(file.toString, 3))
+    val unknown = refusal(MarketSim.worldSetArgs("0.0.0-nowhere", 0))
+    assert(unknown.contains("names no set this binary carries"), unknown)
+  }
+
   /** the value after flag `k` in a loader's flags */
   private def pair(f: Seq[String], k: String): Option[String] =
     f.indexOf(k) match
