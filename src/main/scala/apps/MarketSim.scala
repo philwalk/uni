@@ -2932,14 +2932,16 @@ object MarketSim:
 
   /** THE 0.25.2 RECIPES: each member 0 of its 0.25.2 set.
     *
-    * `0.25.2-nasdaq` (2026-11-20): the 0.25.1 Nasdaq recipe re-solved locally on the excess over
+    * `0.25.2-nasdaq` (2026-11-21): the 0.25.1 Nasdaq recipe re-solved locally on the excess over
     * the floor with the boom's volatility (`boomVol` 0.44 between a trailing-year log return of
     * 0.21 and 0.455) and the bear state's dials (`bearNews` 0.825, `bearFlip` 1.0), then stepped
     * one dial at a time where four paired seed sets agreed: the satellite's relative cycle at its
     * adopted values, which the Nasdaq recipes before it carry off, `rateSpeed` 10, `boomRate` 2.5,
     * rarer and larger deflations and inflation pulses, `slowLev` 1.328, `newsRevert` 0.6,
-    * `drawdownCap` 0.9, and `volPull` and `recessCredit` off.  The set's numbers are the
-    * CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
+    * `drawdownCap` 0.9, and `volPull` and `recessCredit` off; then eight dials stepped together on
+    * the set's excess over the floor (`depth` 15.8, `drift` 0.146, `newsRate` 1.88, `noiseSkew` 0.28,
+    * `ampEquity` 0.91, `drawdownVol` 2.17, `bustAmp` 0.164, `policyGrowth` off).  The set's numbers are
+    * the CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
     *
     * `0.25.2-sp500` (2026-11-21): the 0.25.1 S&P recipe re-solved locally on the excess over the
     * floor with the equity amplifier's four dials (`ampFast` 0.38 at a half-life of 3.8 sessions,
@@ -2993,12 +2995,12 @@ object MarketSim:
                                       declineVolAttack = 0.91199528, drawdownCap = 8.0797389, slowCap = 3.2395865)),
             "sp500"),
            ("0.25.2-nasdaq",
-            nq.copy(trendShare = 0.05325, depth = 16.159207, stress = 3.4155083, drift = 0.1372528,
+            nq.copy(trendShare = 0.05325, depth = 15.76494, stress = 3.4155083, drift = 0.14638484,
                     fundVol = 0.051355607, rateMean = 0.043231782, volOfVol = 0.024387904, leverage = 0.093620967,
-                    downShock = 0.0074634332, jumpSkew = 0.11185037, jumpRate = 0.0043000377, newsRate = 3.0605446,
+                    downShock = 0.0074634332, jumpSkew = 0.11185037, jumpRate = 0.0043000377, newsRate = 1.8770139,
                     newsSize = 0.027719833, newsLev = 20.070297, newsRevert = 0.6, newsScale = 0.25429918,
                     newsBond = 0.16092074, newsBondSkip = 0.29641853, creditRegime = 0.11758838,
-                    creditRegimeRate = 0.5118832, noiseSkew = 0.37915186, newsFlip = 0.66993902,
+                    creditRegimeRate = 0.5118832, noiseSkew = 0.2842108, newsFlip = 0.66993902,
                     valuePull = 0.030075489, recoveryDrag = 1.1229858, recoveryFloor = 0.16993861, boomRate = 2.5,
                     boomSize = 1.6302259, boomLen = 3.1841272, recessRate = 0.80057354, recessSize = 0.28101879,
                     recessLen = 1.5936661, recessRecover = 0.6447073, recessNews = 2.2052278, recessVol = 0.026875,
@@ -3009,22 +3011,23 @@ object MarketSim:
                     beliefShare = 0.83833618, beliefYears = 2.5288594, capYears = 2.6681043, cycleSd = 0.0,
                     cycleYears = 8.3620412, crowdImpact = 0.16114958, easing = 0.082246821, floorhold = 0.063668071,
                     refuge = 0.094368401, refugeDays = 0.84306444, satCycleSd = 0.0003, satDriftHalf = 0.2,
-                    satLevelHalf = 0.5, levGain = 5.5396789, bustAmp = 0.19793062, slowShare = 0.30393076,
+                    satLevelHalf = 0.5, levGain = 5.5396789, bustAmp = 0.16364872, slowShare = 0.30393076,
                     slowVol = 1.2607166, slowLev = 1.328, slowPerm = 0.2808783, slowBeta = 0.64682302,
                     inflSize = 0.048746094, rateSpeed = 10.0, discount = 8.3823811, discountRef = 10.665215,
                     margin = 0.0050634353,
-                    ext = nq.ext.copy(ampFast = 0.03, ampWhole = 0.0056738281, boomVol = 0.43511908,
-                                      boomVolLo = 0.20560974, boomVolHi = 0.455, bearNews = 0.825, bearFlip = 1.0,
+                    ext = nq.ext.copy(ampEquity = 0.91213353, ampFast = 0.03, ampWhole = 0.0056738281,
+                                      boomVol = 0.43511908, boomVolLo = 0.20560974, boomVolHi = 0.455,
+                                      bearNews = 0.825, bearFlip = 1.0,
                                       legBreakDepth = 0.18113821, legBreakSize = 0.080365854,
                                       legBreakDays = 8.5194423, legBreakBack = 65.527965, crowdAdjust = 2.5801263,
                                       termPremium = 0.068757861, deflProb = 0.05, deflSize = 0.06, spikeRate = 0.14,
                                       spikeNeg = 0.95, spikeSize = 0.07, termPress = 0.43063769,
-                                      brkNominal = 0.14371257, cpiNoiseLevel = 1.0138944, policyGrowth = 0.1063438,
+                                      brkNominal = 0.14371257, cpiNoiseLevel = 1.0138944, policyGrowth = 0.0,
                                       yieldBeta = 0.022434749, yieldLag = 34.890765, expAnchor = 0.48641931,
                                       yieldAnchor = 0.6846732, volFeedback = 0.26177724, valueCap = 0.050084248,
                                       valueCapFall = 0.0056287221, recessSpread = 0.0, recessTransient = 0.31662402,
                                       noiseScale = 1.532017, declineVol = 0.0069375, declineVolHalf = 5.54,
-                                      drawdownVol = 1.6698408, declineVolAttack = 0.00475, drawdownCap = 0.9,
+                                      drawdownVol = 2.1735319, declineVolAttack = 0.00475, drawdownCap = 0.9,
                                       slowCap = 2.56997)),
             "nasdaq"))
 

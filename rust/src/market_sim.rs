@@ -2692,22 +2692,26 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-nasdaq` (2026-11-20), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
+/// `0.25.2-nasdaq` (2026-11-21), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
 /// re-solved locally on the excess over the floor with the boom's volatility (`boom_vol` 0.44
 /// between a trailing-year log return of 0.21 and 0.455) and the bear state's dials (`bear_news`
 /// 0.825, `bear_flip` 1.0), then stepped one dial at a time where four paired seed sets agreed:
 /// the satellite's relative cycle at its adopted values (`sat_cycle_0245`), which the Nasdaq
 /// recipes before it carry off, `rate_speed` 10, `boom_rate` 2.5, rarer and larger deflations and
 /// inflation pulses, `slow_lev` 1.328, `news_revert` 0.6, `drawdown_cap` 0.9, and `vol_pull` and
-/// `recess_credit` off. The set's numbers are the CHANGELOG's.
+/// `recess_credit` off; then eight dials stepped together on the set's excess over the floor
+/// (`depth` 15.8, `drift` 0.146, `news_rate` 1.88, `noise_skew` 0.28, `amp_equity` 0.91,
+/// `drawdown_vol` 2.17, `bust_amp` 0.164, `policy_growth` off). The set's numbers are the
+/// CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
 )]
 fn recipe_0252_nasdaq(mut w: World) -> World {
     w.trend_share = 0.05325;
-    w.depth = 16.159207;
+    w.depth = 15.76494;
     w.stress = 3.4155083;
+    w.amp_equity = 0.91213353;
     w.amp_fast = 0.03;
     w.amp_whole = 0.0056738281;
     w.boom_vol = 0.43511908;
@@ -2715,7 +2719,7 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.boom_vol_hi = 0.455;
     w.bear_news = 0.825;
     w.bear_flip = 1.0;
-    w.drift = 0.1372528;
+    w.drift = 0.14638484;
     w.fund_vol = 0.051355607;
     w.rate_mean = 0.043231782;
     w.vol_of_vol = 0.024387904;
@@ -2723,7 +2727,7 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.down_shock = 0.0074634332;
     w.jump_skew = 0.11185037;
     w.jump_rate = 0.0043000377;
-    w.news_rate = 3.0605446;
+    w.news_rate = 1.8770139;
     w.news_size = 0.027719833;
     w.news_lev = 20.070297;
     w.news_revert = 0.6;
@@ -2732,7 +2736,7 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.news_bond_skip = 0.29641853;
     w.credit_regime = 0.11758838;
     w.credit_regime_rate = 0.5118832;
-    w.noise_skew = 0.37915186;
+    w.noise_skew = 0.2842108;
     w.news_flip = 0.66993902;
     w.value_pull = 0.030075489;
     w.recovery_drag = 1.1229858;
@@ -2781,7 +2785,7 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.term_press = 0.43063769;
     w.brk_nominal = 0.14371257;
     w.cpi_noise_level = 1.0138944;
-    w.policy_growth = 0.1063438;
+    w.policy_growth = 0.0;
     w.yield_beta = 0.022434749;
     w.yield_lag = 34.890765;
     w.exp_anchor = 0.48641931;
@@ -2802,10 +2806,10 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.noise_scale = 1.532017;
     w.decline_vol = 0.0069375;
     w.decline_vol_half = 5.54;
-    w.drawdown_vol = 1.6698408;
+    w.drawdown_vol = 2.1735319;
     w.decline_vol_attack = 0.00475;
     w.drawdown_cap = 0.9;
-    w.bust_amp = 0.19793062;
+    w.bust_amp = 0.16364872;
     w.slow_share = 0.30393076;
     w.slow_cap = 2.56997;
     w.slow_vol = 1.2607166;
