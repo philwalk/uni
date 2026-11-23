@@ -1,5 +1,17 @@
 ## v0.25.2 — unreleased
 
+**The S&P's short variance-ratio rungs are graded on 1999-2026.** `variance ratio 20d`, `60d` and `120d` under the
+S&P anchors read CRSP 1999-03-11..2026-06-30, the window `return lag-1 autocorr` reads, on the last 27 years of each
+history, in place of 1954-2026 at 72 years: the record's short-horizon serial dependence differs before and after the
+1990s, as the lag-1 row already recognises (lag-free CRSP reads 1.03, 1.08 and 1.13 over 1954-1992 against 0.79, 0.72
+and 0.74 over 1993-2026, apart by 4.5, 3.9 and 2.5 combined sds). The records are 0.786, 0.707 and 0.728 (joint bands
+0.68-0.90, 0.55-0.89 and 0.43-1.03) against 0.892, 0.877 and 0.898, which stay in the verdict as a reported record,
+never graded. The ten rows left on 1954-2026 keep their records; their joint bands are re-split over ten rows and move
+in the third digit (`vol-timing edge pts/yr` −7.53..−0.44 from −7.50..−0.48). The 250-day rung, the three rungs
+outside declines and the Nasdaq anchors are unchanged. The anchors are the binary's, so every S&P world's verdict
+moves on these rows, `0.25.1-sp500` and earlier recipes included; their dials and paths do not. A set judged on the
+1954-2026 rungs needs its members read again. Fixture `recordbands-2026-11-22.tsv`. Both twins.
+
 **A release's sets by name.** `-worldset 0.25.2-nasdaq` (or `0.25.2-sp500`) reads the set the binary carries, as
 `-atrelease` reads a recipe: the name always means the carried set, whatever the working directory holds, and it
 selects the set's anchors (`-anchors` after it overrides). A path still reads a file; a file of that exact name is

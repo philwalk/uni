@@ -1142,9 +1142,10 @@ downside excess, the up-day share, leverage corr, the crash rate, median depth, 
 edge, the short rate's mean and time at the floor, and the bond's underwater share against its
 volatility — carries
 the record's reading and its spread over 20,000 moving one-year-block resamples of that record
-(`test-data/equity-anchors/recordbands-2026-11-05.tsv`: QQQ 1999-2026 for the Nasdaq set, CRSP
+(`test-data/equity-anchors/recordbands-2026-11-22.tsv`: QQQ 1999-2026 for the Nasdaq set, CRSP
 1954-2026 for the S&P set, the century for its clustering rows, the recent era 2009-2024 for its
-equity vol and its variance ratios at 20, 60 and 120 days, the federal funds rate over each
+equity vol and its variance ratios at 20, 60 and 120 days outside declines, 1999-03-11..2026-06-30
+for its whole variance ratios at 20, 60 and 120 days, the federal funds rate over each
 set's own window for the rate rows, and TLT's 24 years for the bond row). `-validate` prints where the model
 falls among the resamples and the row's band, and flags the row outside it; since 0.25.0 the flag reports
 and does not grade — the record is graded by its placement among the model's own histories
@@ -1182,18 +1183,28 @@ beside it:
 
 | row | target | record | why |
 |---|---|---|---|
-| variance ratio 60d | 1.00 | QQQ 0.83, CRSP 0.88 | a theory value: the model has no mean-reversion channel |
-| variance ratio 120d, 250d | 1.00 | QQQ 0.92, 1.11; CRSP 0.90, 0.90 | the same theory value at three times the 60-day row's weight; the verdict reads each against its record band |
+| variance ratio 60d | 1.00 | QQQ 0.83, CRSP 0.71 | a theory value: the model has no mean-reversion channel |
+| variance ratio 120d, 250d | 1.00 | QQQ 0.92, 1.11; CRSP 0.73, 0.90 | the same theory value at three times the 60-day row's weight; the verdict reads each against its record band |
 | S&P crashes/century | 20.7 | 24.9 | it reconciles with both windows, between the century's 19.2 and 1954-2026's 24.9 |
 | S&P median depth % | −21.5 | −21.0 | the mean of the two middle of 18 episodes; the model's median takes the upper |
 
 The S&P's kurtosis (20.5) and return per vol (0.643) are its lag-free 1954-2026 record's; its equity
-vol (18.5) and its variance ratios at 20, 60 and 120 days (0.80, 0.62, 0.55) are the recent era's,
-CRSP 2009-2024, read on the last sixteen years of each history: over the century's windows the
-short-horizon variance ratios fall about two record-sds a decade and the vol rises, so the whole
-record's average is a target the market left; the century read of the four rows (16.8, 0.89, 0.88,
-0.90 on 1954-2026) is reported beside them, placed among the world's 72-year histories, never graded.
+vol (18.5) and its variance ratios at 20, 60 and 120 days outside declines (0.80, 0.78, 0.86) are the
+recent era's, CRSP 2009-2024, read on the last sixteen years of each history: over the century's
+windows the short-horizon variance ratios fall about two record-sds a decade and the vol rises, so
+the whole record's average is a target the market left; the 1954-2026 read of the four rows (16.8,
+0.93, 0.91, 0.91) is reported beside them, placed among the world's 72-year histories, never graded.
 The Nasdaq's are its equity window's, the recent era already.
+
+The S&P's whole variance ratios at 20, 60 and 120 days (0.79, 0.71, 0.73) are read on CRSP
+1999-03-11..2026-06-30, the window the lag-1 row reads, on the last 27 years of each history. The
+record's short-horizon serial dependence differs before and after the 1990s: lag-free, the three read
+1.03, 1.08 and 1.13 over 1954-1992 against 0.79, 0.72 and 0.74 over 1993-2026, and the modern readings
+at 20 and 60 days fall outside the 1954-2026 record's own joint band. Every session of the window is
+read as printed, none through the lag correction. Their 1954-2026 read (0.89, 0.88, 0.90) is reported
+beside them, placed among the world's 72-year histories, never graded. The 250-day rung stays on
+1954-2026, where its eras do not differ beyond its band. The anchors belong to the binary, not to a
+recipe: every S&P world is graded on these windows, an earlier release's recipe included.
 
 **The up-day share** — `up-day share %`, the share of moving sessions that rise — is the count half
 of the return asymmetry, which the downside excess cancels by construction. The record pins it: QQQ

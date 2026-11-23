@@ -15585,7 +15585,8 @@ pub fn bond_readings(r: &[f64]) -> [f64; 1] {
 }
 
 /// The banded rows whose record is the set's CLUSTER window (`Anchors::cluster_years`, the century
-/// on the S&P); every other banded row's record is its EQUITY window -- the variance ratio too,
+/// on the S&P) -- the short variance-ratio rungs' is `Anchors::equity_vr_window`; every other
+/// banded row's record is its EQUITY window -- the 250-day variance ratio too,
 /// whose loss target is read over 25-year fund records while its band is the set's own index
 /// (`recordbands-2026-09-26.tsv`) -- a rate row's its RATE window, the same dates on the rate,
 /// and the bond row's its BOND window (`Anchors::bond_years`).
@@ -15606,7 +15607,8 @@ pub const RECENT_ROWS: [&str; 4] = [
 /// THE S&P's recent-era rows, on CRSP 2009-2024 (`recordbands-2026-11-06.tsv`): the vol and the
 /// three short variance-ratio rungs read outside the window's 20% declines
 /// (`variance_ratio_outside_declines`, 2026-11-06), so the rows carry the era's reversal and not
-/// one window's draw of declines; the whole rungs are graded on the century.
+/// one window's draw of declines; the whole rungs are graded on the sessions after `UNLAG_CUT`
+/// (`Anchors::equity_vr_window`).
 pub const SP500_RECENT_ROWS: [&str; 4] = [
     "equity vol %",
     "variance ratio 20d outside declines",
@@ -15614,9 +15616,9 @@ pub const SP500_RECENT_ROWS: [&str; 4] = [
     "variance ratio 120d outside declines",
 ];
 
-/// The short variance-ratio rungs a set grades on its EQUITY window rather than its recent one
-/// (`Anchors::equity_vr_rows`): the S&P's whole rungs, on the century, and the Nasdaq's
-/// ordinary-time rungs, on its equity window.
+/// The short variance-ratio rungs a set grades on a window of their own rather than its recent
+/// one (`Anchors::equity_vr_rows`, `Anchors::equity_vr_window`): the S&P's whole rungs, on CRSP
+/// 1999-03-11..2026-06-30, and the Nasdaq's ordinary-time rungs, on its equity window.
 pub const WHOLE_SHORT_RUNGS: [&str; 3] = [
     "variance ratio 20d",
     "variance ratio 60d",
@@ -15629,8 +15631,9 @@ pub const OUTSIDE_DECLINES_RUNGS: [&str; 3] = [
 ];
 
 pub fn record_band_years(a: Anchors, name: &str) -> usize {
-    let groups: [(&[&str], usize); 21] = [
+    let groups: [(&[&str], usize); 22] = [
         (a.recent_rows, a.recent_years),
+        (a.equity_vr_rows, a.equity_vr_years),
         (&RECORD_BAND_CLUSTER_ROWS, a.cluster_years),
         (&RATE_BAND_ROWS, a.rate_years),
         (&RATE_AFTER_ROWS, a.rate_years),
@@ -21768,9 +21771,16 @@ pub struct Anchors {
     pub recent_years: usize,
     /// the rows read there: `SP500_RECENT_ROWS` or `RECENT_ROWS`
     pub recent_rows: &'static [&'static str],
-    /// the short variance-ratio rungs read on the equity window instead: `WHOLE_SHORT_RUNGS` for
+    /// the short variance-ratio rungs read on a window of their own: `WHOLE_SHORT_RUNGS` for
     /// the S&P, `OUTSIDE_DECLINES_RUNGS` for the Nasdaq
     pub equity_vr_rows: &'static [&'static str],
+    /// THE SHORT RUNGS' record window and horizon: the S&P's whole rungs read the sessions after
+    /// `UNLAG_CUT`, CRSP 1999-03-11..2026-06-30, the window `return lag-1 autocorr` reads, since
+    /// the record's short-horizon serial dependence differs before and after the 1990s and the
+    /// sessions after the cut are read as printed; the Nasdaq's ordinary-time rungs read its
+    /// equity window
+    pub equity_vr_window: &'static str,
+    pub equity_vr_years: usize,
     pub cluster_window: &'static str,
     /// Window for the return-per-volatility anchor. Its own field because it is NOT the equity
     /// window: the S&P set takes r/v from CRSP 1954-2026 where its levels come from the S&P, and
@@ -22071,6 +22081,10 @@ pub enum RowFamily {
     /// `BOND_STRESS_ROWS` read on the histories' bond returns (`Path::bond_stress_rows`), their
     /// joint band at `RECENT_REPORTED_ALPHA`: the whole record since 1962 beside the fiat-era grade
     BondStress,
+    /// `WHOLE_SHORT_RUNGS` read as the banded rows read them, their joint band at
+    /// `RECENT_REPORTED_ALPHA`: the 1954-2026 read of the rungs the S&P grades on the sessions
+    /// after `UNLAG_CUT`
+    WholeRungs,
     /// `CPI_ERA_ROWS` read on the histories' CPI (`cpi_era_readings`), their joint band at
     /// `RECENT_REPORTED_ALPHA`: the century since 1913 beside the fiat-era grade
     CpiEra,
@@ -22087,6 +22101,7 @@ impl RowFamily {
             Self::VolState => &VOL_STATE_ROWS,
             Self::Recent => &SP500_RECENT_ROWS,
             Self::BondStress => &BOND_STRESS_ROWS,
+            Self::WholeRungs => &WHOLE_SHORT_RUNGS,
             Self::CpiEra => &CPI_ERA_ROWS,
         }
     }
@@ -22129,13 +22144,22 @@ pub struct ReportedRecord {
 /// days outside the declines, on CRSP 1954-2026 lag-free (`recordbands-2026-11-06.tsv`'s century
 /// run), placed among the world's histories of the equity window's length. Never graded: it shows
 /// what the recent-era grades cost against the whole record.
-const SP500_REPORTED: [ReportedRecord; 3] = [
+const SP500_REPORTED: [ReportedRecord; 4] = [
     ReportedRecord {
         family: RowFamily::Recent,
         window: "S&P / CRSP 1954-2026",
         years: 72,
         start: WindowStart::Last,
         records: &[16.820747, 0.929212, 0.910645, 0.908589],
+    },
+    // the whole short rungs on CRSP 1954-2026 lag-free (`recordbands-2026-11-08.tsv`), beside
+    // their grade on the sessions after `UNLAG_CUT`
+    ReportedRecord {
+        family: RowFamily::WholeRungs,
+        window: "S&P / CRSP 1954-2026",
+        years: 72,
+        start: WindowStart::Last,
+        records: &[0.891976, 0.876738, 0.898289],
     },
     // the bond stress rows on the whole DGS20 record, two monetary regimes (`recordbands-2026-11-07.tsv`)
     ReportedRecord {
@@ -22529,9 +22553,10 @@ const DD_REFS_NASDAQ: [DdRef; 2] = [
     },
 ];
 
-/// The S&P set's `RecordBand`s: `recordbands-2026-11-08.tsv`, CRSP total return 1954-2026, for
-/// the two clustering rows the century and for the recent era's rows (`RECENT_ROWS`) 2009-2024 --
-/// each row on the window the set reads it over.
+/// The S&P set's `RecordBand`s: `recordbands-2026-11-22.tsv`, CRSP total return 1954-2026, for
+/// the two clustering rows the century, for the recent era's rows (`SP500_RECENT_ROWS`) 2009-2024
+/// and for the whole short rungs (`WHOLE_SHORT_RUNGS`) 1999-03-11..2026-06-30 -- each row on the
+/// window the set reads it over.
 const RECORD_BANDS_SP500: [RecordBand; 61] = [
     RecordBand {
         name: "equity vol %",
@@ -22552,8 +22577,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             13.654744, 13.766653, 13.987344, 14.149909, 14.250427, 14.379994, 14.493633, 14.615026,
             14.703818, 14.798243, 14.901537, 15.100966, 15.429237, 15.962256, 17.877783,
         ],
-        joint_c: 0.497125,
-        joint: (12.284184, 16.674130),
+        joint_c: 0.497375,
+        joint: (12.280375, 16.687850),
     },
     RecordBand {
         name: "return per vol",
@@ -22563,8 +22588,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             0.580360, 0.597822, 0.614042, 0.630378, 0.646003, 0.662528, 0.680268, 0.698571,
             0.718152, 0.740436, 0.765043, 0.799177, 0.849823, 0.941706, 1.163062,
         ],
-        joint_c: 0.497125,
-        joint: (0.285258, 1.007838),
+        joint_c: 0.497375,
+        joint: (0.280032, 1.013901),
     },
     RecordBand {
         name: "kurtosis",
@@ -22574,8 +22599,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             16.237802, 17.984438, 18.901179, 19.666440, 20.365129, 21.123409, 22.030061, 23.221480,
             24.805752, 26.521613, 28.202123, 30.318715, 33.636590, 40.454596, 60.057727,
         ],
-        joint_c: 0.497125,
-        joint: (6.812119, 44.775604),
+        joint_c: 0.497375,
+        joint: (6.798231, 45.118512),
     },
     RecordBand {
         name: "clustering lag 1",
@@ -22601,14 +22626,14 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
     },
     RecordBand {
         name: "variance ratio 60d",
-        record: 0.876738,
+        record: 0.706755,
         q: [
-            0.693214, 0.765817, 0.794978, 0.811740, 0.823918, 0.833535, 0.841679, 0.849244,
-            0.856154, 0.862373, 0.869116, 0.874894, 0.881017, 0.887269, 0.893804, 0.901049,
-            0.908621, 0.917151, 0.927484, 0.940381, 0.960600, 0.998670, 1.099491,
+            0.483035, 0.575411, 0.611432, 0.632715, 0.647657, 0.659181, 0.668781, 0.677206,
+            0.685473, 0.693195, 0.700785, 0.708428, 0.715992, 0.723145, 0.730112, 0.737722,
+            0.747043, 0.757035, 0.768423, 0.783214, 0.806021, 0.855250, 0.953003,
         ],
-        joint_c: 0.497125,
-        joint: (0.744924, 1.023820),
+        joint_c: 0.497275,
+        joint: (0.551602, 0.894467),
     },
     RecordBand {
         name: "downside vol excess %",
@@ -22618,8 +22643,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             0.831648, 1.212033, 1.573876, 1.930377, 2.281021, 2.666235, 3.084421, 3.509860,
             3.973919, 4.493450, 5.077572, 5.892127, 7.068838, 9.397716, 16.871394,
         ],
-        joint_c: 0.497125,
-        joint: (-5.030438, 10.833293),
+        joint_c: 0.497375,
+        joint: (-5.068555, 11.097056),
     },
     RecordBand {
         name: "up-day share %",
@@ -22629,8 +22654,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             54.022862, 54.085560, 54.150653, 54.212696, 54.273316, 54.337674, 54.400132, 54.470562,
             54.545455, 54.629884, 54.725903, 54.844919, 55.029423, 55.354981, 56.159560,
         ],
-        joint_c: 0.497125,
-        joint: (52.826147, 55.568394),
+        joint_c: 0.497375,
+        joint: (52.813805, 55.584287),
     },
     RecordBand {
         name: "leverage corr",
@@ -22640,8 +22665,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             -0.096974, -0.095399, -0.093953, -0.092578, -0.091189, -0.089797, -0.088396, -0.087026,
             -0.085359, -0.083509, -0.081599, -0.079119, -0.075323, -0.067743, -0.038151,
         ],
-        joint_c: 0.497125,
-        joint: (-0.128172, -0.062459),
+        joint_c: 0.497375,
+        joint: (-0.128500, -0.062349),
     },
     RecordBand {
         name: "crashes/century",
@@ -22651,7 +22676,7 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             23.481693, 23.481693, 24.862969, 24.862969, 24.862969, 26.244245, 26.244245, 27.625521,
             27.625521, 29.006797, 29.006797, 30.388073, 31.769349, 35.913177, 45.582109,
         ],
-        joint_c: 0.497125,
+        joint_c: 0.497375,
         joint: (13.812760, 37.294453),
     },
     RecordBand {
@@ -22663,8 +22688,8 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             -21.053196, -20.993105, -20.747571, -20.642216, -20.446132, -20.308346, -19.557597,
             -19.060289, -16.376040,
         ],
-        joint_c: 0.497125,
-        joint: (-34.216281, -18.324086),
+        joint_c: 0.497375,
+        joint: (-34.216281, -18.228672),
     },
     RecordBand {
         name: "vol-timing edge pts/yr",
@@ -22674,19 +22699,19 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             -4.566252, -4.405279, -4.243637, -4.078243, -3.915902, -3.744587, -3.580413, -3.404275,
             -3.211935, -2.999224, -2.753603, -2.437495, -1.960218, -1.051621, 1.521998,
         ],
-        joint_c: 0.497125,
-        joint: (-7.500622, -0.479531),
+        joint_c: 0.497375,
+        joint: (-7.531800, -0.438524),
     },
     RecordBand {
         name: "variance ratio 120d",
-        record: 0.898289,
+        record: 0.727815,
         q: [
-            0.588865, 0.703602, 0.752846, 0.780657, 0.799465, 0.814391, 0.827569, 0.839511,
-            0.850713, 0.861719, 0.871656, 0.881694, 0.891659, 0.901360, 0.911489, 0.923197,
-            0.935686, 0.949867, 0.965685, 0.986553, 1.017462, 1.078466, 1.293321,
+            0.355749, 0.468605, 0.526948, 0.563131, 0.588573, 0.610727, 0.629284, 0.647263,
+            0.663431, 0.678925, 0.693079, 0.707986, 0.722098, 0.736720, 0.751340, 0.767237,
+            0.784960, 0.804226, 0.825191, 0.852499, 0.893956, 0.974662, 1.160691,
         ],
-        joint_c: 0.497125,
-        joint: (0.676202, 1.119698),
+        joint_c: 0.497275,
+        joint: (0.434395, 1.033523),
     },
     RecordBand {
         name: "variance ratio 250d",
@@ -22696,19 +22721,19 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
             0.833068, 0.847955, 0.864081, 0.879754, 0.894937, 0.910538, 0.925839, 0.943557,
             0.963226, 0.984672, 1.009977, 1.041935, 1.094619, 1.192717, 1.610316,
         ],
-        joint_c: 0.497125,
-        joint: (0.591996, 1.254110),
+        joint_c: 0.497375,
+        joint: (0.589774, 1.257711),
     },
     RecordBand {
         name: "variance ratio 20d",
-        record: 0.891976,
+        record: 0.785588,
         q: [
-            0.773690, 0.821151, 0.840951, 0.851846, 0.859109, 0.865229, 0.870524, 0.875124,
-            0.879423, 0.883463, 0.887483, 0.891393, 0.895185, 0.899244, 0.903142, 0.907564,
-            0.912318, 0.917187, 0.923371, 0.931227, 0.943088, 0.964938, 1.019557,
+            0.641638, 0.697970, 0.723259, 0.735911, 0.744699, 0.751470, 0.757522, 0.763104,
+            0.768189, 0.773160, 0.777915, 0.782552, 0.787590, 0.792305, 0.797287, 0.802706,
+            0.808425, 0.814764, 0.822712, 0.832676, 0.847304, 0.877493, 0.979909,
         ],
-        joint_c: 0.497125,
-        joint: (0.808437, 0.977706),
+        joint_c: 0.497275,
+        joint: (0.680960, 0.896658),
     },
     RecordBand {
         name: "variance ratio 20d outside declines",
@@ -23207,7 +23232,7 @@ const RECORD_BANDS_SP500: [RecordBand; 61] = [
     },
 ];
 
-/// The Nasdaq set's `RecordBand`s: `recordbands-2026-11-08.tsv`, QQQ 1999-03-11..2026-08-20.
+/// The Nasdaq set's `RecordBand`s: `recordbands-2026-11-22.tsv`, QQQ 1999-03-11..2026-08-20.
 const RECORD_BANDS_NASDAQ: [RecordBand; 61] = [
     RecordBand {
         name: "equity vol %",
@@ -23904,6 +23929,8 @@ const SP500_ANCHORS: Anchors = Anchors {
     recent_years: 16,
     recent_rows: &SP500_RECENT_ROWS,
     equity_vr_rows: &WHOLE_SHORT_RUNGS,
+    equity_vr_window: "S&P / CRSP 1999-2026",
+    equity_vr_years: 27,
     cluster_window: "CRSP 1926-2026, the century",
     cluster_years: 100,
     tail_window: "CRSP 1926-2026, the century",
@@ -24100,6 +24127,8 @@ const NASDAQ_ANCHORS: Anchors = Anchors {
     recent_years: 27,
     recent_rows: &RECENT_ROWS,
     equity_vr_rows: &OUTSIDE_DECLINES_RUNGS,
+    equity_vr_window: "QQQ 1999-2026",
+    equity_vr_years: 27,
     cluster_window: "QQQ 1999-2026",
     cluster_years: 27,
     tail_window: "QQQ 1999-2026",
@@ -27047,6 +27076,29 @@ fn joint_edges<const N: usize>(reads: &[[f64; N]], alpha: f64) -> Vec<Option<(f6
 /// Every single history's readings of one family's rows, and each row's joint-band edges.
 type FamilyReads = (Vec<Vec<f64>>, Vec<Option<(f64, f64)>>);
 
+/// Banded rows `rows` read on each history alone at `years`, as the banded rows read them
+/// (`stats_of_reads` on one path); `pick` takes the rows' statistics in the rows' order.
+fn single_history_reads<const N: usize>(
+    sims: &[Path],
+    years: usize,
+    rows: &[&str],
+    pick: fn(&WorldStats) -> [f64; N],
+) -> Vec<[f64; N]> {
+    let nd = PathNeeds::of_rows(rows);
+    let per = path_reads(sims, years, nd);
+    sims.par_iter()
+        .zip(&per)
+        .map(|(p, rd)| {
+            pick(&stats_of_reads(
+                std::slice::from_ref(p),
+                std::slice::from_ref(rd),
+                years,
+                nd,
+            ))
+        })
+        .collect()
+}
+
 /// One reported record's rows, read on `sims`, single histories of the record's length, each
 /// under `window`.
 fn reported_rows_on(rec: &ReportedRecord, sims: &[Path], window: &str) -> Vec<ReportedRow> {
@@ -27076,21 +27128,16 @@ fn reported_rows_on(rec: &ReportedRecord, sims: &[Path], window: &str) -> Vec<Re
             (r.iter().map(|x| x.to_vec()).collect(), bands)
         }
         RowFamily::Recent => {
-            let nd = PathNeeds::of_rows(&SP500_RECENT_ROWS);
-            let per = path_reads(sims, rec.years, nd);
-            let r: Vec<[f64; 4]> = sims
-                .par_iter()
-                .zip(&per)
-                .map(|(p, rd)| {
-                    let s = stats_of_reads(
-                        std::slice::from_ref(p),
-                        std::slice::from_ref(rd),
-                        rec.years,
-                        nd,
-                    );
-                    [s.vol * 100.0, s.vr20_out, s.vr60_out, s.vr120_out]
-                })
-                .collect();
+            let r = single_history_reads(sims, rec.years, &SP500_RECENT_ROWS, |s| {
+                [s.vol * 100.0, s.vr20_out, s.vr60_out, s.vr120_out]
+            });
+            let bands = joint_edges(&r, RECENT_REPORTED_ALPHA);
+            (r.iter().map(|x| x.to_vec()).collect(), bands)
+        }
+        RowFamily::WholeRungs => {
+            let r = single_history_reads(sims, rec.years, &WHOLE_SHORT_RUNGS, |s| {
+                [s.vr20, s.vr60, s.vr120]
+            });
             let bands = joint_edges(&r, RECENT_REPORTED_ALPHA);
             (r.iter().map(|x| x.to_vec()).collect(), bands)
         }
@@ -31542,9 +31589,10 @@ fn anchor_groups_all(a: Anchors) -> [(&'static str, usize, &'static [&'static st
         // The recent era's rows (2026-11-05): the S&P's on CRSP 2009-2024, since on the century's
         // windows these trend -- see `Anchors::recent_window`.
         (a.recent_window, a.recent_years, a.recent_rows),
-        // the short rungs the set grades on its equity window (2026-11-06): the S&P's whole
-        // rungs, the Nasdaq's ordinary-time rungs -- see `Anchors::equity_vr_rows`
-        (a.equity_window, a.equity_years, a.equity_vr_rows),
+        // the short rungs on their own window: the S&P's whole rungs on the sessions after
+        // `UNLAG_CUT`, the Nasdaq's ordinary-time rungs on its equity window -- see
+        // `Anchors::equity_vr_window`
+        (a.equity_vr_window, a.equity_vr_years, a.equity_vr_rows),
         (
             a.cluster_window,
             a.cluster_years,
@@ -44963,7 +45011,7 @@ mod record_band_tests {
                 .map(str::to_string)
                 .collect()
         };
-        let mut out = read("recordbands-2026-11-08.tsv");
+        let mut out = read("recordbands-2026-11-22.tsv");
         out.extend(read("rateafter-2026-09-30.tsv").into_iter().skip(1));
         out.extend(read("volexit-2026-10-20.tsv").into_iter().skip(1));
         out.extend(read("volstate-2026-10-20.tsv").into_iter().skip(1));
@@ -45658,17 +45706,6 @@ mod record_band_tests {
         for n in SP500_RECENT_ROWS {
             assert_eq!(record_band_years(sp, n), sp.recent_years, "[{n}]");
         }
-        for n in [
-            "variance ratio 20d",
-            "variance ratio 60d",
-            "variance ratio 120d",
-        ] {
-            assert_eq!(
-                record_band_years(sp, n),
-                sp.equity_years,
-                "[{n}] on the century"
-            );
-        }
         assert!(
             anchor_groups(sp).iter().any(|(w, y, ns)| {
                 *w == sp.recent_window && *y == sp.recent_years && ns == &SP500_RECENT_ROWS
@@ -45681,6 +45718,77 @@ mod record_band_tests {
             (nq.equity_window, nq.equity_years)
         );
         assert_eq!(nq.recent_rows, &RECENT_ROWS);
+    }
+
+    /// THE WHOLE SHORT RUNGS are one group on their own window: the S&P's CRSP
+    /// 1999-03-11..2026-06-30 at 27 years, not its 72-year equity window; the Nasdaq's
+    /// ordinary-time rungs its equity window.
+    #[test]
+    fn the_short_rungs_read_their_own_window() {
+        let sp = anchors_named("sp500");
+        assert_eq!(sp.equity_vr_years, 27);
+        assert_ne!(sp.equity_vr_years, sp.equity_years);
+        assert_eq!(sp.equity_vr_rows, &WHOLE_SHORT_RUNGS);
+        for n in WHOLE_SHORT_RUNGS {
+            assert_eq!(
+                record_band_years(sp, n),
+                sp.equity_vr_years,
+                "[{n}] on the sessions after the cut"
+            );
+        }
+        assert!(
+            anchor_groups(sp).iter().any(|(w, y, ns)| {
+                *w == sp.equity_vr_window && *y == sp.equity_vr_years && ns == &WHOLE_SHORT_RUNGS
+            }),
+            "the whole rungs are one anchor group on their own window"
+        );
+        let nq = anchors_named("nasdaq");
+        assert_eq!(
+            (nq.equity_vr_window, nq.equity_vr_years),
+            (nq.equity_window, nq.equity_years)
+        );
+        assert_eq!(nq.equity_vr_rows, &OUTSIDE_DECLINES_RUNGS);
+    }
+
+    #[test]
+    fn the_sp500_reports_the_long_record_read_of_the_whole_short_rungs() {
+        // graded on the sessions after the cut, the three rungs keep their 1954-2026 read beside
+        // it, never graded: the records of the fixture that graded them on that window
+        let sp = anchors_named("sp500");
+        let long: Vec<&ReportedRecord> = sp
+            .reported
+            .iter()
+            .filter(|r| r.family == RowFamily::WholeRungs)
+            .collect();
+        assert_eq!(long.len(), 1);
+        let r = long[0];
+        assert_eq!((r.window, r.years), (sp.equity_window, sp.equity_years));
+        assert_eq!(r.start, WindowStart::Last);
+        assert_eq!(RowFamily::WholeRungs.rows(), &WHOLE_SHORT_RUNGS);
+        let before =
+            std::fs::read_to_string("../test-data/equity-anchors/recordbands-2026-11-08.tsv")
+                .expect("fixture");
+        for (k, n) in WHOLE_SHORT_RUNGS.iter().enumerate() {
+            let line = before
+                .lines()
+                .find(|l| l.split('\t').take(2).eq(["sp500", *n]))
+                .unwrap_or_else(|| panic!("fixture row [sp500 {n}] missing"));
+            let f: Vec<&str> = line.split('\t').collect();
+            assert_eq!(f[3], "1954-01-05..2026-06-30", "[{n}]");
+            assert_eq!(r.records[k], f[6].parse::<f64>().expect("number"), "[{n}]");
+            assert_ne!(
+                r.records[k],
+                row("sp500", n)[0],
+                "[{n}] graded on its own window"
+            );
+        }
+        assert!(
+            anchors_named("nasdaq")
+                .reported
+                .iter()
+                .all(|r| r.family != RowFamily::WholeRungs),
+            "the Nasdaq grades its rungs on one window"
+        );
     }
 
     #[test]

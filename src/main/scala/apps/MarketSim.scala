@@ -10440,9 +10440,14 @@ object MarketSim:
     // the Nasdaq set's is its equity window, which is the recent era already
     recentWindow: String, recentYears: Int,
     recentRows: Vector[String],                  // the rows read there: `Sp500RecentRows` or `RecentRows`
-    // the short variance-ratio rungs read on the equity window instead: `WholeShortRungs` for the
+    // the short variance-ratio rungs read on a window of their own: `WholeShortRungs` for the
     // S&P, `OutsideDeclinesRungs` for the Nasdaq
     equityVrRows: Vector[String],
+    // THE SHORT RUNGS' record window and horizon: the S&P's whole rungs read the sessions after
+    // `UnlagCut`, CRSP 1999-03-11..2026-06-30, the window `return lag-1 autocorr` reads, since the
+    // record's short-horizon serial dependence differs before and after the 1990s and the sessions
+    // after the cut are read as printed; the Nasdaq's ordinary-time rungs read its equity window
+    equityVrWindow: String, equityVrYears: Int,
     clusterWindow: String, clusterYears: Int,    // clustering is horizon-sensitive and reads its own
     // The TAIL reads its own window too, and for a sharper reason than horizon-sensitivity: the
     // deepest episode is the one statistic a window can DELETE.  Across the committed fixture the
@@ -10660,6 +10665,10 @@ object MarketSim:
     /** `BondStressRows` read on the histories' bond returns, their joint band at
       * `RecentReportedAlpha`: the whole record since 1962 beside the fiat-era grade */
     case BondStress
+    /** `WholeShortRungs` read as the banded rows read them, their joint band at
+      * `RecentReportedAlpha`: the 1954-2026 read of the rungs the S&P grades on the sessions after
+      * `UnlagCut` */
+    case WholeRungs
     /** `CpiEraRows` read on the histories' CPI, their joint band at `RecentReportedAlpha`: the
       * century since 1913 beside the fiat-era grade */
     case CpiEra
@@ -10672,6 +10681,7 @@ object MarketSim:
       case VolState  => VolStateRows
       case Recent    => Sp500RecentRows
       case BondStress => BondStressRows
+      case WholeRungs => WholeShortRungs
       case CpiEra     => CpiEraRows
 
   /** WHERE A REPORTED RECORD'S WINDOW OPENS on a path: at the path's last `years` (the record's
@@ -10830,49 +10840,49 @@ object MarketSim:
       0.497175, (13.647092, 23.194112)),
     RecordBand("typical-year vol %", 14.006915,
       Vector(11.556472, 12.531283, 12.920723, 13.107670, 13.210511, 13.310495, 13.413434, 13.521989, 13.654744, 13.766653, 13.987344, 14.149909, 14.250427, 14.379994, 14.493633, 14.615026, 14.703818, 14.798243, 14.901537, 15.100966, 15.429237, 15.962256, 17.877783),
-      0.497125, (12.284184, 16.674130)),
+      0.497375, (12.280375, 16.687850)),
     RecordBand("return per vol", 0.642868,
       Vector(0.088725, 0.335585, 0.419972, 0.466367, 0.498614, 0.521400, 0.542910, 0.562300, 0.580360, 0.597822, 0.614042, 0.630378, 0.646003, 0.662528, 0.680268, 0.698571, 0.718152, 0.740436, 0.765043, 0.799177, 0.849823, 0.941706, 1.163062),
-      0.497125, (0.285258, 1.007838)),
+      0.497375, (0.280032, 1.013901)),
     RecordBand("kurtosis", 20.523346,
       Vector(5.752405, 7.287199, 9.132716, 10.459835, 11.450039, 12.338158, 13.237927, 14.346062, 16.237802, 17.984438, 18.901179, 19.666440, 20.365129, 21.123409, 22.030061, 23.221480, 24.805752, 26.521613, 28.202123, 30.318715, 33.636590, 40.454596, 60.057727),
-      0.497125, (6.812119, 44.775604)),
+      0.497375, (6.798231, 45.118512)),
     RecordBand("clustering lag 1", 0.286219,
       Vector(0.190034, 0.220253, 0.238919, 0.248664, 0.255388, 0.260720, 0.265096, 0.269024, 0.272551, 0.276041, 0.279575, 0.282815, 0.286047, 0.289397, 0.292923, 0.296412, 0.300373, 0.304673, 0.309511, 0.315627, 0.324835, 0.342696, 0.386289),
       0.497675, (0.207595, 0.354937)),
     RecordBand("clustering lag 20", 0.209525,
       Vector(0.108155, 0.138002, 0.153372, 0.161840, 0.167468, 0.172028, 0.175771, 0.179207, 0.182214, 0.185415, 0.188224, 0.190994, 0.193608, 0.196405, 0.199244, 0.202056, 0.205043, 0.208665, 0.212552, 0.217531, 0.224367, 0.236556, 0.267489),
       0.497675, (0.126466, 0.246319)),
-    RecordBand("variance ratio 60d", 0.876738,
-      Vector(0.693214, 0.765817, 0.794978, 0.811740, 0.823918, 0.833535, 0.841679, 0.849244, 0.856154, 0.862373, 0.869116, 0.874894, 0.881017, 0.887269, 0.893804, 0.901049, 0.908621, 0.917151, 0.927484, 0.940381, 0.960600, 0.998670, 1.099491),
-      0.497125, (0.744924, 1.023820)),
+    RecordBand("variance ratio 60d", 0.706755,
+      Vector(0.483035, 0.575411, 0.611432, 0.632715, 0.647657, 0.659181, 0.668781, 0.677206, 0.685473, 0.693195, 0.700785, 0.708428, 0.715992, 0.723145, 0.730112, 0.737722, 0.747043, 0.757035, 0.768423, 0.783214, 0.806021, 0.855250, 0.953003),
+      0.497275, (0.551602, 0.894467)),
     RecordBand("downside vol excess %", 2.067075,
       Vector(-7.190142, -4.087398, -2.442985, -1.576274, -0.947413, -0.424222, 0.028640, 0.420089, 0.831648, 1.212033, 1.573876, 1.930377, 2.281021, 2.666235, 3.084421, 3.509860, 3.973919, 4.493450, 5.077572, 5.892127, 7.068838, 9.397716, 16.871394),
-      0.497125, (-5.030438, 10.833293)),
+      0.497375, (-5.068555, 11.097056)),
     RecordBand("up-day share %", 54.275665,
       Vector(51.993848, 53.039464, 53.394909, 53.578889, 53.699022, 53.794582, 53.882508, 53.954740, 54.022862, 54.085560, 54.150653, 54.212696, 54.273316, 54.337674, 54.400132, 54.470562, 54.545455, 54.629884, 54.725903, 54.844919, 55.029423, 55.354981, 56.159560),
-      0.497125, (52.826147, 55.568394)),
+      0.497375, (52.813805, 55.584287)),
     RecordBand("leverage corr", -0.091278,
       Vector(-0.144169, -0.122699, -0.113006, -0.108099, -0.105070, -0.102577, -0.100445, -0.098555, -0.096974, -0.095399, -0.093953, -0.092578, -0.091189, -0.089797, -0.088396, -0.087026, -0.085359, -0.083509, -0.081599, -0.079119, -0.075323, -0.067743, -0.038151),
-      0.497125, (-0.128172, -0.062459)),
+      0.497375, (-0.128500, -0.062349)),
     RecordBand("crashes/century", 24.862969,
       Vector(8.287656, 15.194036, 17.956588, 19.337865, 20.719141, 20.719141, 22.100417, 22.100417, 23.481693, 23.481693, 24.862969, 24.862969, 24.862969, 26.244245, 26.244245, 27.625521, 27.625521, 29.006797, 29.006797, 30.388073, 31.769349, 35.913177, 45.582109),
-      0.497125, (13.812760, 37.294453)),
+      0.497375, (13.812760, 37.294453)),
     RecordBand("median depth %", -20.993105,
       Vector(-43.522128, -33.243777, -30.251849, -27.760786, -26.819929, -25.827254, -25.085998, -24.312907, -23.450989, -22.720029, -22.196834, -21.981851, -21.981851, -21.637968, -21.053196, -20.993105, -20.747571, -20.642216, -20.446132, -20.308346, -19.557597, -19.060289, -16.376040),
-      0.497125, (-34.216281, -18.324086)),
+      0.497375, (-34.216281, -18.228672)),
     RecordBand("vol-timing edge pts/yr", -4.498379,
       Vector(-8.628549, -6.982706, -6.153416, -5.702227, -5.401016, -5.160316, -4.936200, -4.742593, -4.566252, -4.405279, -4.243637, -4.078243, -3.915902, -3.744587, -3.580413, -3.404275, -3.211935, -2.999224, -2.753603, -2.437495, -1.960218, -1.051621, 1.521998),
-      0.497125, (-7.500622, -0.479531)),
-    RecordBand("variance ratio 120d", 0.898289,
-      Vector(0.588865, 0.703602, 0.752846, 0.780657, 0.799465, 0.814391, 0.827569, 0.839511, 0.850713, 0.861719, 0.871656, 0.881694, 0.891659, 0.901360, 0.911489, 0.923197, 0.935686, 0.949867, 0.965685, 0.986553, 1.017462, 1.078466, 1.293321),
-      0.497125, (0.676202, 1.119698)),
+      0.497375, (-7.531800, -0.438524)),
+    RecordBand("variance ratio 120d", 0.727815,
+      Vector(0.355749, 0.468605, 0.526948, 0.563131, 0.588573, 0.610727, 0.629284, 0.647263, 0.663431, 0.678925, 0.693079, 0.707986, 0.722098, 0.736720, 0.751340, 0.767237, 0.784960, 0.804226, 0.825191, 0.852499, 0.893956, 0.974662, 1.160691),
+      0.497275, (0.434395, 1.033523)),
     RecordBand("variance ratio 250d", 0.897728,
       Vector(0.508798, 0.629503, 0.696058, 0.733633, 0.759450, 0.782051, 0.800883, 0.817179, 0.833068, 0.847955, 0.864081, 0.879754, 0.894937, 0.910538, 0.925839, 0.943557, 0.963226, 0.984672, 1.009977, 1.041935, 1.094619, 1.192717, 1.610316),
-      0.497125, (0.591996, 1.254110)),
-    RecordBand("variance ratio 20d", 0.891976,
-      Vector(0.773690, 0.821151, 0.840951, 0.851846, 0.859109, 0.865229, 0.870524, 0.875124, 0.879423, 0.883463, 0.887483, 0.891393, 0.895185, 0.899244, 0.903142, 0.907564, 0.912318, 0.917187, 0.923371, 0.931227, 0.943088, 0.964938, 1.019557),
-      0.497125, (0.808437, 0.977706)),
+      0.497375, (0.589774, 1.257711)),
+    RecordBand("variance ratio 20d", 0.785588,
+      Vector(0.641638, 0.697970, 0.723259, 0.735911, 0.744699, 0.751470, 0.757522, 0.763104, 0.768189, 0.773160, 0.777915, 0.782552, 0.787590, 0.792305, 0.797287, 0.802706, 0.808425, 0.814764, 0.822712, 0.832676, 0.847304, 0.877493, 0.979909),
+      0.497275, (0.680960, 0.896658)),
     RecordBand("variance ratio 20d outside declines", 0.797311,
       Vector(0.583653, 0.673055, 0.709950, 0.730348, 0.744431, 0.755728, 0.765335, 0.773859, 0.781435, 0.789373, 0.796355, 0.803208, 0.809838, 0.816958, 0.824290, 0.832216, 0.840726, 0.849086, 0.859169, 0.872756, 0.892695, 0.932635, 1.053908),
       0.497175, (0.646263, 0.957087)),
@@ -11214,6 +11224,9 @@ object MarketSim:
     * the recent-era grades cost against the whole record. */
   val Sp500Reported: Vector[ReportedRecord] = Vector(
     ReportedRecord(RowFamily.Recent, "S&P / CRSP 1954-2026", 72, Vector(16.820747, 0.929212, 0.910645, 0.908589)),
+    // the whole short rungs on CRSP 1954-2026 lag-free (`recordbands-2026-11-08.tsv`), beside their
+    // grade on the sessions after `UnlagCut`
+    ReportedRecord(RowFamily.WholeRungs, "S&P / CRSP 1954-2026", 72, Vector(0.891976, 0.876738, 0.898289)),
     // the bond stress rows on the whole DGS20 record, two monetary regimes (`recordbands-2026-11-07.tsv`)
     ReportedRecord(RowFamily.BondStress, "DGS20 par bond 1962-2026", 64, Vector(0.660576, 14.167252, 40.000000)),
     // the cpi era rows on the century, the gold standard's deflations included (`tips-2026-11-07.tsv`)
@@ -11243,7 +11256,7 @@ object MarketSim:
     retVolWindow = "CRSP 1954-2026",
     volStateWindow = "S&P / CRSP 1954-2026", volStateYears = 72, volStateReference = None,
     recentWindow = "S&P / CRSP 2009-2024", recentYears = 16, recentRows = Sp500RecentRows,
-    equityVrRows = WholeShortRungs,
+    equityVrRows = WholeShortRungs, equityVrWindow = "S&P / CRSP 1999-2026", equityVrYears = 27,
     clusterWindow = "CRSP 1926-2026, the century", clusterYears = 100,
     tailWindow = "CRSP 1926-2026, the century", tailYears = 100,
     bubbleWindow = "CRSP 1926-2026, the century", bubbleYears = 100, vr250Eras = Vector(0, 1, 2),
@@ -11369,7 +11382,7 @@ object MarketSim:
     volStateWindow = "French HiTec 1954-07-01..1999-03-09 + QQQ 1999-03-10..2026-08-20", volStateYears = 72,
     volStateReference = Some(VolStateQqqRecord),
     recentWindow = "QQQ 1999-2026", recentYears = 27, recentRows = RecentRows,
-    equityVrRows = OutsideDeclinesRungs,
+    equityVrRows = OutsideDeclinesRungs, equityVrWindow = "QQQ 1999-2026", equityVrYears = 27,
     clusterWindow = "QQQ 1999-2026", clusterYears = 27,
     tailWindow = "QQQ 1999-2026", tailYears = 27,
     bubbleWindow = "IXIC+NDX 1971-2026", bubbleYears = 56, vr250Eras = Vector(3),
@@ -12888,14 +12901,14 @@ object MarketSim:
   /** THE S&P's recent-era rows, on CRSP 2009-2024 (`recordbands-2026-11-06.tsv`): the vol and the three
     * short variance-ratio rungs read outside the window's 20% declines (`varianceRatioOutsideDeclines`,
     * 2026-11-06), so the rows carry the era's reversal and not one window's draw of declines; the whole
-    * rungs are graded on the century. */
+    * rungs are graded on the sessions after `UnlagCut` (`Anchors.equityVrWindow`). */
   lazy val Sp500RecentRows: Vector[String] =
     Vector("equity vol %", "variance ratio 20d outside declines", "variance ratio 60d outside declines",
            "variance ratio 120d outside declines")
 
-  /** The short variance-ratio rungs a set grades on its EQUITY window rather than its recent one
-    * (`Anchors.equityVrRows`): the S&P's whole rungs, on the century, and the Nasdaq's ordinary-time
-    * rungs, on its equity window. */
+  /** The short variance-ratio rungs a set grades on a window of their own rather than its recent one
+    * (`Anchors.equityVrRows`, `Anchors.equityVrWindow`): the S&P's whole rungs, on CRSP
+    * 1999-03-11..2026-06-30, and the Nasdaq's ordinary-time rungs, on its equity window. */
   lazy val WholeShortRungs: Vector[String] = Vector("variance ratio 20d", "variance ratio 60d", "variance ratio 120d")
   lazy val OutsideDeclinesRungs: Vector[String] = Sp500RecentRows.drop(1)
 
@@ -14540,7 +14553,8 @@ object MarketSim:
     Vector(math.sqrt(sq / r.length * DaysPerYear) * 100.0, bondReadings(r)(0), se / ex.length * perYear * 100.0)
 
   /** The banded rows whose record is the set's CLUSTER window (`Anchors.clusterYears`, the
-    * century on the S&P); every other banded row's record is its EQUITY window -- the variance
+    * century on the S&P) -- the short variance-ratio rungs' is `Anchors.equityVrWindow`; every
+    * other banded row's record is its EQUITY window -- the 250-day variance
     * ratio too, whose loss target is read over 25-year fund records while its band is the set's
     * own index (`recordbands-2026-09-26.tsv`) -- a rate row's its RATE window, the same dates on
     * the rate, and the bond row's its BOND window (`Anchors.bondYears`). */
@@ -14551,6 +14565,7 @@ object MarketSim:
     * one it is the spread of. */
   def recordBandYears(a: Anchors, name: String): Int =
     if a.recentRows.contains(name) then a.recentYears
+    else if a.equityVrRows.contains(name) then a.equityVrYears
     else if RecordBandClusterRows.contains(name) then a.clusterYears
     else if RateBandRows.contains(name) || RateAfterRows.contains(name) || RateStayRows.contains(name) then a.rateYears
     else if Bond10BandRows.contains(name) then a.bond10Years
@@ -16529,9 +16544,9 @@ object MarketSim:
     // The recent era's rows (2026-11-05): the S&P's on CRSP 2009-2024, since on the century's
     // windows these trend -- see `Anchors.recentWindow`.
     (a.recentWindow, a.recentYears, a.recentRows),
-    // the short rungs the set grades on its equity window (2026-11-06): the S&P's whole rungs, the
-    // Nasdaq's ordinary-time rungs -- see `Anchors.equityVrRows`
-    (a.equityWindow, a.equityYears, a.equityVrRows),
+    // the short rungs on their own window: the S&P's whole rungs on the sessions after `UnlagCut`,
+    // the Nasdaq's ordinary-time rungs on its equity window -- see `Anchors.equityVrWindow`
+    (a.equityVrWindow, a.equityVrYears, a.equityVrRows),
     (a.clusterWindow, a.clusterYears,
      Vector("clustering lag 1", "clustering lag 20")),
     // Its own group because its own window -- see `Anchors.tailWindow`.  For both shipped sets this
@@ -17548,6 +17563,14 @@ object MarketSim:
           Vector(s.vol * 100.0, s.vr20Out, s.vr60Out, s.vr120Out)
         }
         (r, jointEdges(r, 4, RecentReportedAlpha))
+      case RowFamily.WholeRungs =>
+        val nd  = PathNeeds.ofRows(WholeShortRungs)
+        val per = pathReads(sims, rec.years, nd)
+        val r = parMap(sims.indices.toVector) { k =>
+          val s = statsOfReads(Vector(sims(k)), Vector(per(k)), rec.years, nd)
+          Vector(s.vr20, s.vr60, s.vr120)
+        }
+        (r, jointEdges(r, 3, RecentReportedAlpha))
       case RowFamily.BondStress =>
         val r = parMap(sims)(_.bondStressRows)
         (r, jointEdges(r, 3, RecentReportedAlpha))

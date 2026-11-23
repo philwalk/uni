@@ -16,7 +16,7 @@ class RecordBandSuite extends FunSuite:
   /** the record-band fixture's rows, then the conditional rate rows' (`rateafter-2026-09-30.tsv`,
     * the same columns) without their header */
   private lazy val lines: Vector[String] =
-    fixtureLines("recordbands-2026-11-08.tsv") ++ fixtureLines("rateafter-2026-09-30.tsv").drop(1) ++
+    fixtureLines("recordbands-2026-11-22.tsv") ++ fixtureLines("rateafter-2026-09-30.tsv").drop(1) ++
       fixtureLines("volexit-2026-10-20.tsv").drop(1) ++ fixtureLines("volstate-2026-10-20.tsv").drop(1) ++
       fixtureLines("bond10-2026-10-05.tsv").drop(1) ++ fixtureLines("tips-2026-11-07.tsv").drop(1) ++
       fixtureLines("stockbond-2026-10-18.tsv").drop(1)
@@ -93,14 +93,49 @@ class RecordBandSuite extends FunSuite:
     assertEquals(sp.recentRows, MarketSim.Sp500RecentRows)
     for n <- MarketSim.Sp500RecentRows do
       assertEquals(MarketSim.recordBandYears(sp, n), sp.recentYears, s"[$n]")
-    for n <- Vector("variance ratio 20d", "variance ratio 60d", "variance ratio 120d") do
-      assertEquals(MarketSim.recordBandYears(sp, n), sp.equityYears, s"[$n] on the century")
     assert(MarketSim.anchorGroups(sp).exists((w, y, ns) =>
         w == sp.recentWindow && y == sp.recentYears && ns == MarketSim.Sp500RecentRows),
       "the rows are one anchor group on their own window")
     val nq = MarketSim.NasdaqAnchors
     assertEquals((nq.recentWindow, nq.recentYears), (nq.equityWindow, nq.equityYears))
     assertEquals(nq.recentRows, MarketSim.RecentRows)
+  }
+
+  // THE WHOLE SHORT RUNGS are one group on their own window: the S&P's CRSP 1999-03-11..2026-06-30 at
+  // 27 years, not its 72-year equity window; the Nasdaq's ordinary-time rungs its equity window.
+  test("the short rungs read their own window") {
+    val sp = MarketSim.SP500Anchors
+    assertEquals(sp.equityVrYears, 27)
+    assertNotEquals(sp.equityVrYears, sp.equityYears)
+    assertEquals(sp.equityVrRows, MarketSim.WholeShortRungs)
+    for n <- MarketSim.WholeShortRungs do
+      assertEquals(MarketSim.recordBandYears(sp, n), sp.equityVrYears, s"[$n] on the sessions after the cut")
+    assert(MarketSim.anchorGroups(sp).exists((w, y, ns) =>
+        w == sp.equityVrWindow && y == sp.equityVrYears && ns == MarketSim.WholeShortRungs),
+      "the whole rungs are one anchor group on their own window")
+    val nq = MarketSim.NasdaqAnchors
+    assertEquals((nq.equityVrWindow, nq.equityVrYears), (nq.equityWindow, nq.equityYears))
+    assertEquals(nq.equityVrRows, MarketSim.OutsideDeclinesRungs)
+  }
+
+  test("the S&P reports the long record read of the whole short rungs") {
+    // graded on the sessions after the cut, the three rungs keep their 1954-2026 read beside it,
+    // never graded: the records of the fixture that graded them on that window
+    val sp   = MarketSim.SP500Anchors
+    val long = sp.reported.filter(_.family == MarketSim.RowFamily.WholeRungs)
+    assertEquals(long.size, 1)
+    val r = long.head
+    assertEquals((r.window, r.years), (sp.equityWindow, sp.equityYears))
+    assertEquals(r.start, MarketSim.WindowStart.Last)
+    assertEquals(MarketSim.RowFamily.WholeRungs.rows, MarketSim.WholeShortRungs)
+    val before = fixtureLines("recordbands-2026-11-08.tsv").map(_.split('\t').toVector)
+    for (n, k) <- MarketSim.WholeShortRungs.zipWithIndex do
+      val f = before.find(x => x(0) == "sp500" && x(1) == n).getOrElse(fail(s"fixture row [sp500 $n] missing"))
+      assertEquals(f(3), "1954-01-05..2026-06-30", s"[$n]")
+      assertEquals(r.records(k), f(6).toDouble, s"[$n]")
+      assertNotEquals(r.records(k), row("sp500", n)(0), s"[$n] graded on its own window")
+    assert(MarketSim.NasdaqAnchors.reported.forall(_.family != MarketSim.RowFamily.WholeRungs),
+      "the Nasdaq grades its rungs on one window")
   }
 
   test("the S&P reports the century read of the recent rows") {
