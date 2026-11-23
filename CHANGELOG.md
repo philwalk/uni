@@ -102,12 +102,13 @@ coupling rows, the bear state's up-day share and `run-up vol ratio` held, and
 with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.71,
 `-spikeneg` 0.84, `-floorhold` 0.125, `-boomlen` 16, `-bustamp` 0.22, `-slowperm` 0.54 and `-floorshadow` 0.027,
 and `-jumpskew` 1.29, `-jumpvar` 0.12, `-recoveryfloor` 0.16, `-recesslen` 1.14, `-recessnews` 1, `-recessspread` 0.15 and `-slowbeta` 0.68: twelve dials stepped by the same amounts in every member, the step fitted on the judged members' ledger
-rows to lower the set's excess over the floor. Its set, `0.25.2-sp500.json` (85 members, member 0 the recipe, each
-member judged where the step put it), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 3.01 against
-7.28 (−4.27 [−4.56, −3.88]), the ledger 32.41 against 34.23 (−1.82 [−2.77, −0.15]), the whitened surprise −66.3
-[−76.8, −56.8] at 85 members each, `vol coupling monthly corr` at 10.8% of the pool beyond the record (1.7%) and `vol
-coupling quarterly corr` at 3.4% (2.2%), no set miss. The three release tests pass and every member is inside the collapse
-bound. `0.25.1-sp500` and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
+rows to lower the set's excess over the floor. Its set, `0.25.2-sp500.json` (80 members, member 0 the recipe, each
+member judged where the step put it under the 1999-2026 short rungs and using at most three quarters of the collapse
+bound's allowance), against the 0.25.1 set's 90 on 170 rows: the excess over the floor 3.43 against 7.36 (−3.92
+[−4.41, −3.09]), the ledger 35.07 against 35.57 (−0.51 [−1.56, +0.54]), the whitened surprise −65.3 [−76.8, −55.4]
+at 80 members each, `vol coupling monthly corr` at 11.7% of the pool beyond the record (1.9%) and `vol coupling
+quarterly corr` at 3.4% (2.3%), no set miss. On fresh seeds the members nearest the bound read 0.54% of histories
+beyond it against the 0.5% allowed, which is why they are left out. `0.25.1-sp500` and its set stay as published; pin `0.25.2-sp500` in its place. Both twins.
 
 **The search steps a few dials at a time and can price a held row.** `-subset P` steps each free dial of a
 proposal with probability P (at least one) and keeps the rest at the parent's value; `-holdprice W` adds W times a

@@ -307,7 +307,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 `0.25.1-nasdaq.json` (122), member 0 the recipe itself, every member one the set loop admitted under the
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
-and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (85 members), replaces the S&P's: both vol
+and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
 coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (87 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
@@ -3002,11 +3002,11 @@ rows, the bear state's up-day share and `run-up vol ratio` held, and
 with the satellite's relative cycle at `-satcyclesd` 0.0002, `-trendshare` 0.24, `-newsrevert` 0.71,
 `-spikeneg` 0.84, `-floorhold` 0.125, `-boomlen` 16, `-bustamp` 0.22, `-slowperm` 0.54 and `-floorshadow` 0.027,
 and `-jumpskew` 1.29, `-jumpvar` 0.12, `-recoveryfloor` 0.16, `-recesslen` 1.14, `-recessnews` 1, `-recessspread` 0.15 and `-slowbeta` 0.68, twelve dials stepped by the same amounts in every member to lower the set's excess over the floor.
-Its 85-member set reads an excess over the floor
-of 3.01 against the 0.25.1 set's 7.28 (−4.27 [−4.56, −3.88]) and a ledger of 32.41 against 34.23, with the whitened
-surprise −66.3 [−76.8, −56.8] at 85 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are
-inside the pool (10.8% and 3.4% of it beyond the record, from 1.7% and 2.2%), the set has no miss, and every member
-is inside the collapse bound. The world to pin in place of `0.25.1-sp500`.
+Its 80-member set reads an excess over the floor
+of 3.43 against the 0.25.1 set's 7.36 (−3.92 [−4.41, −3.09]) and a ledger of 35.07 against 35.57, with the whitened
+surprise −65.3 [−76.8, −55.4] at 80 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are
+inside the pool (11.7% and 3.4% of it beyond the record, from 1.9% and 2.3%), the set has no miss, and every member
+uses at most three quarters of the collapse bound's allowance. The world to pin in place of `0.25.1-sp500`.
 
 **`0.25.1-sp500` and `0.25.1-nasdaq`** are each member 0 of its `0.25.1` set: the 0.25.0 recipe below under
 the one-expectation form (`-yieldanchor` 0.73 / 0.63) and the bond's vol regime (`-termpress` 1, `-termvol`
