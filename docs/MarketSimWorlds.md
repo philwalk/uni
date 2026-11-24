@@ -308,7 +308,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (87 members),
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (79 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -2980,18 +2980,22 @@ seeds against 17 and the 10-year rows on one against 17. Each is member 0 of its
 the worlds to pin in place of the 0.24.5 recipes.
 
 **`0.25.2-nasdaq`** is member 0 of the `0.25.2` Nasdaq set: the `0.25.1-nasdaq` recipe re-solved locally on
-the excess over the floor, with the boom's volatility (`-boomvol` 0.44 between `-boomvollo` 0.21 and `-boomvolhi`
-0.455) and the bear state's dials (`-bearnews` 0.825, `-bearflip` 1.0) searched and both vol coupling rows and the
-bear state's up-day share held, and with
-the satellite's relative cycle on (`-satcyclesd` 0.0003, `-satdrifthalf` 0.2, `-satlevelhalf` 0.5),
-`-ratespeed` 10, `-boomrate` 2.5, rarer and larger deflations and inflation pulses, 95% of them negative (`-deflprob` 0.05,
-`-deflsize` 0.06, `-spikerate` 0.14, `-spikesize` 0.07, `-spikeneg` 0.95), `-slowlev` 1.328, `-newsrevert` 0.6,
-`-drawdowncap` 0.9, and `-volpull` and `-recesscredit` off, and with `-depth` 15.8, `-drift` 0.146, `-newsrate` 1.88, `-noiseskew` 0.28, `-ampequity` 0.91, `-drawdownvol` 2.17, `-bustamp` 0.164 and `-policygrowth` off, eight
-dials stepped by the same amounts in every member to lower the set's excess over the floor. Its 87-member set reads
-an excess over the floor of 2.14 against the 0.25.1 set's 10.93 (−8.79 [−9.24, −8.39]) and a ledger of 28.13 against
-35.49; `run-up vol ratio` (11.8% of the pool at or above the record, from 0.8%), `up-day share in a bear state %`
-(11.2% of it as low as the record, from 0.9%) and `macro spread persistence` (7.4% of it as high as the record) are
-inside the pool, the set has no miss, and every member is inside the collapse bound. The world to pin in place of `0.25.1-nasdaq`.
+the excess over the floor, with the boom's volatility (`-boomvol` 0.42 between `-boomvollo` 0.20 and
+`-boomvolhi` 0.52) and the bear state's dials (`-bearnews` 0.84, `-bearflip` 1.0) searched and both vol coupling
+rows and the bear state's up-day share held, with the satellite's relative cycle on (`-satcyclesd` 0.0003,
+`-satdrifthalf` 0.2, `-satlevelhalf` 0.5), `-ratespeed` 10, and `-volpull` and `-policygrowth` off, and with two
+steps applied by the same amounts in every member: eight dials (`-depth`, `-drift`, `-newsrate`, `-noiseskew`,
+`-ampequity`, `-drawdownvol`, `-bustamp`, `-policygrowth` off) fitted on the judged members' ledger rows to lower
+the set's excess over the floor, then nine (`-newsrate` +0.42, `-bearnews` +0.061, `-newsrevert` +0.083,
+`-recessreprice` +0.046, `-recesstransient` −0.068, `-legbreakdepth` −0.014, `-drift` +0.006, `-easing` +0.007,
+`-newssize` +0.001) to bring `up-day share %` back to the record, each dial's amount kept where its measured
+effect left `up-day share in a bear state %`, `sma10 decline avoided %` and the volatility's response to falls
+where they were. The recipe is member 0 of the set (`-depth` 17.2, `-drift` 0.146, `-newsrate` 2.51, `-noiseskew`
+0.25, `-ampequity` 0.79, `-drawdownvol` 2.53, `-bustamp` 0.147), its `up-day share %` 54.0 against the record's 54.8. Its 79-member set reads
+an excess over the floor of 1.49 against the 0.25.1 set's 10.68 (−9.19 [−9.70, −8.65]) and a ledger of 28.20 against
+35.45; `run-up vol ratio` (13.1% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
+(10.9% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
+than three quarters of the collapse bound's allowance. The world to pin in place of `0.25.1-nasdaq`.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the
 excess over the floor, with the equity amplifier's four dials (`-ampfast` 0.38 at `-ampfasthalf` 3.8 sessions,
