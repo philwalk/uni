@@ -19,6 +19,13 @@ reached as `./0.25.2-nasdaq`. `-worldsetdump NAME` prints a carried set's file a
 and `coverageWeight`s. A client installing the published crate or jar can now pin the set its release shipped with.
 The two files add about 0.95 MB to the binary. Both twins.
 
+**A draw of N worlds from a set.** `-worldsetdraw F N [BASE]` prints one line a world (`draw`, `member`, `seed`,
+`coverageWeight`) for the set F, a carried name or a file, each member's share of N in proportion to its
+`coverageWeight` so the draw is the weighted pool the set was scored as; each line is the run `-worldset F
+-worldindex <member> -seed <seed>`. One world a member, the habit this replaces, sits up to 1.1 of a draw's own
+sampling error from the weighted pool on the 0.25.2 Nasdaq set; by weight it stays under 0.15, and 64 worlds in
+place of 128 cost a sampling error 1.4 times larger and nothing else. Both twins, their lists identical.
+
 **The search can score the excess over the floor.** `-floor` under `-objective ledger` counts each row's distance
 only above its floor, what the read's own histories score as the record (64 of them standing in). A history of a
 0.25.2 recipe scores a median 60-68 as its own record against the real record's 28-34, with 137 of the S&P's 170 rows

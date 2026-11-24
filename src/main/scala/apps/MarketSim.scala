@@ -385,6 +385,10 @@ object MarketSim:
     "              ;   directory holds, and selects its anchors",
     "-worldindex K ; which member of -worldset's file, by its own `member` number; default 0",
     "-worldsetdump NAME ; print a carried set's file and nothing else",
+    "-worldsetdraw F N [BASE] ; print a draw of N worlds from the set F (a carried name or a file)",
+    "              ;   and nothing else: one line a world (draw, member, seed, coverageWeight),",
+    "              ;   members' shares by coverageWeight, seeds from BASE (default 1); each line",
+    "              ;   is the run -worldset F -worldindex <member> -seed <seed>",
     "-atrelease V  ; seed every dial from release V's frozen world (the -releases rows, or the",
     "              ;   current version) so a pinned consumer takes binary fixes without taking a",
     "              ;   recalibration; explicit dial flags override it wherever they appear.  Or a",
@@ -18919,6 +18923,57 @@ object MarketSim:
       try String(in.readAllBytes, java.nio.charset.StandardCharsets.UTF_8) finally in.close()
     }
 
+  /** A DRAW OF `n` WORLDS FROM A SET, as text: one line a world, `draw`, the member's own number,
+    * the world's seed (`base` + draw) and the member's `coverageWeight` as the file spells it,
+    * tab-separated under a header.  Each member's share of `n` is in proportion to its
+    * `coverageWeight` by largest remainders (ties to the earlier member), so the draw's pool is
+    * the weighted pool the set was scored as; no member is guaranteed a world, because a
+    * guaranteed one pulls the draw toward the unweighted pool.  Members in file order.  The Rust
+    * twin's `world_set_draw`. */
+  def worldSetDraw(text: String, file: String, n: Int, base: Long): Either[String, String] =
+    def field(l: String, key: String): Option[String] =
+      val t = l.trim
+      if t.startsWith(key) then Some(t.drop(key.length).trim.stripSuffix(",")) else None
+    val (members, _, scanErr) = text.linesIterator.foldLeft(
+      (Vector.empty[(String, String)], Option.empty[String], Option.empty[String])) {
+      case ((ms, member, err), l) =>
+        field(l, "\"member\":") match
+          case Some(k) => (ms, Some(k), err)
+          case None    =>
+            field(l, "\"coverageWeight\":") match
+              case Some(w) =>
+                member match
+                  case Some(k) => (ms :+ (k, w), None, err)
+                  case None    =>
+                    (ms, None, err.orElse(Some(
+                      s"-worldsetdraw $file: a coverageWeight with no member number before it")))
+              case None => (ms, member, err)
+    }
+    val weights = members.map((_, w) =>
+      w.toDoubleOption.filter(x => !x.isNaN && !x.isInfinite && x > 0.0))
+    val bad = members.zip(weights).collectFirst { case ((k, w), None) =>
+      s"-worldsetdraw $file member $k: cannot read [$w] as a positive weight" }
+    val refusal = scanErr.orElse(
+      if members.isEmpty then Some(s"-worldsetdraw $file holds no member with a coverageWeight")
+      else bad)
+    refusal match
+      case Some(m) => Left(m)
+      case None    =>
+        val ws    = weights.flatten
+        val total = ws.foldLeft(0.0)(_ + _)
+        val quota = ws.map(w => w / total * n.toDouble)
+        val floor = quota.map(q => math.floor(q).toInt)
+        val order = quota.indices.sortWith { (a, b) =>
+          val c = java.lang.Double.compare(quota(b) - math.floor(quota(b)), quota(a) - math.floor(quota(a)))
+          if c != 0 then c < 0 else a < b
+        }
+        val extra = order.take(math.max(0, n - floor.sum)).toSet
+        val rows  = members.indices
+          .flatMap(i => Vector.fill(floor(i) + (if extra(i) then 1 else 0))(members(i)))
+          .zipWithIndex
+          .map { case ((k, w), d) => s"$d\t$k\t${base + d}\t$w\n" }
+        Right("draw\tmember\tseed\tcoverageWeight\n" + rows.mkString)
+
   /** A set by name or by path: a carried set's name always reads the carried set, whatever the
     * working directory holds. */
   def worldSetArgs(file: String, index: Int): Seq[String] =
@@ -20054,6 +20109,27 @@ $body
         print(releaseSetText(args(i + 1)).getOrElse(usage(
           s"-worldsetdump ${args(i + 1)} names no set this binary carries; it has " +
           ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
+        System.exit(0)
+    // `-worldsetdraw F N [BASE]` prints `worldSetDraw`'s list for the set F and nothing else.
+    args.indexOf("-worldsetdraw") match
+      case -1 =>
+      case i  =>
+        if i + 1 >= args.length then
+          usage("-worldsetdraw wants a set's name or file, then the number of worlds")
+        val file = args(i + 1)
+        val n = args.lift(i + 2).flatMap(_.toIntOption).filter(_ >= 1).getOrElse(
+          usage("-worldsetdraw wants the number of worlds, 1 or more, after the set"))
+        val base = args.lift(i + 3).filter(v => v.nonEmpty && v.forall(c => c >= '0' && c <= '9')) match
+          case Some(v) => v.toLongOption.getOrElse(usage("-worldsetdraw: the seed base is out of range"))
+          case None    => 1L
+        val text = releaseSetText(file).getOrElse {
+          val p = file.asPath
+          if !p.exists then
+            usage(s"-worldsetdraw $file does not exist, and names no set this binary carries; it has " +
+                  ReleaseSets.map(_._1).mkString("[", ", ", "]"))
+          p.contentAsString
+        }
+        print(worldSetDraw(text, file, n, base).fold(usage(_), identity))
         System.exit(0)
     // `-worldset F -worldindex K` runs member K of an exported archive.  Pre-scanned as
     // `-atrelease` is, but it arrives as ARGUMENTS placed BEFORE the command line's own, so a

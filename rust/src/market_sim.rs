@@ -35487,6 +35487,113 @@ fn dump_world_set(args: &[String]) -> bool {
     true
 }
 
+/// A DRAW OF `n` WORLDS FROM A SET, as text: one line a world, `draw`, the member's own number,
+/// the world's seed (`base` + draw) and the member's `coverageWeight` as the file spells it,
+/// tab-separated under a header. Each member's share of `n` is in proportion to its
+/// `coverageWeight` by largest remainders (ties to the earlier member), so the draw's pool is the
+/// weighted pool the set was scored as; no member is guaranteed a world, because a guaranteed
+/// one pulls the draw toward the unweighted pool. Members in file order.
+fn world_set_draw(text: &str, file: &str, n: usize, base: u64) -> Result<String, String> {
+    let field = |l: &str, key: &str| -> Option<String> {
+        l.trim()
+            .strip_prefix(key)
+            .map(|v| v.trim().trim_end_matches(',').to_string())
+    };
+    let mut members: Vec<(String, String)> = Vec::new();
+    let mut member: Option<String> = None;
+    for l in text.lines() {
+        if let Some(k) = field(l, "\"member\":") {
+            member = Some(k);
+        } else if let Some(w) = field(l, "\"coverageWeight\":") {
+            let k = member.take().ok_or_else(|| {
+                format!("-worldsetdraw {file}: a coverageWeight with no member number before it")
+            })?;
+            members.push((k, w));
+        }
+    }
+    if members.is_empty() {
+        return Err(format!(
+            "-worldsetdraw {file} holds no member with a coverageWeight"
+        ));
+    }
+    let mut weights = Vec::with_capacity(members.len());
+    for (k, w) in &members {
+        match w.parse::<f64>() {
+            Ok(x) if x.is_finite() && x > 0.0 => weights.push(x),
+            _ => {
+                return Err(format!(
+                    "-worldsetdraw {file} member {k}: cannot read [{w}] as a positive weight"
+                ));
+            }
+        }
+    }
+    let total = weights.iter().fold(0.0, |a, w| a + w);
+    let quota: Vec<f64> = weights.iter().map(|w| w / total * n as f64).collect();
+    let mut count: Vec<usize> = quota.iter().map(|q| q.floor() as usize).collect();
+    let mut order: Vec<usize> = (0..members.len()).collect();
+    order.sort_by(|&a, &b| {
+        (quota[b] - quota[b].floor())
+            .total_cmp(&(quota[a] - quota[a].floor()))
+            .then(a.cmp(&b))
+    });
+    let short = n.saturating_sub(count.iter().sum::<usize>());
+    for &i in order.iter().take(short) {
+        count[i] += 1;
+    }
+    let mut out = String::from("draw\tmember\tseed\tcoverageWeight\n");
+    let mut draw = 0u64;
+    for (i, (k, w)) in members.iter().enumerate() {
+        for _ in 0..count[i] {
+            out.push_str(&format!("{draw}\t{k}\t{}\t{w}\n", base + draw));
+            draw += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// `-worldsetdraw F N [BASE]` prints `world_set_draw`'s list for the set F (a carried set's name
+/// or a file's path) and nothing else; BASE defaults to 1. Each line is one run:
+/// `-worldset F -worldindex <member> -seed <seed>`.
+fn draw_world_set(args: &[String]) -> bool {
+    let Some(i) = args.iter().position(|a| a == "-worldsetdraw") else {
+        return false;
+    };
+    let file = args.get(i + 1).unwrap_or_else(|| {
+        cli_die("-worldsetdraw wants a set's name or file, then the number of worlds")
+    });
+    let n = args
+        .get(i + 2)
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n >= 1)
+        .unwrap_or_else(|| {
+            cli_die("-worldsetdraw wants the number of worlds, 1 or more, after the set")
+        });
+    let base = match args.get(i + 3) {
+        Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => v
+            .parse::<u64>()
+            .unwrap_or_else(|_| cli_die("-worldsetdraw: the seed base is out of range")),
+        _ => 1,
+    };
+    let text = match release_set(file) {
+        Some((_, text)) => text.to_string(),
+        None => {
+            if !std::path::Path::new(file).exists() {
+                cli_die(&format!(
+                    "-worldsetdraw {file} does not exist, and names no set this binary carries; it has [{}]",
+                    RELEASE_SETS.map(|(n, _, _)| n).join(", ")
+                ));
+            }
+            std::fs::read_to_string(file)
+                .unwrap_or_else(|e| cli_die(&format!("-worldsetdraw {file} cannot be read: {e}")))
+        }
+    };
+    print!(
+        "{}",
+        world_set_draw(&text, file, n, base).unwrap_or_else(|m| cli_die(&m))
+    );
+    true
+}
+
 /// `-worldset F -worldindex K` runs member K of an exported archive. Pre-scanned as `-atrelease`
 /// is, but it arrives as ARGUMENTS placed BEFORE the command line's own, so a dial flag after it
 /// still overrides the member. F is a carried set's name (`RELEASE_SETS`) or a file's path; a
@@ -35560,7 +35667,7 @@ const BASKET_FLAGS: [&str; 5] = [
 
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if dump_world_set(&args) {
+    if dump_world_set(&args) || draw_world_set(&args) {
         return;
     }
     let args = with_world_set(args);
@@ -48517,6 +48624,23 @@ mod basket_ruler_tests {
             plain.len() + 2,
             "five flag pairs dropped, the ruler pair added"
         );
+    }
+
+    /// A draw allots by weight with largest remainders, numbers its seeds from the base and
+    /// carries the file's own member numbers and weight spellings.
+    #[test]
+    fn a_draw_allots_by_weight() {
+        let text = "[\n  {\n    \"member\": 0,\n    \"coverageWeight\": 1.0,\n  },\n  {\n    \"member\": 4,\n    \"coverageWeight\": 2.50,\n  },\n  {\n    \"member\": 7,\n    \"coverageWeight\": 0.5,\n  }\n]\n";
+        let got = world_set_draw(text, "t", 5, 10).expect("a draw");
+        assert_eq!(
+            got,
+            "draw\tmember\tseed\tcoverageWeight\n0\t0\t10\t1.0\n1\t4\t11\t2.50\n2\t4\t12\t2.50\n3\t4\t13\t2.50\n4\t7\t14\t0.5\n"
+        );
+        assert!(world_set_draw("[]", "t", 5, 1).is_err());
+        for (name, _, set) in RELEASE_SETS {
+            let d = world_set_draw(set, name, 128, 1).expect("a carried set draws");
+            assert_eq!(d.lines().count(), 129, "{name}");
+        }
     }
 
     /// The sets the binary carries are the repository's files, byte for byte.

@@ -849,6 +849,19 @@ class MarketSimContractSuite extends FunSuite:
     assert(absent.contains("-worldindex 7 is not in"), absent)
   }
 
+  test("a draw allots by weight with largest remainders and numbers its seeds from the base") {
+    val text = "[\n  {\n    \"member\": 0,\n    \"coverageWeight\": 1.0,\n  },\n  {\n    \"member\": 4,\n" +
+      "    \"coverageWeight\": 2.50,\n  },\n  {\n    \"member\": 7,\n    \"coverageWeight\": 0.5,\n  }\n]\n"
+    assertEquals(
+      MarketSim.worldSetDraw(text, "t", 5, 10L),
+      Right("draw\tmember\tseed\tcoverageWeight\n0\t0\t10\t1.0\n1\t4\t11\t2.50\n2\t4\t12\t2.50\n" +
+        "3\t4\t13\t2.50\n4\t7\t14\t0.5\n"))
+    assert(MarketSim.worldSetDraw("[]", "t", 5, 1L).isLeft)
+    for (name, _) <- MarketSim.ReleaseSets do
+      val draw = MarketSim.releaseSetText(name).map(MarketSim.worldSetDraw(_, name, 128, 1L))
+      assertEquals(draw.flatMap(_.toOption).map(_.linesIterator.size), Some(129), name)
+  }
+
   test("a carried set is the repository's file, and its name reads as the file does") {
     for (name, _) <- MarketSim.ReleaseSets do
       val file = java.nio.file.Path.of(s"test-data/worlds/$name.json")

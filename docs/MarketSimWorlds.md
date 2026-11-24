@@ -383,6 +383,22 @@ set's anchors (`-anchors` after it overrides); a file of that exact name is reac
 counts the members and reads their `coverageWeight`s. This release carries `0.25.2-sp500` and
 `0.25.2-nasdaq`; an earlier release's set is read from its file.
 
+**Drawing N worlds from a set.** `-worldsetdraw F N [BASE]` prints the draw and nothing else, one line a
+world: `draw`, `member`, `seed`, `coverageWeight`, tab-separated under a header, F a carried set's name or a
+file. Each line is one run, `-worldset F -worldindex <member> -seed <seed>`; seeds count up from BASE
+(default 1), so two draws whose bases are N apart share no world.
+
+```
+market_sim.exe -worldsetdraw 0.25.2-nasdaq 128 > draw.tsv
+```
+
+A member's share of N is in proportion to its `coverageWeight` (largest remainders), so the draw's pool is
+the weighted pool the set was scored as. Use this allotment, not one world a member: on the 0.25.2 Nasdaq
+set, over 44 held-out statistics, one world a member puts a draw's mean up to 1.1 of its own sampling
+error from the weighted pool, and a world guaranteed to every member up to 0.9; by weight alone it stays
+under 0.15. At 128 worlds 77 of the 79 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
+the count costs, a sampling error 1.4 times larger, and draws 51 members.
+
 **How to read a ranking across the set.** Run the strategy on every member and rank it on each.
 A ranking that holds across every member is the claim the set exists to support: it holds across
 every world consistent with the record, which is stronger than holding on the one path history
