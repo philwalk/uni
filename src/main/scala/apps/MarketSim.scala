@@ -613,6 +613,9 @@ object MarketSim:
     "              ;   -legbreaksize S in log return starts the next session, spread evenly over",
     "              ;   -legbreakdays N sessions (default 10) and bought back evenly over -legbreakback M",
     "              ;   (default 75); the sessions whole, at least 1 while on.  0 = off, bit-identical",
+    "-earlybreakdepth D ; THE EARLY BREAK: a second break of the same form beside the first-leg break,",
+    "              ;   with its own state: a sale of -earlybreaksize S over -earlybreakdays N sessions",
+    "              ;   (default 5), bought back over -earlybreakback M (default 12).  0 = off, bit-identical",
     "-stressadapt M ; the equity spiral's SCALE speed: the EWMA weight on ret^2 that standardizes",
     "              ;   the decline the spiral's stress index reads.  0.005, a ~140-session memory,",
     "              ;   reads a persistently volatile stretch as continuous stress; faster lets the",
@@ -1727,6 +1730,15 @@ object MarketSim:
                             // depth is 0.
                             legBreakDepth: Double = 0.0, legBreakSize: Double = 0.0,
                             legBreakDays: Double = 10.0, legBreakBack: Double = 75.0,
+                            // THE EARLY BREAK: a second break of the same form beside the first-leg break,
+                            // with its own state, fired at a shallow depth and bought back within weeks, so
+                            // the corrections of 10% form as quickly as the record's while the first-leg
+                            // break keeps the declines of 20% the length it gives them.  The two orders add.
+                            // No draw is consumed.  On while the depth is above 0 (0 is bit-identical); the
+                            // sessions are whole (the fraction dropped) and at least 1 while on, 5 and 12
+                            // their off values, inert like the size while the depth is 0.
+                            earlyBreakDepth: Double = 0.0, earlyBreakSize: Double = 0.0,
+                            earlyBreakDays: Double = 5.0, earlyBreakBack: Double = 12.0,
                             // THE BREAKEVEN PREMIUM (item 60): the sd per sqrt-year, decimal, of the
                             // innovation of the premium the market's ten-year breakeven carries over its
                             // inflation expectation, an OU state reverting at `BrkRevert` on its own
@@ -3416,6 +3428,12 @@ object MarketSim:
                  "-legbreakdepth requires -legbreakdays of at least 1 session"),
     w => refused(w.ext.legBreakDepth > 0.0 && (w.ext.legBreakBack.isNaN || w.ext.legBreakBack < 1.0),
                  "-legbreakdepth requires -legbreakback of at least 1 session"),
+    w => nonNegRefusal("-earlybreakdepth", w.ext.earlyBreakDepth),
+    w => nonNegRefusal("-earlybreaksize", w.ext.earlyBreakSize),
+    w => refused(w.ext.earlyBreakDepth > 0.0 && (w.ext.earlyBreakDays.isNaN || w.ext.earlyBreakDays < 1.0),
+                 "-earlybreakdepth requires -earlybreakdays of at least 1 session"),
+    w => refused(w.ext.earlyBreakDepth > 0.0 && (w.ext.earlyBreakBack.isNaN || w.ext.earlyBreakBack < 1.0),
+                 "-earlybreakdepth requires -earlybreakback of at least 1 session"),
     w => nonNegRefusal("-drawdowncap", w.ext.drawdownCap),
     w => refused(!(w.ext.declineVolAttack >= 0.0 && w.ext.declineVolAttack < 1.0), "-declinevolattack is a persistence in [0, 1)"),
     w => nonNegRefusal("-yieldlag", w.ext.yieldLag),
@@ -5660,32 +5678,33 @@ object MarketSim:
         x - c
       else x
 
-  /** THE FIRST-LEG BREAK's state (`WorldExt.legBreakDepth`): the running peak of the log price, the
-    * low since it, whether the decline's first leg is over or its break has fired, and the
-    * sessions of the sale and of the buy-back still to run, whole as the dials truncate. */
-  private final class LegBreak(w: World):
+  /** A BREAK's state (`WorldExt.legBreakDepth`, `WorldExt.earlyBreakDepth`, each with its own): the
+    * running peak of the log price, the low since it, whether the decline's first leg is over or
+    * its break has fired, and the sessions of the sale and of the buy-back still to run, whole as
+    * the dials truncate. */
+  private final class LegBreak(depth: Double, size: Double, daysDial: Double, backDial: Double):
     private var peak = Double.NegativeInfinity
     private var low = 0.0
     private var spent = false
     private var sell = 0
     private var buy = 0
-    private val days = Math.max(w.ext.legBreakDays.toInt, 0)
-    private val back = Math.max(w.ext.legBreakBack.toInt, 0)
+    private val days = Math.max(daysDial.toInt, 0)
+    private val back = Math.max(backDial.toInt, 0)
 
     /** The session's order in log return, before the step's liquidity sizes it, at the log price
       * `logP` the session opens on: a session of the sale, else one of the buy-back, else none;
       * the session the break fires on carries none and the sale starts on the next. */
     def order(logP: Double): Double =
       if sell > 0 then
-        val sale = -w.ext.legBreakSize / days.toDouble
+        val sale = -size / days.toDouble
         sell -= 1
         if sell == 0 then buy = back
         sale
       else if buy > 0 then
         buy -= 1
-        w.ext.legBreakSize / back.toDouble
+        size / back.toDouble
       else
-        if !spent && peak - logP >= w.ext.legBreakDepth then
+        if !spent && peak - logP >= depth then
           sell = days
           spent = true
         0.0
@@ -6354,7 +6373,10 @@ object MarketSim:
     private val boomFade = boomFadeOf(w)
     private val delev = new Deleveraging(w, seed)
     private val over = new Overshoot(w)
-    private val legBreak = new LegBreak(w)
+    private val legBreak =
+      new LegBreak(w.ext.legBreakDepth, w.ext.legBreakSize, w.ext.legBreakDays, w.ext.legBreakBack)
+    private val earlyBreak =
+      new LegBreak(w.ext.earlyBreakDepth, w.ext.earlyBreakSize, w.ext.earlyBreakDays, w.ext.earlyBreakBack)
     // THE BOOM'S VOLATILITY (`boomVol`): the last year's log prices, a ring
     private val boomPast = new Array[Double](if w.ext.boomVol > 0.0 then BoomVolSessions else 0)
     private var boomSeen = 0
@@ -7206,8 +7228,13 @@ object MarketSim:
       val stepInLb =
         if w.ext.legBreakDepth > 0.0 then stepInFb + legBreak.order(eqM.logP) / eqM.liquidity
         else stepInFb
-      retE = eqM.step(perceivedFair, stepInLb)
+      // THE EARLY BREAK (`WorldExt.earlyBreakDepth`): its own sale's or buy-back's session
+      val stepInEb =
+        if w.ext.earlyBreakDepth > 0.0 then stepInLb + earlyBreak.order(eqM.logP) / eqM.liquidity
+        else stepInLb
+      retE = eqM.step(perceivedFair, stepInEb)
       if w.ext.legBreakDepth > 0.0 then legBreak.close(eqM.logP)
+      if w.ext.earlyBreakDepth > 0.0 then earlyBreak.close(eqM.logP)
       // THE GIVE-BACK (`WorldExt.burstBack`): the share by the burst read before this session
       if w.ext.burstBack > 0.0 then
         if burstSlow > 0.0 then
@@ -7215,7 +7242,7 @@ object MarketSim:
           burstOwed = Math.min(Math.max(w.ext.burstBack * (b - 1.0), 0.0), BurstBackCap) * retE
         burstFast = 0.95 * burstFast + 0.05 * retE * retE
         burstSlow += (retE * retE - burstSlow) / 63.0
-      over.record(stepInLb, recessOver, eqM)
+      over.record(stepInEb, recessOver, eqM)
       recessOver = 0.0
       if w.ext.ampWhole > 0.0 then
         // the amplifier's states stepped again from their values before the session, on the loss
@@ -19035,6 +19062,7 @@ object MarketSim:
     ("declineVolHalf", "5"), ("drawdownVol", "0"), ("declineVolAttack", "0"), ("yieldAnchor", "0"),
     ("termPress", "0"), ("cycleVol", "0"), ("burstBack", "0"),
     ("legBreakDepth", "0"), ("legBreakSize", "0"), ("legBreakDays", "10"), ("legBreakBack", "75"),
+    ("earlyBreakDepth", "0"), ("earlyBreakSize", "0"), ("earlyBreakDays", "5"), ("earlyBreakBack", "12"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
@@ -19147,6 +19175,9 @@ object MarketSim:
     val (breakSize, breakDays, breakBack) =
       if w.ext.legBreakDepth > 0.0 then (w.ext.legBreakSize, w.ext.legBreakDays, w.ext.legBreakBack)
       else (0.0, 10.0, 75.0)
+    val (earlySize, earlyDays, earlyBack) =
+      if w.ext.earlyBreakDepth > 0.0 then (w.ext.earlyBreakSize, w.ext.earlyBreakDays, w.ext.earlyBreakBack)
+      else (0.0, 5.0, 12.0)
     val attack = if w.ext.declineVol > 0.0 || w.ext.drawdownVol > 0.0 then w.ext.declineVolAttack else 0.0
     val half = if w.ext.declineVol > 0.0 then w.ext.declineVolHalf else 5.0
     // THE ROW 65 KEYS (the recession's probes, the linear vol answer's searched dials), each beside
@@ -19163,6 +19194,11 @@ object MarketSim:
       (Vector("legBreakDepth"), "legBreakSize", breakSize, 0.0),
       (Vector("legBreakSize", "legBreakDepth"), "legBreakDays", breakDays, 10.0),
       (Vector("legBreakDays", "legBreakSize", "legBreakDepth"), "legBreakBack", breakBack, 75.0),
+      (Vector("legBreakBack", "legBreakDays", "legBreakSize", "legBreakDepth", "burstBack", "overshoot"),
+       "earlyBreakDepth", w.ext.earlyBreakDepth, 0.0),
+      (Vector("earlyBreakDepth"), "earlyBreakSize", earlySize, 0.0),
+      (Vector("earlyBreakSize", "earlyBreakDepth"), "earlyBreakDays", earlyDays, 5.0),
+      (Vector("earlyBreakDays", "earlyBreakSize", "earlyBreakDepth"), "earlyBreakBack", earlyBack, 12.0),
       (Vector("sectorDriftHalf"), "sectorChase", w.ext.sectorChase, 0.0),
       (Vector("sectorChase", "sectorDriftHalf"), "sectorLevelHalf", w.ext.sectorLevelHalf, 0.0),
       (Vector("sectorLevelHalf", "sectorChase", "sectorDriftHalf"), "sectorFlow", w.ext.sectorFlow, 0.0),
@@ -20209,6 +20245,8 @@ $body
     var termPress = dw.ext.termPress; var cycleVol = dw.ext.cycleVol; var burstBack = dw.ext.burstBack
     var legBreakDepth = dw.ext.legBreakDepth; var legBreakSize = dw.ext.legBreakSize
     var legBreakDays = dw.ext.legBreakDays; var legBreakBack = dw.ext.legBreakBack
+    var earlyBreakDepth = dw.ext.earlyBreakDepth; var earlyBreakSize = dw.ext.earlyBreakSize
+    var earlyBreakDays = dw.ext.earlyBreakDays; var earlyBreakBack = dw.ext.earlyBreakBack
     var brkVol = dw.ext.brkVol; var brkNominal = dw.ext.brkNominal
     var discountYield = dw.ext.discountYield; var cpiNoiseLevel = dw.ext.cpiNoiseLevel
     var policyGrowth = dw.ext.policyGrowth; var yieldBeta = dw.ext.yieldBeta
@@ -20406,6 +20444,10 @@ $body
       case "-legbreaksize" => legBreakSize = numOr("-legbreaksize", consumeNext)
       case "-legbreakdays" => legBreakDays = numOr("-legbreakdays", consumeNext)
       case "-legbreakback" => legBreakBack = numOr("-legbreakback", consumeNext)
+      case "-earlybreakdepth" => earlyBreakDepth = numOr("-earlybreakdepth", consumeNext)
+      case "-earlybreaksize" => earlyBreakSize = numOr("-earlybreaksize", consumeNext)
+      case "-earlybreakdays" => earlyBreakDays = numOr("-earlybreakdays", consumeNext)
+      case "-earlybreakback" => earlyBreakBack = numOr("-earlybreakback", consumeNext)
       case "-brkvol"     => brkVol = numOr("-brkvol", consumeNext)
       case "-brknominal" => brkNominal = numOr("-brknominal", consumeNext)
       case "-discountyield" => discountYield = numOr("-discountyield", consumeNext)
@@ -20614,6 +20656,8 @@ $body
                                  sectorIdioFlat = sectorIdioFlat, sectorBetaNoise = sectorBetaNoise,
                                  legBreakDepth = legBreakDepth, legBreakSize = legBreakSize,
                                  legBreakDays = legBreakDays, legBreakBack = legBreakBack,
+                                 earlyBreakDepth = earlyBreakDepth, earlyBreakSize = earlyBreakSize,
+                                 earlyBreakDays = earlyBreakDays, earlyBreakBack = earlyBreakBack,
                                  termPress = termPress, cycleVol = cycleVol, burstBack = burstBack, brkVol = brkVol, brkNominal = brkNominal,
                                  discountYield = discountYield, cpiNoiseLevel = cpiNoiseLevel,
                                  policyGrowth = policyGrowth, yieldBeta = yieldBeta,

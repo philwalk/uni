@@ -287,6 +287,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // `verdictChannels.sector` the same four then; `world` holds `legBreakDepth`, `legBreakSize`,
 // `legBreakDays` and `legBreakBack` only while the break is on. A file with them off is
 // byte-identical to the file before them.
+// Within 32: THE EARLY BREAK. `world` holds `earlyBreakDepth`, `earlyBreakSize`, `earlyBreakDays`
+// and `earlyBreakBack` only while the early break is on, after the first-leg break's keys. A file
+// with it off is byte-identical to the file before it.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -447,9 +450,9 @@ const BEAR_SESSIONS: usize = 252;
 const BEAR_DRAWDOWN: (f64, f64) = (0.05, 0.15);
 const BEAR_YEAR_LOSS: f64 = 0.10;
 
-/// THE FIRST-LEG BREAK's state (`World::leg_break_depth`): the running peak of the log price, the
-/// low since it, whether the decline's first leg is over or its break has fired, and the
-/// sessions of the sale and of the buy-back still to run.
+/// A BREAK's state (`World::leg_break_depth`, `World::early_break_depth`, each with its own): the
+/// running peak of the log price, the low since it, whether the decline's first leg is over or
+/// its break has fired, and the sessions of the sale and of the buy-back still to run.
 struct LegBreak {
     peak: f64,
     low: f64,
@@ -471,20 +474,22 @@ impl LegBreak {
 
     /// The session's order in log return, before the step's liquidity sizes it, at the log price
     /// `log_p` the session opens on: a session of the sale, else one of the buy-back, else none;
-    /// the session the break fires on carries none and the sale starts on the next.
-    fn order(&mut self, w: &World, log_p: f64) -> f64 {
-        let (days, back) = (w.leg_break_days as usize, w.leg_break_back as usize);
+    /// the session the break fires on carries none and the sale starts on the next. `v` is the
+    /// break's depth, size, sale sessions and buy-back sessions.
+    fn order(&mut self, v: (f64, f64, f64, f64), log_p: f64) -> f64 {
+        let (depth, size) = (v.0, v.1);
+        let (days, back) = (v.2 as usize, v.3 as usize);
         if self.sell > 0 {
             self.sell -= 1;
             if self.sell == 0 {
                 self.buy = back;
             }
-            -w.leg_break_size / days as f64
+            -size / days as f64
         } else if self.buy > 0 {
             self.buy -= 1;
-            w.leg_break_size / back as f64
+            size / back as f64
         } else {
-            if !self.spent && self.peak - log_p >= w.leg_break_depth {
+            if !self.spent && self.peak - log_p >= depth {
                 self.sell = days;
                 self.spent = true;
             }
@@ -799,7 +804,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 188] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 192] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -881,6 +886,20 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 188] = [
         refused(
             w.leg_break_depth > 0.0 && (w.leg_break_back.is_nan() || w.leg_break_back < 1.0),
             "-legbreakdepth requires -legbreakback of at least 1 session",
+        )
+    },
+    |w| non_neg_refusal("-earlybreakdepth", w.early_break_depth),
+    |w| non_neg_refusal("-earlybreaksize", w.early_break_size),
+    |w| {
+        refused(
+            w.early_break_depth > 0.0 && (w.early_break_days.is_nan() || w.early_break_days < 1.0),
+            "-earlybreakdepth requires -earlybreakdays of at least 1 session",
+        )
+    },
+    |w| {
+        refused(
+            w.early_break_depth > 0.0 && (w.early_break_back.is_nan() || w.early_break_back < 1.0),
+            "-earlybreakdepth requires -earlybreakback of at least 1 session",
         )
     },
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
@@ -1593,6 +1612,10 @@ pub fn default_world() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1811,6 +1834,10 @@ fn v0_19_2() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1972,6 +1999,10 @@ fn v0_24_1() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3075,6 +3106,10 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3981,6 +4016,10 @@ fn v0_23_0() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4180,6 +4219,10 @@ fn v0_22_1() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4381,6 +4424,10 @@ fn v0_22_0() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4582,6 +4629,10 @@ fn v0_21_0() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4783,6 +4834,10 @@ fn v0_20_0() -> World {
         leg_break_size: 0.0,
         leg_break_days: 10.0,
         leg_break_back: 75.0,
+        early_break_depth: 0.0,
+        early_break_size: 0.0,
+        early_break_days: 5.0,
+        early_break_back: 12.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5876,6 +5931,16 @@ pub struct World {
     pub leg_break_size: f64,
     pub leg_break_days: f64,
     pub leg_break_back: f64,
+    /// THE EARLY BREAK: a second break of the same form beside the first-leg break, with its own
+    /// state, fired at a shallow depth and bought back within weeks, so the corrections of 10%
+    /// form as quickly as the record's while the first-leg break keeps the declines of 20% the
+    /// length it gives them. The two orders add. No draw is consumed. On while the depth is above
+    /// 0 (0 is bit-identical); the sessions are whole (the fraction dropped) and at least 1 while
+    /// on, 5 and 12 their off values, inert like the size while the depth is 0.
+    pub early_break_depth: f64,
+    pub early_break_size: f64,
+    pub early_break_days: f64,
+    pub early_break_back: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -9968,6 +10033,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     let mut burst_slow = 0.0f64;
     let mut burst_owed = 0.0f64;
     let mut leg_break = LegBreak::new();
+    let mut early_break = LegBreak::new();
     // THE BOOM'S VOLATILITY (`boom_vol`): the last year's log prices, a ring
     let mut boom_past: Vec<f64> = if w.boom_vol > 0.0 {
         Vec::with_capacity(BOOM_VOL_SESSIONS)
@@ -11364,13 +11430,34 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         };
         // THE FIRST-LEG BREAK (`leg_break_depth`): the sale's or the buy-back's session
         let step_in = if w.leg_break_depth > 0.0 {
-            step_in + leg_break.order(w, eq_m.log_p) / eq_m.liquidity()
+            let v = (
+                w.leg_break_depth,
+                w.leg_break_size,
+                w.leg_break_days,
+                w.leg_break_back,
+            );
+            step_in + leg_break.order(v, eq_m.log_p) / eq_m.liquidity()
+        } else {
+            step_in
+        };
+        // THE EARLY BREAK (`early_break_depth`): its own sale's or buy-back's session
+        let step_in = if w.early_break_depth > 0.0 {
+            let v = (
+                w.early_break_depth,
+                w.early_break_size,
+                w.early_break_days,
+                w.early_break_back,
+            );
+            step_in + early_break.order(v, eq_m.log_p) / eq_m.liquidity()
         } else {
             step_in
         };
         let ret_e = eq_m.step(perceived_fair, step_in);
         if w.leg_break_depth > 0.0 {
             leg_break.close(eq_m.log_p);
+        }
+        if w.early_break_depth > 0.0 {
+            early_break.close(eq_m.log_p);
         }
         // THE GIVE-BACK (`burst_back`): the share by the burst read before this session
         if w.burst_back > 0.0 {
@@ -34050,6 +34137,11 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     } else {
         (0.0, 10.0, 75.0)
     };
+    let early_break = if w.early_break_depth > 0.0 {
+        (w.early_break_size, w.early_break_days, w.early_break_back)
+    } else {
+        (0.0, 5.0, 12.0)
+    };
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -34098,6 +34190,37 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             "legBreakBack",
             leg_break.2,
             75.0,
+        ),
+        (
+            &[
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "earlyBreakDepth",
+            w.early_break_depth,
+            0.0,
+        ),
+        (
+            &["earlyBreakDepth"][..],
+            "earlyBreakSize",
+            early_break.0,
+            0.0,
+        ),
+        (
+            &["earlyBreakSize", "earlyBreakDepth"][..],
+            "earlyBreakDays",
+            early_break.1,
+            5.0,
+        ),
+        (
+            &["earlyBreakDays", "earlyBreakSize", "earlyBreakDepth"][..],
+            "earlyBreakBack",
+            early_break.2,
+            12.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
         (
@@ -35420,6 +35543,10 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("legBreakSize", "0"),
     ("legBreakDays", "10"),
     ("legBreakBack", "75"),
+    ("earlyBreakDepth", "0"),
+    ("earlyBreakSize", "0"),
+    ("earlyBreakDays", "5"),
+    ("earlyBreakBack", "12"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -36500,6 +36627,10 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut leg_break_size = dw.leg_break_size;
     let mut leg_break_days = dw.leg_break_days;
     let mut leg_break_back = dw.leg_break_back;
+    let mut early_break_depth = dw.early_break_depth;
+    let mut early_break_size = dw.early_break_size;
+    let mut early_break_days = dw.early_break_days;
+    let mut early_break_back = dw.early_break_back;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -36786,6 +36917,10 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-legbreaksize" => leg_break_size = req_f64(&mut it, "-legbreaksize"),
             "-legbreakdays" => leg_break_days = req_f64(&mut it, "-legbreakdays"),
             "-legbreakback" => leg_break_back = req_f64(&mut it, "-legbreakback"),
+            "-earlybreakdepth" => early_break_depth = req_f64(&mut it, "-earlybreakdepth"),
+            "-earlybreaksize" => early_break_size = req_f64(&mut it, "-earlybreaksize"),
+            "-earlybreakdays" => early_break_days = req_f64(&mut it, "-earlybreakdays"),
+            "-earlybreakback" => early_break_back = req_f64(&mut it, "-earlybreakback"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -37106,6 +37241,10 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         leg_break_size,
         leg_break_days,
         leg_break_back,
+        early_break_depth,
+        early_break_size,
+        early_break_days,
+        early_break_back,
         belief_leak,
         slow_share,
         slow_vol,
@@ -41761,6 +41900,32 @@ mod contract_tests {
             (b.len() + absent_optional(&b)) * 2,
             "nothing injected but the optional keys the body leaves out"
         );
+    }
+
+    /// The early break's keys are optional: a member without them loads them off (0, 0, 5, 12),
+    /// a member with them loads them as written, nothing else injected.
+    #[test]
+    fn the_early_break_keys_load_either_way() {
+        let d = default_world();
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let off = world_set_flags(&member_file(&world_json_body(&d)), "f.json", 0).expect("loads");
+        let mut on = d;
+        on.early_break_depth = 0.05;
+        on.early_break_size = 0.04;
+        on.early_break_days = 6.0;
+        on.early_break_back = 15.0;
+        let b = world_json_body(&on);
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        for (k, absent, written) in [
+            ("-earlybreakdepth", "0", 0.05),
+            ("-earlybreaksize", "0", 0.04),
+            ("-earlybreakdays", "5", 6.0),
+            ("-earlybreakback", "12", 15.0),
+        ] {
+            assert_eq!(pair(&off, k).as_deref(), Some(absent), "{k}");
+            assert_eq!(pair(&got, k).as_deref(), Some(ef(written).as_str()), "{k}");
+        }
+        assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
     }
 
     /// THE ROW 65 PROBES' KEYS (`recessStep`, `recessSteps`): absent from every frozen world's
@@ -50196,6 +50361,48 @@ mod valuation_cycle_tests {
             (|w: &mut World| w.leg_break_days = 0.5) as fn(&mut World),
             |w| w.leg_break_back = 0.0,
             |w| w.leg_break_size = -0.1,
+        ] {
+            let mut w = on;
+            bad(&mut w);
+            assert!(world_domain_refusal(&w).is_some());
+        }
+    }
+
+    /// The early break: off in every published recipe, inert while its depth is 0 and its keys
+    /// unwritten then; on it moves the path and the digest; a session count under 1 or a
+    /// negative size is refused.
+    #[test]
+    fn the_early_break_is_a_second_break_with_its_own_dials() {
+        for (n, w, _) in recipes() {
+            if n.starts_with("0.25.1-") || n == "0.25.2-sp500" {
+                assert!(w.early_break_depth == 0.0, "{n}");
+            }
+        }
+        let (_, w, _) = recipes()
+            .into_iter()
+            .find(|(n, _, _)| *n == "0.25.1-nasdaq")
+            .expect("the Nasdaq recipe");
+        let mut inert = w;
+        inert.early_break_size = 0.04;
+        inert.early_break_days = 3.0;
+        inert.early_break_back = 20.0;
+        assert!(
+            simulate(&w, 3, DEFAULT_SEED).price == simulate(&inert, 3, DEFAULT_SEED).price,
+            "inert while the depth is 0"
+        );
+        assert_eq!(world_json_body(&w), world_json_body(&inert));
+        let mut on = w;
+        on.early_break_depth = 0.05;
+        on.early_break_size = 0.04;
+        on.early_break_days = 6.0;
+        on.early_break_back = 15.0;
+        assert!(world_domain_refusal(&on).is_none());
+        assert!(simulate(&w, 3, DEFAULT_SEED).price != simulate(&on, 3, DEFAULT_SEED).price);
+        assert_ne!(world_digest(&on), world_digest(&w));
+        for bad in [
+            (|w: &mut World| w.early_break_days = 0.5) as fn(&mut World),
+            |w| w.early_break_back = 0.0,
+            |w| w.early_break_size = -0.1,
         ] {
             let mut w = on;
             bad(&mut w);

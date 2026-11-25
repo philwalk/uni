@@ -1943,6 +1943,13 @@ How it is read:
   dropped), at least 1 while the break is on; inert while the depth is 0. Searched, 3-30 | 10 | |
   `-legbreakback` | the buy-back's sessions, whole, at least 1 while the break is on; inert while the depth
   is 0. Searched, 20-250 | 75 | |
+  `-earlybreakdepth` | THE EARLY BREAK: a second break of the same form beside the first-leg break, with its
+  own state and its own four dials, fired at a shallow depth and bought back within weeks: the corrections of
+  10% form as quickly as the record's while the first-leg break keeps the declines of 20% their length. The
+  two orders add. Takes no draw. 0 is off and bit-identical; the four keys are written only when on, after the
+  first-leg break's. Not searched | 0 | | `-earlybreaksize` | the early sale in log return; inert while the
+  depth is 0 | 0 | | `-earlybreakdays` | the early sale's sessions, whole, at least 1 while on | 5 | |
+  `-earlybreakback` | the early buy-back's sessions, whole, at least 1 while on | 12 | |
   `-recesslen` | the recession's length in years; the
   recovery leg regains `-recessrecover` of the fall over twice this | 1.5 | | `-recessrecover` | the share
   of the recession's fall regained; the rest is permanent | 0.5 | | `-recessnews` | the news channel's event

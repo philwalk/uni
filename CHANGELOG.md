@@ -19,6 +19,15 @@ reached as `./0.25.2-nasdaq`. `-worldsetdump NAME` prints a carried set's file a
 and `coverageWeight`s. A client installing the published crate or jar can now pin the set its release shipped with.
 The two files add about 0.95 MB to the binary. Both twins.
 
+**The early break.** A second break of the first-leg break's form, with its own state and four dials, off by
+default and bit-identical off: `-earlybreakdepth D` fires a sale of `-earlybreaksize` in log return when the log
+drawdown from the running peak first reaches D on a decline's first leg, spread over `-earlybreakdays` sessions
+(default 5) and bought back over `-earlybreakback` (default 12); the two breaks' orders add and neither takes a
+draw. Fired at 5% beside a first-leg break at half its size, the Nasdaq corrections of 10% run a median 38 sessions
+peak to trough against 53 (the record's 20) with the declines of 20% and the 10-month-average timing row where they
+were. The four keys are written in a world's block only while it is on, after the first-leg break's, and are not
+searched. Both twins.
+
 **A draw of N worlds from a set.** `-worldsetdraw F N [BASE]` prints one line a world (`draw`, `member`, `seed`,
 `coverageWeight`) for the set F, a carried name or a file, each member's share of N in proportion to its
 `coverageWeight` so the draw is the weighted pool the set was scored as; each line is the run `-worldset F
