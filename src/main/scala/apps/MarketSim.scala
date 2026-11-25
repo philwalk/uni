@@ -2958,8 +2958,9 @@ object MarketSim:
     * relative cycle at its adopted values, which the Nasdaq recipes before it carry off,
     * `rateSpeed` 10, and `volPull` and `policyGrowth` off; then two steps taken by every member of
     * its set: eight dials on the set's excess over the floor, and nine that bring `up-day share %`
-    * back to the record (`newsRate` 2.51, `drift` 0.146, `bearNews` 0.84, `newsRevert` 0.81).  The
-    * set's numbers are the CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
+    * back to the record (`newsRate` 2.51, `drift` 0.146, `bearNews` 0.84, `newsRevert` 0.81), and the
+    * early break (`earlyBreakDepth` 0.05, `earlyBreakSize` 0.04) beside the first-leg break at half its
+    * size.  The set's numbers are the CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
     *
     * `0.25.2-sp500` (2026-11-21): the 0.25.1 S&P recipe re-solved locally on the excess over the
     * floor with the equity amplifier's four dials (`ampFast` 0.38 at a half-life of 3.8 sessions,
@@ -3033,10 +3034,10 @@ object MarketSim:
                     slowVol = 1.1438305, slowLev = 1.364523, slowPerm = 0.40740481, slowBeta = 0.70149008,
                     inflSize = 0.044597471, rateSpeed = 10.0, discount = 7.6259548, discountRef = 11.390231,
                     margin = 0.0051392599,
-                    ext = nq.ext.copy(brkVol = 0.0026249926, termVol = 0.0056575383, cpiNoise = 0.0052621177, ampFastHalf = 5.3529467, ampEquity = 0.78824948, ampFast = 0.29546451, ampWhole = 0.069794915,
+                    ext = nq.ext.copy(earlyBreakSize = 0.04, earlyBreakDepth = 0.05, brkVol = 0.0026249926, termVol = 0.0056575383, cpiNoise = 0.0052621177, ampFastHalf = 5.3529467, ampEquity = 0.78824948, ampFast = 0.29546451, ampWhole = 0.069794915,
                                       boomVol = 0.41964468, boomVolLo = 0.20166656, boomVolHi = 0.51573768,
                                       bearNews = 0.84279286, bearFlip = 1.0,
-                                      legBreakDepth = 0.15726402, legBreakSize = 0.036744366,
+                                      legBreakDepth = 0.15726402, legBreakSize = 0.018372183,
                                       legBreakDays = 9.4001721, legBreakBack = 56.434601, crowdAdjust = 3.8144584,
                                       termPremium = 0.090900889, deflProb = 0.094658462, deflSize = 0.05947128, spikeRate = 0.10398699,
                                       spikeNeg = 0.83416994, spikeSize = 0.08, termPress = 0.53388627,

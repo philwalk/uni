@@ -2730,8 +2730,9 @@ fn recipe_0252_sp500(mut w: World) -> World {
 /// (`sat_cycle_0245`), which the Nasdaq recipes before it carry off, `rate_speed` 10, and
 /// `vol_pull` and `policy_growth` off; then two steps taken by every member of its set: eight
 /// dials on the set's excess over the floor, and nine that bring `up-day share %` back to the
-/// record (`news_rate` 2.51, `drift` 0.146, `bear_news` 0.84, `news_revert` 0.81). Every dial
-/// the member carries is named below. The set's numbers are the CHANGELOG's.
+/// record (`news_rate` 2.51, `drift` 0.146, `bear_news` 0.84, `news_revert` 0.81), and the early
+/// break (`early_break_depth` 0.05, `early_break_size` 0.04) beside the first-leg break at half
+/// its size. Every dial the member carries is named below. The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
@@ -2784,7 +2785,7 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.recess_shape = 0.78059977;
     w.overshoot = 0.96006323;
     w.leg_break_depth = 0.15726402;
-    w.leg_break_size = 0.036744366;
+    w.leg_break_size = 0.018372183;
     w.leg_break_days = 9.4001721;
     w.leg_break_back = 56.434601;
     w.overshoot_rate = 0.2215573;
@@ -2858,6 +2859,8 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.cpi_noise = 0.0052621177;
     w.term_vol = 0.0056575383;
     w.brk_vol = 0.0026249926;
+    w.early_break_depth = 0.05;
+    w.early_break_size = 0.04;
     w
 }
 
