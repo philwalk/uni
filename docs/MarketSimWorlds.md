@@ -1950,6 +1950,11 @@ How it is read:
   first-leg break's. Not searched | 0 | | `-earlybreaksize` | the early sale in log return; inert while the
   depth is 0 | 0 | | `-earlybreakdays` | the early sale's sessions, whole, at least 1 while on | 5 | |
   `-earlybreakback` | the early buy-back's sessions, whole, at least 1 while on | 12 | |
+  `-skewbearcut` | THE SKEW'S BEAR CUT: `-noiseskew` scaled by max(0, 1 - K x bear), `bear` the bear state's
+  own variable, so the body is skewed in ordinary markets and symmetric once the bear state has run 1/K of its
+  way: down days larger than up days over the whole record without more up days inside a bear market. The
+  shock stays mean zero and unit variance; the skew's stream is drawn as before. 0 is off and bit-identical;
+  inert while `-noiseskew` is 0; the key is written only when on, after the early break's. Not searched | 0 | |
   `-recesslen` | the recession's length in years; the
   recovery leg regains `-recessrecover` of the fall over twice this | 1.5 | | `-recessrecover` | the share
   of the recession's fall regained; the rest is permanent | 0.5 | | `-recessnews` | the news channel's event

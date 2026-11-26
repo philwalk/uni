@@ -19,6 +19,13 @@ reached as `./0.25.2-nasdaq`. `-worldsetdump NAME` prints a carried set's file a
 and `coverageWeight`s. A client installing the published crate or jar can now pin the set its release shipped with.
 The two files add about 0.95 MB to the binary. Both twins.
 
+**The skew's bear cut.** One dial, off by default and bit-identical off: `-skewbearcut K` scales the skewed
+body's skew (`-noiseskew`) by max(0, 1 - K x the bear state), so daily shocks are skewed in ordinary markets and
+symmetric once the bear state has run 1/K of its way. A larger skew then widens the gap between down-day and
+up-day size over the whole record without raising the up-day share inside a bear market. The shock stays mean
+zero and unit variance and takes the draws it took. The key is written in a world's block only while it is on,
+after the early break's, and is not searched. Both twins.
+
 **The early break.** A second break of the first-leg break's form, with its own state and four dials, off by
 default and bit-identical off: `-earlybreakdepth D` fires a sale of `-earlybreaksize` in log return when the log
 drawdown from the running peak first reaches D on a decline's first leg, spread over `-earlybreakdays` sessions

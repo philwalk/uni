@@ -616,6 +616,8 @@ object MarketSim:
     "-earlybreakdepth D ; THE EARLY BREAK: a second break of the same form beside the first-leg break,",
     "              ;   with its own state: a sale of -earlybreaksize S over -earlybreakdays N sessions",
     "              ;   (default 5), bought back over -earlybreakback M (default 12).  0 = off, bit-identical",
+    "-skewbearcut K ; THE SKEW'S BEAR CUT: -noiseskew scaled by max(0, 1 - K x the bear state), the body",
+    "              ;   symmetric once the bear state has run 1/K of its way.  0 = off, bit-identical",
     "-stressadapt M ; the equity spiral's SCALE speed: the EWMA weight on ret^2 that standardizes",
     "              ;   the decline the spiral's stress index reads.  0.005, a ~140-session memory,",
     "              ;   reads a persistently volatile stretch as continuous stress; faster lets the",
@@ -1739,6 +1741,13 @@ object MarketSim:
                             // their off values, inert like the size while the depth is 0.
                             earlyBreakDepth: Double = 0.0, earlyBreakSize: Double = 0.0,
                             earlyBreakDays: Double = 5.0, earlyBreakBack: Double = 12.0,
+                            // THE SKEW'S BEAR CUT: the skewed body's skew (`noiseSkew`) scaled by
+                            // max(0, 1 - skewBearCut * bear), `bear` the bear state's own variable, so the body is skewed
+                            // in ordinary markets and symmetric once the bear state has run 1 / skewBearCut of its way.
+                            // The shock stays mean zero and unit variance, the skew's stream drawn as before.  On while
+                            // above 0 and `noiseSkew` is (0 is bit-identical); the bear state then runs whether or not
+                            // its own dials are on.
+                            skewBearCut: Double = 0.0,
                             // THE BREAKEVEN PREMIUM (item 60): the sd per sqrt-year, decimal, of the
                             // innovation of the premium the market's ten-year breakeven carries over its
                             // inflation expectation, an OU state reverting at `BrkRevert` on its own
@@ -3435,6 +3444,7 @@ object MarketSim:
                  "-earlybreakdepth requires -earlybreakdays of at least 1 session"),
     w => refused(w.ext.earlyBreakDepth > 0.0 && (w.ext.earlyBreakBack.isNaN || w.ext.earlyBreakBack < 1.0),
                  "-earlybreakdepth requires -earlybreakback of at least 1 session"),
+    w => nonNegRefusal("-skewbearcut", w.ext.skewBearCut),
     w => nonNegRefusal("-drawdowncap", w.ext.drawdownCap),
     w => refused(!(w.ext.declineVolAttack >= 0.0 && w.ext.declineVolAttack < 1.0), "-declinevolattack is a persistence in [0, 1)"),
     w => nonNegRefusal("-yieldlag", w.ext.yieldLag),
@@ -6383,7 +6393,9 @@ object MarketSim:
     private var boomSeen = 0
     private var boomAt = 0
     // THE BEAR STATE (`bearNews`, `bearFlip`): the last year's log prices, a ring, and the peak
-    private val bearOn = w.ext.bearNews > 0.0 || w.ext.bearFlip > 0.0
+    private val skewCut = w.ext.skewBearCut > 0.0 && w.noiseSkew > 0.0
+    private val bearOn = w.ext.bearNews > 0.0 || w.ext.bearFlip > 0.0 || skewCut
+    private var bearNow = 0.0
     private val bearPast = new Array[Double](if bearOn then BearSessions else 0)
     private var bearSeen = 0
     private var bearAt = 0
@@ -6642,6 +6654,7 @@ object MarketSim:
             math.max(0.0, math.min(1.0, (bearPeak - eqM.logP - BearDrawdown._1) / (BearDrawdown._2 - BearDrawdown._1))) *
               math.max(0.0, math.min(1.0, (old - eqM.logP) / BearYearLoss))
         else 0.0
+      bearNow = bear
       newsJ = 0.0; jumpNow = 0.0
       if w.newsRate > 0.0 then
         val pNews0 =
@@ -6967,7 +6980,13 @@ object MarketSim:
       val z       = rng.randn()
       // THE SKEWED BODY (see `noiseSkew`): the noise's own shock; the state below keeps reading
       // `z`, the normal it is built on.  The off branch draws nothing.
-      val zBody   = if w.noiseSkew > 0.0 then skewedShock(z, skewRng.randn(), w.noiseSkew, skewA, skewB) else z
+      // THE SKEW'S BEAR CUT (`WorldExt.skewBearCut`): the skew scaled down by the bear state
+      val zBody   =
+        if skewCut then
+          val d = w.noiseSkew * Math.max(1.0 - w.ext.skewBearCut * bearNow, 0.0)
+          skewedShock(z, skewRng.randn(), d, Math.sqrt(1.0 - d * d), Math.sqrt(1.0 - 2.0 * d * d / math.Pi))
+        else if w.noiseSkew > 0.0 then skewedShock(z, skewRng.randn(), w.noiseSkew, skewA, skewB)
+        else z
       // Level-preserving, the same convention `volNorm` applies to the vol state: g is centred at
       // minus its own stationary variance, so the noise's VARIANCE is what it was and the dial
       // buys shape rather than volatility.
@@ -19064,6 +19083,7 @@ object MarketSim:
     ("termPress", "0"), ("cycleVol", "0"), ("burstBack", "0"),
     ("legBreakDepth", "0"), ("legBreakSize", "0"), ("legBreakDays", "10"), ("legBreakBack", "75"),
     ("earlyBreakDepth", "0"), ("earlyBreakSize", "0"), ("earlyBreakDays", "5"), ("earlyBreakBack", "12"),
+    ("skewBearCut", "0"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
@@ -19200,6 +19220,8 @@ object MarketSim:
       (Vector("earlyBreakDepth"), "earlyBreakSize", earlySize, 0.0),
       (Vector("earlyBreakSize", "earlyBreakDepth"), "earlyBreakDays", earlyDays, 5.0),
       (Vector("earlyBreakDays", "earlyBreakSize", "earlyBreakDepth"), "earlyBreakBack", earlyBack, 12.0),
+      (Vector("earlyBreakBack", "legBreakBack", "legBreakDays", "legBreakSize", "legBreakDepth", "burstBack", "overshoot"),
+       "skewBearCut", w.ext.skewBearCut, 0.0),
       (Vector("sectorDriftHalf"), "sectorChase", w.ext.sectorChase, 0.0),
       (Vector("sectorChase", "sectorDriftHalf"), "sectorLevelHalf", w.ext.sectorLevelHalf, 0.0),
       (Vector("sectorLevelHalf", "sectorChase", "sectorDriftHalf"), "sectorFlow", w.ext.sectorFlow, 0.0),
@@ -20248,6 +20270,7 @@ $body
     var legBreakDays = dw.ext.legBreakDays; var legBreakBack = dw.ext.legBreakBack
     var earlyBreakDepth = dw.ext.earlyBreakDepth; var earlyBreakSize = dw.ext.earlyBreakSize
     var earlyBreakDays = dw.ext.earlyBreakDays; var earlyBreakBack = dw.ext.earlyBreakBack
+    var skewBearCut = dw.ext.skewBearCut
     var brkVol = dw.ext.brkVol; var brkNominal = dw.ext.brkNominal
     var discountYield = dw.ext.discountYield; var cpiNoiseLevel = dw.ext.cpiNoiseLevel
     var policyGrowth = dw.ext.policyGrowth; var yieldBeta = dw.ext.yieldBeta
@@ -20449,6 +20472,7 @@ $body
       case "-earlybreaksize" => earlyBreakSize = numOr("-earlybreaksize", consumeNext)
       case "-earlybreakdays" => earlyBreakDays = numOr("-earlybreakdays", consumeNext)
       case "-earlybreakback" => earlyBreakBack = numOr("-earlybreakback", consumeNext)
+      case "-skewbearcut" => skewBearCut = numOr("-skewbearcut", consumeNext)
       case "-brkvol"     => brkVol = numOr("-brkvol", consumeNext)
       case "-brknominal" => brkNominal = numOr("-brknominal", consumeNext)
       case "-discountyield" => discountYield = numOr("-discountyield", consumeNext)
@@ -20659,6 +20683,7 @@ $body
                                  legBreakDays = legBreakDays, legBreakBack = legBreakBack,
                                  earlyBreakDepth = earlyBreakDepth, earlyBreakSize = earlyBreakSize,
                                  earlyBreakDays = earlyBreakDays, earlyBreakBack = earlyBreakBack,
+                                 skewBearCut = skewBearCut,
                                  termPress = termPress, cycleVol = cycleVol, burstBack = burstBack, brkVol = brkVol, brkNominal = brkNominal,
                                  discountYield = discountYield, cpiNoiseLevel = cpiNoiseLevel,
                                  policyGrowth = policyGrowth, yieldBeta = yieldBeta,

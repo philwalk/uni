@@ -290,6 +290,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE EARLY BREAK. `world` holds `earlyBreakDepth`, `earlyBreakSize`, `earlyBreakDays`
 // and `earlyBreakBack` only while the early break is on, after the first-leg break's keys. A file
 // with it off is byte-identical to the file before it.
+// Within 32: THE SKEW'S BEAR CUT. `world` holds `skewBearCut` only while it is on, after the early
+// break's keys. A file with it off is byte-identical to the file before it.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -804,7 +806,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 192] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 193] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -902,6 +904,7 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 192] = [
             "-earlybreakdepth requires -earlybreakback of at least 1 session",
         )
     },
+    |w| non_neg_refusal("-skewbearcut", w.skew_bear_cut),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1616,6 +1619,7 @@ pub fn default_world() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1838,6 +1842,7 @@ fn v0_19_2() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2003,6 +2008,7 @@ fn v0_24_1() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3113,6 +3119,7 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4023,6 +4030,7 @@ fn v0_23_0() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4226,6 +4234,7 @@ fn v0_22_1() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4431,6 +4440,7 @@ fn v0_22_0() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4636,6 +4646,7 @@ fn v0_21_0() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4841,6 +4852,7 @@ fn v0_20_0() -> World {
         early_break_size: 0.0,
         early_break_days: 5.0,
         early_break_back: 12.0,
+        skew_bear_cut: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5944,6 +5956,14 @@ pub struct World {
     pub early_break_size: f64,
     pub early_break_days: f64,
     pub early_break_back: f64,
+    /// THE SKEW'S BEAR CUT: the skewed body's skew (`noise_skew`) scaled by
+    /// max(0, 1 - skew_bear_cut * bear), `bear` the bear state's own variable, so the body is
+    /// skewed in ordinary markets and symmetric once the bear state has run 1 / skew_bear_cut of
+    /// its way: down days larger than up days over the whole record without more up days inside
+    /// a bear market. The shock stays mean zero and unit variance at every skew, and the skew's
+    /// stream is drawn as before. On while above 0 and `noise_skew` is (0 is bit-identical); the
+    /// bear state then runs whether or not its own dials are on.
+    pub skew_bear_cut: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -10045,7 +10065,8 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     };
     let mut boom_at = 0usize;
     // THE BEAR STATE (`bear_news`, `bear_flip`): the last year's log prices, a ring, and the peak
-    let bear_on = w.bear_news > 0.0 || w.bear_flip > 0.0;
+    let skew_cut = w.skew_bear_cut > 0.0 && w.noise_skew > 0.0;
+    let bear_on = w.bear_news > 0.0 || w.bear_flip > 0.0 || skew_cut;
     let mut bear_past: Vec<f64> = if bear_on {
         Vec::with_capacity(BEAR_SESSIONS)
     } else {
@@ -10906,7 +10927,13 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         let z = rng.randn();
         // THE SKEWED BODY (see `noise_skew`): the noise's own shock; the state below keeps
         // reading `z`, the normal it is built on. The off branch draws nothing.
-        let z_body = if w.noise_skew > 0.0 {
+        let z_body = if skew_cut {
+            // THE SKEW'S BEAR CUT (`skew_bear_cut`): the skew scaled down by the bear state
+            let d = w.noise_skew * (1.0 - w.skew_bear_cut * bear).max(0.0);
+            let a = (1.0 - d * d).sqrt();
+            let b = (1.0 - 2.0 * d * d / std::f64::consts::PI).sqrt();
+            skewed_shock(z, skew_rng.randn(), d, a, b)
+        } else if w.noise_skew > 0.0 {
             skewed_shock(z, skew_rng.randn(), w.noise_skew, skew_a, skew_b)
         } else {
             z
@@ -34225,6 +34252,20 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             early_break.2,
             12.0,
         ),
+        (
+            &[
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "skewBearCut",
+            w.skew_bear_cut,
+            0.0,
+        ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
         (
             &["sectorChase", "sectorDriftHalf"][..],
@@ -35550,6 +35591,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("earlyBreakSize", "0"),
     ("earlyBreakDays", "5"),
     ("earlyBreakBack", "12"),
+    ("skewBearCut", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -36634,6 +36676,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut early_break_size = dw.early_break_size;
     let mut early_break_days = dw.early_break_days;
     let mut early_break_back = dw.early_break_back;
+    let mut skew_bear_cut = dw.skew_bear_cut;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -36924,6 +36967,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-earlybreaksize" => early_break_size = req_f64(&mut it, "-earlybreaksize"),
             "-earlybreakdays" => early_break_days = req_f64(&mut it, "-earlybreakdays"),
             "-earlybreakback" => early_break_back = req_f64(&mut it, "-earlybreakback"),
+            "-skewbearcut" => skew_bear_cut = req_f64(&mut it, "-skewbearcut"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -37248,6 +37292,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         early_break_size,
         early_break_days,
         early_break_back,
+        skew_bear_cut,
         belief_leak,
         slow_share,
         slow_vol,
@@ -41903,6 +41948,25 @@ mod contract_tests {
             (b.len() + absent_optional(&b)) * 2,
             "nothing injected but the optional keys the body leaves out"
         );
+    }
+
+    /// The skew's bear cut is optional: a member without the key loads it off, a member with it
+    /// loads it as written, nothing else injected.
+    #[test]
+    fn the_skew_bear_cut_key_loads_either_way() {
+        let d = default_world();
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let off = world_set_flags(&member_file(&world_json_body(&d)), "f.json", 0).expect("loads");
+        let mut on = d;
+        on.skew_bear_cut = 2.0;
+        let b = world_json_body(&on);
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        assert_eq!(pair(&off, "-skewbearcut").as_deref(), Some("0"));
+        assert_eq!(
+            pair(&got, "-skewbearcut").as_deref(),
+            Some(ef(2.0).as_str())
+        );
+        assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
     }
 
     /// The early break's keys are optional: a member without them loads them off (0, 0, 5, 12),
@@ -50369,6 +50433,44 @@ mod valuation_cycle_tests {
             bad(&mut w);
             assert!(world_domain_refusal(&w).is_some());
         }
+    }
+
+    /// The skew's bear cut: off in every published recipe and its key unwritten then; inert while
+    /// the body has no skew; on it moves the path and the digest, at any size; a negative cut is
+    /// refused.
+    #[test]
+    fn the_skew_bear_cut_scales_the_skew_by_the_bear_state() {
+        for (n, w, _) in recipes() {
+            if n.starts_with("0.25.1-") || n == "0.25.2-sp500" {
+                assert!(w.skew_bear_cut == 0.0, "{n}");
+            }
+        }
+        let (_, w, _) = recipes()
+            .into_iter()
+            .find(|(n, _, _)| *n == "0.25.1-nasdaq")
+            .expect("the Nasdaq recipe");
+        let mut flat = w;
+        flat.noise_skew = 0.0;
+        let mut inert = flat;
+        inert.skew_bear_cut = 2.0;
+        assert!(
+            simulate(&flat, 3, DEFAULT_SEED).price == simulate(&inert, 3, DEFAULT_SEED).price,
+            "inert while the body has no skew"
+        );
+        let mut skewed = w;
+        skewed.noise_skew = 0.5;
+        for cut in [1.0, 2.0, 1.0e9] {
+            let mut on = skewed;
+            on.skew_bear_cut = cut;
+            assert!(world_domain_refusal(&on).is_none());
+            let p = simulate(&on, 3, DEFAULT_SEED).price;
+            assert!(p.iter().all(|x| x.is_finite() && *x > 0.0), "{cut}");
+            assert!(p != simulate(&skewed, 3, DEFAULT_SEED).price, "{cut}");
+            assert_ne!(world_digest(&on), world_digest(&skewed));
+        }
+        let mut bad = skewed;
+        bad.skew_bear_cut = -0.1;
+        assert!(world_domain_refusal(&bad).is_some());
     }
 
     /// The early break: off in every published recipe, inert while its depth is 0 and its keys
