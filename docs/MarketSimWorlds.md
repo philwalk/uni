@@ -308,7 +308,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (83 members),
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (95 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -396,8 +396,8 @@ A member's share of N is in proportion to its `coverageWeight` (largest remainde
 the weighted pool the set was scored as. Use this allotment, not one world a member: on the 0.25.2 Nasdaq
 set, over 44 held-out statistics, one world a member puts a draw's mean up to 1.1 of its own sampling
 error from the weighted pool, and a world guaranteed to every member up to 0.9; by weight alone it stays
-under 0.15. At 128 worlds 80 of the 83 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
-the count costs, a sampling error 1.4 times larger, and draws 49 members.
+under 0.15. At 128 worlds 84 of the 95 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
+the count costs, a sampling error 1.4 times larger, and draws 51 members.
 
 **How to read a ranking across the set.** Run the strategy on every member and rank it on each.
 A ranking that holds across every member is the claim the set exists to support: it holds across
@@ -3008,8 +3008,8 @@ seeds against 17 and the 10-year rows on one against 17. Each is member 0 of its
 the worlds to pin in place of the 0.24.5 recipes.
 
 **`0.25.2-nasdaq`** is member 0 of the `0.25.2` Nasdaq set: the `0.25.1-nasdaq` recipe re-solved locally on
-the excess over the floor, with the boom's volatility (`-boomvol` 0.42 between `-boomvollo` 0.20 and
-`-boomvolhi` 0.52) and the bear state's dials (`-bearnews` 0.84, `-bearflip` 1.0) searched and both vol coupling
+the excess over the floor, with the boom's volatility (`-boomvol` 0.28 between `-boomvollo` 0.24 and
+`-boomvolhi` 0.49) and the bear state's dials (`-bearnews` 1.0, `-bearflip` 0.93) searched and both vol coupling
 rows and the bear state's up-day share held, with the satellite's relative cycle on (`-satcyclesd` 0.0003,
 `-satdrifthalf` 0.2, `-satlevelhalf` 0.5), `-ratespeed` 10, and `-volpull` and `-policygrowth` off, and with two
 steps applied by the same amounts in every member: eight dials (`-depth`, `-drift`, `-newsrate`, `-noiseskew`,
@@ -3018,15 +3018,19 @@ the set's excess over the floor, then nine (`-newsrate` +0.42, `-bearnews` +0.06
 `-recessreprice` +0.046, `-recesstransient` −0.068, `-legbreakdepth` −0.014, `-drift` +0.006, `-easing` +0.007,
 `-newssize` +0.001) to bring `up-day share %` back to the record, each dial's amount kept where its measured
 effect left `up-day share in a bear state %`, `sma10 decline avoided %` and the volatility's response to falls
-where they were. The recipe is member 0 of the set (`-depth` 17.2, `-drift` 0.146, `-newsrate` 2.51, `-noiseskew`
-0.25, `-ampequity` 0.79, `-drawdownvol` 2.53, `-bustamp` 0.147), its `up-day share %` 53.9 against the record's 54.8. Every member carries
+where they were. The recipe is member 0 of the set (`-depth` 17.5, `-drift` 0.154, `-newsrate` 2.31, `-noiseskew`
+0.85, `-ampequity` 0.96, `-drawdownvol` 2.20, `-bustamp` 0.191), its `up-day share %` 54.6 against the record's 54.8. Every member carries
 the early break (`-earlybreakdepth` 0.05, `-earlybreaksize` 0.04) beside its first-leg break at half the size
-(`-legbreaksize` 0.018 in the recipe): over the set's worlds the corrections of 10% run a median 38 sessions peak to
+(`-legbreaksize` 0.065 in the recipe): over the set's worlds the corrections of 10% run a median 38 sessions peak to
 trough against 53 without it (the record's 20), the declines of 20% keep their length and `sma10 decline avoided %`
-stays where it was. Its 83-member set reads
-an excess over the floor of 1.67 against the 0.25.1 set's 10.68 (−9.01 [−9.52, −8.31]) and a ledger of 28.12 against
-35.45; `run-up vol ratio` (11.8% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
-(10.4% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
+stays where it was. Every member carries the ordinary daily shock's skew at `-noiseskew` 0.85, eased in the bear
+state by `-skewbearcut` 2, and its leverage gain (`-levgain`) at three quarters of the solved value: downside
+volatility's gap over upside reads a set median of 2.08 vol points against 1.33 without them (the record's 2.87)
+and `kurtosis` 10.75 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
+length where they were. Its 95-member set reads
+an excess over the floor of 2.13 against the 0.25.1 set's 10.68 (−8.55 [−9.05, −7.82]) and a ledger of 27.60 against
+35.45; `run-up vol ratio` (10.2% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
+(9.7% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
 than three quarters of the collapse bound's allowance. The world to pin in place of `0.25.1-nasdaq`.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the

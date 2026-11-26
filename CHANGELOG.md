@@ -86,8 +86,8 @@ It now goes through `ln_1p_strict` (Rust, moved to `numpy_rng` and re-exported f
 exponential from the deterministic `exp_det` in both twins, where the platform's left the twins an ulp apart.
 
 **`0.25.2-nasdaq`: more volatile run-ups, fewer up days in a bear state.** The 0.25.1 Nasdaq recipe re-solved
-locally on the excess over the floor, with the boom's volatility (`-boomvol` 0.42 between `-boomvollo` 0.20 and
-`-boomvolhi` 0.52) and the bear state's dials (`-bearnews` 0.84, `-bearflip` 1.0) searched and both vol coupling
+locally on the excess over the floor, with the boom's volatility (`-boomvol` 0.28 between `-boomvollo` 0.24 and
+`-boomvolhi` 0.49) and the bear state's dials (`-bearnews` 1.0, `-bearflip` 0.93) searched and both vol coupling
 rows and the bear state's up-day share held, with the satellite's relative cycle on (`-satcyclesd` 0.0003,
 `-satdrifthalf` 0.2, `-satlevelhalf` 0.5), `-ratespeed` 10, and `-volpull` and `-policygrowth` off, and with two
 steps applied by the same amounts in every member: eight dials (`-depth`, `-drift`, `-newsrate`, `-noiseskew`,
@@ -96,20 +96,24 @@ the set's excess over the floor, then nine (`-newsrate` +0.42, `-bearnews` +0.06
 `-recessreprice` +0.046, `-recesstransient` −0.068, `-legbreakdepth` −0.014, `-drift` +0.006, `-easing` +0.007,
 `-newssize` +0.001) to bring `up-day share %` back to the record, each dial's amount kept where its measured
 effect left `up-day share in a bear state %`, `sma10 decline avoided %` and the volatility's response to falls
-where they were. The recipe is member 0 of the set (`-depth` 17.2, `-drift` 0.146, `-newsrate` 2.51, `-noiseskew`
-0.25, `-ampequity` 0.79, `-drawdownvol` 2.53, `-bustamp` 0.147), its `up-day share %` 53.9 against the record's 54.8. Every member carries
+where they were. The recipe is member 0 of the set (`-depth` 17.5, `-drift` 0.154, `-newsrate` 2.31, `-noiseskew`
+0.85, `-ampequity` 0.96, `-drawdownvol` 2.20, `-bustamp` 0.191), its `up-day share %` 54.6 against the record's 54.8. Every member carries
 the early break (`-earlybreakdepth` 0.05, `-earlybreaksize` 0.04) beside its first-leg break at half the size
-(`-legbreaksize` 0.018 in the recipe): over the set's worlds the corrections of 10% run a median 38 sessions peak to
+(`-legbreaksize` 0.065 in the recipe): over the set's worlds the corrections of 10% run a median 38 sessions peak to
 trough against 53 without it (the record's 20), the declines of 20% keep their length and `sma10 decline avoided %`
-stays where it was. Its set, `0.25.2-nasdaq.json` (83 members, the members of two set
-stages each judged where the steps and the early break put it, none using more than three quarters of the collapse
-bound's allowance), against the 0.25.1 set's 122 on 150 rows by the weighted pool: the excess over the floor 1.67
-against 10.68 (−9.01 [−9.52, −8.31]), the ledger 28.12 against 35.45 (−7.32 [−8.68, −5.61]), the whitened surprise
-−56.3 [−64.0, −46.0] at 83 members each, `up-day share %` at a set median of 53.8, `run-up vol ratio` inside the pool
-(11.8% of it at or above the record, from 0.8%), `up-day share in a bear state %` inside it (10.4% of it as low as
+stays where it was. Every member carries the ordinary daily shock's skew at `-noiseskew` 0.85, eased in the bear
+state by `-skewbearcut` 2, and its leverage gain (`-levgain`) at three quarters of the solved value: downside
+volatility's gap over upside reads a set median of 2.08 vol points against 1.33 without them (the record's 2.87)
+and `kurtosis` 10.75 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
+length where they were. Its set, `0.25.2-nasdaq.json` (95 members, the members of two set
+stages each judged where the steps, the early break and the skew put it, none using more than three quarters of the
+collapse bound's allowance), against the 0.25.1 set's 122 on 150 rows by the weighted pool: the excess over the floor
+2.13 against 10.68 (−8.55 [−9.05, −7.82]), the ledger 27.60 against 35.45 (−7.85 [−9.06, −6.11]), the whitened surprise
+−50.6 [−59.9, −39.2] at 95 members each, `up-day share %` at a set median of 54.45, `run-up vol ratio` inside the pool
+(10.2% of it at or above the record, from 0.8%), `up-day share in a bear state %` inside it (9.7% of it as low as
 the record, from 1.1%), no set miss. The release tests pass. The Nasdaq set grades `macro cond lag` on NDX
-1990-2026 (−49 sessions, 37 years) in place of QQQ's four-episode median (+101); the record sits between the 39th
-and the 62nd percentile of every member's histories.
+1990-2026 (−49 sessions, 37 years) in place of QQQ's four-episode median (+101); the record sits between the 37th
+and the 59th percentile of every member's histories.
 `0.25.1-nasdaq` and its set stay as published; pin `0.25.2-nasdaq` in its place. Both twins.
 
 **A run-up is more volatile.** Three dials, off by default and bit-identical off, carried by the 0.25.2 recipes alone:
