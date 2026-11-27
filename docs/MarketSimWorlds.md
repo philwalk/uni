@@ -12,6 +12,16 @@ actually moves, and when the choice matters.
 
 ## The short version
 
+**A release's product is its set, not one world.** `0.25.2-nasdaq` and `0.25.2-sp500` each name a set of 80
+judged worlds, carried in the binary. Pin the set and draw your worlds from it by weight; the recipe of the same
+name (`-atrelease`) is the set's member 0, one world's look at it, and a study run on it alone reads one world's
+idiosyncrasies as the market's.
+
+```
+market_sim.exe -worldsetverdict 0.25.2-nasdaq                        # what the set gets right and wrong, row by row
+market_sim.exe -worldsetrun 0.25.2-nasdaq 128 -emit world-{draw}.tsv   # 128 worlds of the weighted draw
+```
+
 Every world parameter is a CLI flag. There is no separate configuration mechanism:
 
 ```
@@ -3064,7 +3074,8 @@ of 10% run half a session longer and the volatility's loading on falls reads 0.0
 an excess over the floor of 1.69 against the 0.25.1 set's 10.68 (−8.99 [−9.44, −8.41]) and a ledger of 26.95 against
 35.45; `run-up vol ratio` (11.4% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
 (11.6% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
-than three quarters of the collapse bound's allowance. The world to pin in place of `0.25.1-nasdaq`.
+than three quarters of the collapse bound's allowance. Pin the set `0.25.2-nasdaq` in place of `0.25.1-nasdaq`
+and draw worlds from it; this recipe is its member 0, a single world.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the
 excess over the floor, with the equity amplifier's four dials (`-ampfast` 0.38 at `-ampfasthalf` 3.8 sessions,
@@ -3079,7 +3090,8 @@ Its 80-member set reads an excess over the floor
 of 3.43 against the 0.25.1 set's 7.36 (−3.92 [−4.41, −3.09]) and a ledger of 35.07 against 35.57, with the whitened
 surprise −65.3 [−76.8, −55.4] at 80 members each; `vol coupling monthly corr` and `vol coupling quarterly corr` are
 inside the pool (11.7% and 3.4% of it beyond the record, from 1.9% and 2.3%), the set has no miss, and every member
-uses at most three quarters of the collapse bound's allowance. The world to pin in place of `0.25.1-sp500`.
+uses at most three quarters of the collapse bound's allowance. Pin the set `0.25.2-sp500` in place of
+`0.25.1-sp500` and draw worlds from it; this recipe is its member 0, a single world.
 
 **`0.25.1-sp500` and `0.25.1-nasdaq`** are each member 0 of its `0.25.1` set: the 0.25.0 recipe below under
 the one-expectation form (`-yieldanchor` 0.73 / 0.63) and the bond's vol regime (`-termpress` 1, `-termvol`

@@ -1,5 +1,9 @@
 ## v0.25.2 — unreleased
 
+**The set is what to pin.** `docs/MarketSimWorlds.md` opens with it: a release's product is its set of judged
+worlds (`0.25.2-nasdaq`, `0.25.2-sp500`, 80 members each), read by `-worldsetverdict` and drawn by `-worldsetrun`;
+the recipe of the same name is the set's member 0, a single world.
+
 **A set's draw in one command.** `-worldsetrun F N [BASE]` runs the N worlds `-worldsetdraw F N [BASE]` lists, one
 after another, each as `-worldset F -worldindex <member> -seed <seed>` with the rest of the command line, under a
 line naming its draw, member and seed. An `-emit` name has to hold `{draw}` (the world's number, zero-padded) and
