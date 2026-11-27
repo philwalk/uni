@@ -1,5 +1,14 @@
 ## v0.25.2 — unreleased
 
+**The downside gap is a ledger row.** `downside gap vol pts` is the root mean square of the falling sessions' daily
+log returns less that of the rising sessions', annualised, in vol points. It is read on each set's sessions after
+1999-03-10, where the one-day reversion is read (2.88 on QQQ 1999-2026, 2.45 on CRSP 1999-2026), and on the last
+sessions of each history, and is judged by where the record falls among the world's histories. The gap is the modern
+record's: the long tech record reads 0.3 over 1954-1999 and 2.5 after. The row prints with the ledger rows and in
+`-historyrows`, and the search's ledger grades it: a row table (`-ledger`) has to name it. Fixture
+`ledgerrows-2026-11-27.tsv`, the 40 earlier rows reproduced. Rust (`market_sim`, `market_sim_search`,
+`record_bands -ledgerrows`); the Scala twin carries the 40 earlier rows.
+
 **The wings and the valuation dispersion are read as the record is.** The record's valuation measure is Shiller's
 CAPE, price over ten-year average earnings; `upper wing months %`, `lower wing months %` and `valuation dispersion`
 now divide the price by the fundamental's trailing ten-year mean (over the sessions there are while a path is younger;

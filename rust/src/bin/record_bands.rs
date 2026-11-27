@@ -153,7 +153,8 @@ const USAGE: &str =
                 (`ledger_resamples`) and a joint band per family (`LEDGER_FAMILIES`) at -joint
                 (default 0.05); then the one-day
                 reversion (`ledger_lag1_of`) on the window's sessions after the lag cut
-                (`UNLAG_CUT`) alone, its own resamples and band
+                (`UNLAG_CUT`) alone, its own resamples and band, and the downside gap
+                (`ledger_gap_of`) on the same sessions, likewise
   -basket       THE BASKET RULER for `-basketruler` (`basket_ruler_tsv`): -closes WIDE.csv is one row a
                 session, `date`, the index's column named by its ticker, then one column per name,
                 a name's cell empty before its listing (adjusted closes, dividends reinvested);
@@ -2315,7 +2316,8 @@ fn ledger_rows_mode(args: &[String]) -> bool {
 }
 
 /// The one-day reversion's row (`-ledgerrows`): the window's sessions after `UNLAG_CUT` alone,
-/// where the record has no lag, their lag-1 (`ledger_lag1_of`), its resamples and band.
+/// where the record has no lag, their lag-1 (`ledger_lag1_of`), its resamples and band; then the
+/// downside gap's (`ledger_gap_of`) on the same sessions.
 fn print_lag1_row(
     set: &str,
     series: &str,
@@ -2348,6 +2350,18 @@ fn print_lag1_row(
         ms::LEDGER_ROWS[ms::LEDGER_STATE_ROWS],
         r.len(),
         ms::ledger_lag1_of(&r),
+        qs.join("\t")
+    );
+    let reads = ms::ledger_gap_resamples(&r, resamples, seed, block_years());
+    let (c, edges) = ms::record_band_joint(&reads, &[0], joint);
+    let col: Vec<f64> = reads.iter().map(|x| x[0]).collect();
+    let qs = band_quantiles(ms::ledger_gap_of(&r), &col);
+    let (lo, hi) = edges[0];
+    println!(
+        "{set}\t{}\t{series}\t{lag_window}\t{}\t{resamples}\t{:.6}\t{}\t{c:.6}\t{lo:.6}\t{hi:.6}",
+        ms::LEDGER_ROWS[ms::LEDGER_STATE_ROWS + 1],
+        r.len(),
+        ms::ledger_gap_of(&r),
         qs.join("\t")
     );
 }

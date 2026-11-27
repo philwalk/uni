@@ -13341,9 +13341,10 @@ pub fn vol_exit_resamples(
 /// volatility-state window (`Anchors::vol_state_window`), the model on each history of that length
 /// (`ledger_histories`); then the one-day reversion (`lag1_demeaned` of the daily log returns,
 /// ruled 2026-10-23), read on the record after `UNLAG_CUT` alone, where the lag correction leaves
-/// no lag-1 to read, and on each history of that many sessions (`LedgerRecords::lag1_sessions`).
-/// The records in `ledgerrows-2026-11-17.tsv`.
-pub const LEDGER_ROWS: [&str; 40] = [
+/// no lag-1 to read, and on each history of that many sessions (`LedgerRecords::lag1_sessions`);
+/// and the downside gap (`ledger_gap_of`, 2026-11-27) on the same sessions of both.
+/// The records in `ledgerrows-2026-11-27.tsv`.
+pub const LEDGER_ROWS: [&str; 41] = [
     "vol-exit 1x edge 1.0/1.5 pts/yr",
     "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr",
@@ -13384,11 +13385,13 @@ pub const LEDGER_ROWS: [&str; 40] = [
     "run-up vol ratio",
     "up-day share in a bear state %",
     "return lag-1 autocorr",
+    "downside gap vol pts",
 ];
 /// The ledger rows' families, as `LEDGER_ROWS` lays them out: the surface, the parts, the coupling,
 /// the declines, the vol process's innovation and level, the level's persistence, the state
-/// profile, the run-up's volatility, the bear state's up-day share, the one-day reversion.
-pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 10] = [
+/// profile, the run-up's volatility, the bear state's up-day share, the one-day reversion, the
+/// downside gap.
+pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 11] = [
     0..14,
     14..24,
     24..27,
@@ -13399,9 +13402,10 @@ pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 10] = [
     37..38,
     38..39,
     39..40,
+    40..41,
 ];
 /// The ledger rows read on the volatility-state window (`ledger_readings_of`): all but the
-/// one-day reversion.
+/// one-day reversion and the downside gap.
 pub const LEDGER_STATE_ROWS: usize = 39;
 /// THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
 /// trailing sd.
@@ -13934,15 +13938,43 @@ pub fn ledger_lag1_resamples(
     block_resamples(r, block_years, resamples, seed, |x| [ledger_lag1_of(x)])
 }
 
-/// THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-17.tsv`): a set's reading of every `LEDGER_ROWS`
+/// The downside gap's reading (`LEDGER_ROWS`' last, 2026-11-27): the root mean square of the
+/// falling sessions' daily log returns less that of the rising sessions', annualised, in vol
+/// points; NaN without a session of each kind. Read where the one-day reversion is, on the record
+/// after `UNLAG_CUT` and on each history's last `LedgerRecords::lag1_sessions` sessions: the gap
+/// is the modern record's (the long tech record reads 0.3 before the cut and 2.5 after).
+#[must_use]
+pub fn ledger_gap_of(r: &[f64]) -> f64 {
+    let rms = |keep: fn(f64) -> bool| {
+        let n = r.iter().filter(|x| keep(**x)).count();
+        if n == 0 {
+            f64::NAN
+        } else {
+            (scala_sum(r.iter().filter(|x| keep(**x)).map(|x| x * x)) / n as f64).sqrt()
+        }
+    };
+    100.0 * (DAYS_PER_YEAR as f64).sqrt() * (rms(|x| x < 0.0) - rms(|x| x > 0.0))
+}
+
+/// `ledger_gap_of` on one-year-block resamples of a record's daily log returns.
+pub fn ledger_gap_resamples(
+    r: &[f64],
+    resamples: usize,
+    seed: u64,
+    block_years: Option<usize>,
+) -> Vec<[f64; 1]> {
+    block_resamples(r, block_years, resamples, seed, |x| [ledger_gap_of(x)])
+}
+
+/// THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-27.tsv`): a set's reading of every `LEDGER_ROWS`
 /// row, and the banded rows' resamples and joint bands, which they are judged by (`model@`): the
 /// coupling's, the vol process's innovation and level, the state profile's and the one-day
 /// reversion's; the surface, the parts, the declines and the level's persistence are judged by
-/// where the record falls among the model's histories (`record@`).
+/// where the record falls among the model's histories (`record@`), as the downside gap is.
 /// `lag1_sessions` is the record's session count after `UNLAG_CUT`, the length the model's
-/// histories of the reversion are read at.
+/// histories of the reversion and of the downside gap are read at.
 pub struct LedgerRecords {
-    pub record: [f64; 40],
+    pub record: [f64; 41],
     pub bands: [RecordBand; 11],
     pub lag1_sessions: usize,
 }
@@ -13954,6 +13986,7 @@ const NASDAQ_LEDGER: LedgerRecords = LedgerRecords {
         45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
         -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
         252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, 50.319149, -0.056147,
+        2.880836,
     ],
     bands: [
         RecordBand {
@@ -14094,6 +14127,7 @@ const SP500_LEDGER: LedgerRecords = LedgerRecords {
         45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
         -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
         84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, 50.696379, -0.078768,
+        2.449696,
     ],
     bands: [
         RecordBand {
@@ -14241,7 +14275,8 @@ pub fn ledger_records(a: Anchors) -> Option<&'static LedgerRecords> {
 
 /// Each ledger row's reading on every history in `sims`, in path order: the volatility-state rows
 /// on the last `Anchors::vol_state_years` of each path (as `record_window` cuts a history), the
-/// one-day reversion on its last `LedgerRecords::lag1_sessions` sessions. A 3x edge both of whose
+/// one-day reversion and the downside gap on its last `LedgerRecords::lag1_sessions` sessions. A
+/// 3x edge both of whose
 /// legs lost everything reads ruin (-inf). Read, not graded, so the record is left off
 /// (`ledger_histories_recorded` puts it on for the `-historyrows` dump); nothing for a set without
 /// ledger records.
@@ -14272,6 +14307,13 @@ pub fn ledger_histories(a: Anchors, sims: &[Path]) -> Vec<HistoryRow> {
             ledger_lag1_of(&r[r.len().saturating_sub(n)..])
         })
         .collect();
+    let gap: Vec<f64> = sims
+        .par_iter()
+        .map(|p| {
+            let r = p.price_returns();
+            ledger_gap_of(&r[r.len().saturating_sub(n)..])
+        })
+        .collect();
     LEDGER_ROWS
         .iter()
         .enumerate()
@@ -14287,7 +14329,11 @@ pub fn ledger_histories(a: Anchors, sims: &[Path]) -> Vec<HistoryRow> {
                 HistoryRow {
                     name,
                     horizon: (n as f64 / DAYS_PER_YEAR as f64).round() as usize,
-                    reads: lag1.clone(),
+                    reads: if k == LEDGER_STATE_ROWS {
+                        lag1.clone()
+                    } else {
+                        gap.clone()
+                    },
                     record: None,
                 }
             }
@@ -38328,7 +38374,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         // a blank line first: the gap ledger tool skips REPORTED RECORDS through the next one
         println!();
         println!(
-            "    LEDGER ROWS, ledgered and never graded: the vol exit's surface and parts, the vol coupling, and the declines, on {}; the one-day reversion on the sessions after {UNLAG_CUT}",
+            "    LEDGER ROWS, ledgered and never graded: the vol exit's surface and parts, the vol coupling, and the declines, on {}; the one-day reversion and the downside gap on the sessions after {UNLAG_CUT}",
             anchors.vol_state_window
         );
         for r in &verdict.ledger {
@@ -38721,7 +38767,7 @@ mod bubble_ramp_tests {
     }
 }
 
-/// THE LEDGER ROWS (`LEDGER_ROWS`, `ledgerrows-2026-11-17.tsv`): the shipped records re-derived from
+/// THE LEDGER ROWS (`LEDGER_ROWS`, `ledgerrows-2026-11-27.tsv`): the shipped records re-derived from
 /// the fixture; the surface's reader at the production pair is `vol_exit_of`'s to the bit; the
 /// parts, the coupling, the declines, the vol process and the ruin rule on series built to show
 /// them; and the rows never reach the placement.
@@ -38730,7 +38776,7 @@ mod ledger_row_tests {
     use super::*;
 
     fn fixture() -> Vec<Vec<String>> {
-        std::fs::read_to_string("../test-data/equity-anchors/ledgerrows-2026-11-17.tsv")
+        std::fs::read_to_string("../test-data/equity-anchors/ledgerrows-2026-11-27.tsv")
             .expect("fixture")
             .lines()
             .filter(|l| !(l.starts_with('#') || l.trim().is_empty()))
@@ -38782,6 +38828,18 @@ mod ledger_row_tests {
                 }
             }
         }
+    }
+
+    /// The downside gap is the falling sessions' root mean square less the rising sessions',
+    /// annualised in vol points, and has no reading without a session of each kind.
+    #[test]
+    fn the_downside_gap_reads_the_two_sides_sizes() {
+        let r = [-0.02, 0.01, -0.02, 0.01, 0.0, 0.01];
+        let want = 100.0 * (DAYS_PER_YEAR as f64).sqrt() * (0.02 - 0.01);
+        let got = ledger_gap_of(&r);
+        assert!((got - want).abs() < 1e-9, "{got}");
+        assert!(ledger_gap_of(&[0.01, 0.02]).is_nan());
+        assert!(ledger_gap_of(&[-0.01, 0.0]).is_nan());
     }
 
     /// Calm and wild stretches by turns, so the exit trades: 4000 sessions, a rate and weekends.
