@@ -646,7 +646,10 @@ fn ledger_rows(
     let mut out: Vec<LedgerRow> = Vec::with_capacity(rows.len() + hrows.len());
     for r in rows {
         let p = match (r.ratio, r.pctile) {
-            (Some(_), _) => r.record_band.and(r.record_pctile),
+            (Some(_), _) => r
+                .record_band
+                .and(r.record_pctile)
+                .or_else(|| ms::placed_ratio(r.name, hrows).map(|x| x.0)),
             (None, p) => p,
         };
         if let Some(p) = p {

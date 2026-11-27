@@ -9,8 +9,10 @@ judgment centre 0.30 set for the unaveraged reading; the wings' records (7.6 / 6
 fidelity band (0.15-0.55) still reads the price over the fundamental of the session. Over the 95 members `0.25.2-nasdaq` had before its `-recoveryfloor` step the pooled medians read 7.68 / 4.26 and 0.404 against
 4.35 / 1.06 and 0.290, the record at the pool's 49th and 71st percentile on the wings (from the 77th and 93rd); on the
 `0.25.2-sp500` recipe the record sits at the 39th and 76th percentile of its histories (from the 74th and 96th). The
-rows are the binary's, so every world's verdict moves on them; dials and paths do not. Rust (`market_sim`); the
-Scala twin still reads the fundamental of the session.
+rows are the binary's, so every world's verdict moves on them; dials and paths do not. Beside each of the three
+rows' ratios the verdict prints where the record falls among the world's 100-year histories (`record@`), and the
+search's ledger grades the rows as it does every row with a percentile: a row table (`-ledger`) has to name them. Rust (`market_sim`, `market_sim_search`); the Scala twin still reads the
+fundamental of the session and prints no `record@` on these rows.
 
 **The S&P's short variance-ratio rungs are graded on 1999-2026.** `variance ratio 20d`, `60d` and `120d` under the
 S&P anchors read CRSP 1999-03-11..2026-06-30, the window `return lag-1 autocorr` reads, on the last 27 years of each

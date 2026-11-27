@@ -25708,6 +25708,31 @@ pub struct HistoryRow {
     pub record: Option<f64>,
 }
 
+/// The ratio rows the ledger grades as well: their record is one century's history (Shiller's
+/// CAPE), so the verdict prints where it falls among the world's histories beside the ratio.
+pub const PLACED_RATIO_ROWS: [&str; 3] = [
+    "valuation dispersion",
+    "upper wing months %",
+    "lower wing months %",
+];
+
+/// A `PLACED_RATIO_ROWS` row's placement: the record's percentile among the row's finite history
+/// readings, their horizon and their count; none for another row, or without a record or a
+/// finite reading.
+#[must_use]
+pub fn placed_ratio(name: &str, hrows: &[HistoryRow]) -> Option<(usize, usize, usize)> {
+    if !PLACED_RATIO_ROWS.contains(&name) {
+        return None;
+    }
+    let r = hrows.iter().find(|r| r.name == name)?;
+    let record = r.record?;
+    let finite: Vec<f64> = r.reads.iter().copied().filter(|x| x.is_finite()).collect();
+    if finite.is_empty() {
+        return None;
+    }
+    Some((anchor_pctile(&finite, record), r.horizon, finite.len()))
+}
+
 /// The ratio of a path's time more than `rung` under water over its LAST `years` to what the fund
 /// relation predicts at the window's own volatility and return; the running peak is the WHOLE
 /// path's, because the record's shares are seeded from full prior history (the relation's w2001w
@@ -38257,12 +38282,20 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     );
     for r in &verdict.rows {
         let flag = if r.miss() { "  <-- MISS" } else { "" };
+        let placed = verdict
+            .placement
+            .as_ref()
+            .and_then(|pl| placed_ratio(r.name, &pl.rows))
+            .map_or_else(String::new, |(p, h, n)| {
+                format!("   record@ {p:>3}% of {h}y histories (n={n})")
+            });
         println!(
-            "     {:<22} model {}   real {}   {}{}",
+            "     {:<22} model {}   real {}   {}{}{}",
             r.name,
             jf(r.model, 8, 2),
             jf(r.real, 8, 2),
             fidelity_judgement(r),
+            placed,
             flag
         );
     }
