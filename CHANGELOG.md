@@ -1,5 +1,11 @@
 ## v0.25.2 — unreleased
 
+**A set's draw in one command.** `-worldsetrun F N [BASE]` runs the N worlds `-worldsetdraw F N [BASE]` lists, one
+after another, each as `-worldset F -worldindex <member> -seed <seed>` with the rest of the command line, under a
+line naming its draw, member and seed. An `-emit` name has to hold `{draw}` (the world's number, zero-padded) and
+may hold `{member}` and `{seed}`, so each world writes its own files; `-seed`, `-seeds`, `-worldset`, `-worldindex`
+and `-atrelease` are refused beside it. Rust (`market_sim`).
+
 **A set's verdict, by name.** `-worldsetverdict 0.25.2-nasdaq` (or `0.25.2-sp500`) prints the carried set's verdict
 table and nothing else: one line a graded row, the record against the set's pooled histories three ways. `member`:
 the record's percentile in each member's own histories, `FAIL` when more members than chance allows have it outside

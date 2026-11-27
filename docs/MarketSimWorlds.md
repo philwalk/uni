@@ -411,6 +411,15 @@ file. Each line is one run, `-worldset F -worldindex <member> -seed <seed>`; see
 market_sim.exe -worldsetdraw 0.25.2-nasdaq 128 > draw.tsv
 ```
 
+`-worldsetrun F N [BASE]` runs those worlds in one command, one after another, each under a line naming its
+draw, member and seed, with the rest of the command line applied to every world. An `-emit` name has to hold
+`{draw}` (the world's number in the draw, zero-padded), and may hold `{member}` and `{seed}`, so each world writes
+its own files; `-seed`, `-worldset` and `-worldindex` are the draw's and are refused beside it.
+
+```
+market_sim.exe -worldsetrun 0.25.2-nasdaq 128 -paths 1 -years 40 -emit world-{draw}.tsv
+```
+
 A member's share of N is in proportion to its `coverageWeight` (largest remainders), so the draw's pool is
 the weighted pool the set was scored as. Use this allotment, not one world a member: on the 0.25.2 Nasdaq
 set, over 44 held-out statistics, one world a member puts a draw's mean up to 1.1 of its own sampling

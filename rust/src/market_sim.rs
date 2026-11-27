@@ -35886,39 +35886,111 @@ fn draw_world_set(args: &[String]) -> bool {
     let Some(i) = args.iter().position(|a| a == "-worldsetdraw") else {
         return false;
     };
+    print!("{}", world_set_draw_at(args, i).1);
+    true
+}
+
+/// The draw a `-worldsetdraw` or `-worldsetrun` at `args[i]` asks for: the set as it was named,
+/// `world_set_draw`'s list, and how many arguments the flag took (3, or 4 with a seed base).
+fn world_set_draw_at(args: &[String], i: usize) -> (String, String, usize) {
+    let flag = &args[i];
     let file = args.get(i + 1).unwrap_or_else(|| {
-        cli_die("-worldsetdraw wants a set's name or file, then the number of worlds")
+        cli_die(&format!(
+            "{flag} wants a set's name or file, then the number of worlds"
+        ))
     });
     let n = args
         .get(i + 2)
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|n| *n >= 1)
         .unwrap_or_else(|| {
-            cli_die("-worldsetdraw wants the number of worlds, 1 or more, after the set")
+            cli_die(&format!(
+                "{flag} wants the number of worlds, 1 or more, after the set"
+            ))
         });
-    let base = match args.get(i + 3) {
-        Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => v
-            .parse::<u64>()
-            .unwrap_or_else(|_| cli_die("-worldsetdraw: the seed base is out of range")),
-        _ => 1,
+    let (base, taken) = match args.get(i + 3) {
+        Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => (
+            v.parse::<u64>()
+                .unwrap_or_else(|_| cli_die(&format!("{flag}: the seed base is out of range"))),
+            4,
+        ),
+        _ => (1, 3),
     };
     let text = match release_set(file) {
         Some((_, text)) => text.to_string(),
         None => {
             if !std::path::Path::new(file).exists() {
                 cli_die(&format!(
-                    "-worldsetdraw {file} does not exist, and names no set this binary carries; it has [{}]",
+                    "{flag} {file} does not exist, and names no set this binary carries; it has [{}]",
                     RELEASE_SETS.map(|(n, _, _)| n).join(", ")
                 ));
             }
             std::fs::read_to_string(file)
-                .unwrap_or_else(|e| cli_die(&format!("-worldsetdraw {file} cannot be read: {e}")))
+                .unwrap_or_else(|e| cli_die(&format!("{flag} {file} cannot be read: {e}")))
         }
     };
-    print!(
-        "{}",
-        world_set_draw(&text, file, n, base).unwrap_or_else(|m| cli_die(&m))
-    );
+    let draw = world_set_draw(&text, file, n, base).unwrap_or_else(|m| cli_die(&m));
+    (file.clone(), draw, taken)
+}
+
+/// One world of a `-worldsetrun`: the member and the seed around the command line's other
+/// arguments, `{draw}` in them the world's number in the draw (zero-padded to `width`),
+/// `{member}` and `{seed}` its own.
+fn world_set_run_args(
+    file: &str,
+    line: &str,
+    width: usize,
+    rest: &[String],
+) -> (String, Vec<String>) {
+    let f: Vec<&str> = line.split('\t').collect();
+    let (d, m, s) = (f[0], f[1], f[2]);
+    let padded = format!("{d:0>width$}");
+    let mut a: Vec<String> = ["-worldset", file, "-worldindex", m]
+        .map(str::to_string)
+        .to_vec();
+    a.extend(rest.iter().map(|x| {
+        x.replace("{draw}", &padded)
+            .replace("{member}", m)
+            .replace("{seed}", s)
+    }));
+    a.extend(["-seed".to_string(), s.to_string()]);
+    (format!("world {d}: member {m}, seed {s}"), a)
+}
+
+/// `-worldsetrun F N [BASE]` runs the worlds `-worldsetdraw F N [BASE]` lists, one after another,
+/// each as `-worldset F -worldindex <member> -seed <seed>` with the rest of the command line, under
+/// a line naming it. An `-emit` name must hold `{draw}`, so each world writes its own files.
+fn run_world_set(args: &[String]) -> bool {
+    let Some(i) = args.iter().position(|a| a == "-worldsetrun") else {
+        return false;
+    };
+    for f in ["-worldset", "-worldindex", "-atrelease", "-seed", "-seeds"] {
+        if args.iter().any(|a| a == f) {
+            cli_die(&format!(
+                "-worldsetrun sets each world's member and seed; {f} cannot be given with it"
+            ));
+        }
+    }
+    let (file, draw, taken) = world_set_draw_at(args, i);
+    let rest: Vec<String> = args[..i]
+        .iter()
+        .chain(&args[i + taken..])
+        .cloned()
+        .collect();
+    if let Some(j) = rest.iter().position(|a| a == "-emit") {
+        if !rest.get(j + 1).is_some_and(|v| v.contains("{draw}")) {
+            cli_die(
+                "-worldsetrun: the -emit name wants {draw} in it, so each world writes its own files",
+            );
+        }
+    }
+    let lines: Vec<&str> = draw.lines().skip(1).collect();
+    let width = lines.len().saturating_sub(1).to_string().len();
+    for line in &lines {
+        let (head, a) = world_set_run_args(&file, line, width, &rest);
+        println!("{head}");
+        run_main(&with_world_set(a), false);
+    }
     true
 }
 
@@ -35995,7 +36067,11 @@ const BASKET_FLAGS: [&str; 5] = [
 
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if dump_world_set(&args) || draw_world_set(&args) || verdict_world_set(&args) {
+    if dump_world_set(&args)
+        || draw_world_set(&args)
+        || verdict_world_set(&args)
+        || run_world_set(&args)
+    {
         return;
     }
     let args = with_world_set(args);
@@ -49070,6 +49146,32 @@ mod basket_ruler_tests {
             };
             assert!(file == *text, "{name}: the carried verdict is not the file");
         }
+    }
+
+    /// A `-worldsetrun` world is the draw's line as a run: the member first, so the command
+    /// line's own flags follow it, the seed last, and the names in braces filled in.
+    #[test]
+    fn a_world_set_run_is_the_draws_line() {
+        let rest: Vec<String> = ["-paths", "4", "-emit", "w{draw}-m{member}-s{seed}.tsv"]
+            .map(str::to_string)
+            .to_vec();
+        let (head, a) = world_set_run_args("0.25.2-nasdaq", "7\t42\t8\t1.5", 3, &rest);
+        assert_eq!(head, "world 7: member 42, seed 8");
+        assert_eq!(
+            a,
+            [
+                "-worldset",
+                "0.25.2-nasdaq",
+                "-worldindex",
+                "42",
+                "-paths",
+                "4",
+                "-emit",
+                "w007-m42-s8.tsv",
+                "-seed",
+                "8"
+            ]
+        );
     }
 
     /// The sets the binary carries are the repository's files, byte for byte.
