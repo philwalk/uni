@@ -16,8 +16,10 @@ the record's percentile in each member's own histories, `FAIL` when more members
 their central 99%. `centre`: the record less the pool's median in half-widths of the record's own 5-95% resampling
 band, `OFF` beyond 1. `width`: the pool's 5-95% range over the typical member's own, `WIDE` above 1.5, reported
 only. A client reads the table in place of designing a test: a pool that passes by being wide shows in `width`, one
-centred off the record in `centre`. `0.25.2-nasdaq` (80 members, 154 rows) reads `FAIL` on 3 rows, `OFF` on 6 and
-`WIDE` on 4; `0.25.2-sp500` (80 members, 174 rows) 1, 9 and 1. Rust (`market_sim`); the Scala twin does not carry
+centred off the record in `centre`. The three rows that read the longest spell of a kind in the history take the
+typical member's own spread as their band (`within-world`), since resampling one record cannot lengthen its longest
+spell. `0.25.2-nasdaq` (80 members, 154 rows) reads `FAIL` on 3 rows, `OFF` on 3 and `WIDE` on 4; `0.25.2-sp500`
+(80 members, 174 rows) 1, 7 and 1. Rust (`market_sim`); the Scala twin does not carry
 the tables.
 
 **The downside gap is a ledger row.** `downside gap vol pts` is the root mean square of the falling sessions' daily

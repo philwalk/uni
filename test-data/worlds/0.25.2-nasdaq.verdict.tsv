@@ -5,10 +5,12 @@
 #           at 4 or more such members of 80 (a count chance gives less than 1% of the time).
 #   centre  is the typical history centred on the record? (record - pool median) in half-widths of the record's own
 #           5-95% band, from block resamples of the record. OFF beyond 1: the pool's median is outside
-#           the band.
+#           the band. A row that reads the longest spell of a kind in the history takes the typical member's
+#           own half 5-95% range as its band (`within-world`): resampling one record cannot lengthen its
+#           longest spell.
 #   width   is the pool wider than one world? The pool's 5-95% range over the typical member's own. WIDE above
 #           1.5; reported, not a failure.
-# This set: member FAIL on 3 rows, centre OFF on 6, width WIDE on 4.
+# This set: member FAIL on 3 rows, centre OFF on 3, width WIDE on 4.
 row	record	band half-width	band	pool median	pool p5	pool p95	record at pool %	centre	centre verdict	members outside 99% (of 80; fails at 4)	member verdict	width	width verdict
 bond10 excess return pts/yr	1.13969	2.34823	record resample	1.6437	-1.64152	4.02394	37.8	-0.21	pass	0	pass	1.06	ok
 dividend yield %	0.78	0.174118	record resample	0.780835	0.624173	0.980118	49.6	-0.00	pass	0	pass	1.02	ok
@@ -85,7 +87,7 @@ up-day vol slope in falls	-1.57937	1.05845	record resample	-1.07907	-2.53925	-0.
 annual autocorr long	0.015199	0.225388	record resample	0.148254	-0.174689	0.370992	26.5	-0.59	pass	0	pass	1.09	ok
 bar overnight share	0.28	0.049654	record resample	0.32941	0.246665	0.486791	18.9	-1.00	pass	0	pass	1.16	ok
 bond stress spells per century	2.80031	5.60062	record resample	0	0	14.2871	76.2	+0.50	pass	0	pass	1.19	ok
-bond stress spell max sessions	4	3.5	record resample	0	0	31	73.6	+1.14	OFF	0	pass	1.29	ok
+bond stress spell max sessions	4	12	within-world	0	0	31	73.6	+0.33	pass	0	pass	1.29	ok
 breakeven monthly change sd pp	0.167265	0.0421465	record resample	0.152874	0.103146	0.347033	61.7	+0.34	pass	0	pass	1.29	ok
 breakeven own change sd pp	0.16019	0.0380719	record resample	0.136362	0.0909031	0.266876	72.4	+0.63	pass	0	pass	1.38	ok
 breakeven vs yield corr monthly	0.508938	0.10746	record resample	0.587379	0.308305	0.858579	31.8	-0.73	pass	0	pass	1.31	ok
@@ -96,7 +98,7 @@ cpi 4%+ share %	12.8527	11.7555	record resample	12.5	0	51.6026	51.1	+0.03	pass	0
 cpi 4%+ spells per century	15.1724	8.96552	record resample	15.2955	2.781	37.5435	49.3	-0.01	pass	1	pass	1.47	ok
 cpi deflation share %	2.56112	2.03725	record resample	4.34272	0	17.2535	31.5	-0.87	pass	0	pass	1.08	ok
 cpi deflation spells per century	5.51724	4.82759	record resample	5.56199	0	13.905	47.9	-0.01	pass	0	pass	1.43	ok
-cpi deflation spell max months	8	6	record resample	15	0	100	17.7	-1.17	OFF	1	pass	1.10	ok
+cpi deflation spell max months	8	45.55	within-world	15	0	100	17.7	-0.15	pass	1	pass	1.10	ok
 cpi mean %/yr	2.57239	0.649742	record resample	2.60823	1.26478	5.79679	48.1	-0.06	pass	0	pass	1.01	ok
 cpi monthly sd pp	0.300399	0.0633457	record resample	0.302093	0.14348	0.817886	49.5	-0.03	pass	0	pass	1.25	ok
 cpi news by inflation seen	0.594286	0.0839147	record resample	0.566356	0.419861	0.786624	56.6	+0.33	pass	0	pass	1.09	ok
@@ -116,7 +118,7 @@ post-trough floor share %	23.358	36.6308	record resample	32.9217	0	88.5439	36.7	
 post-trough rate %	2.38166	1.27742	record resample	1.75489	0.174357	6.853	61.8	+0.49	pass	0	pass	1.04	ok
 rate floor share %	37.3132	21.666	record resample	27.0723	2.01352	74.4562	65.0	+0.47	pass	0	pass	1.12	ok
 rate floor stays per century	7.30012	9.12515	record resample	14.8148	3.7037	33.3333	15.3	-0.82	pass	0	pass	1.00	ok
-rate floor stay max years	8.03175	4.01587	record resample	3.09921	0.31746	13.5437	82.6	+1.23	OFF	1	pass	1.11	ok
+rate floor stay max years	8.03175	5.9501	within-world	3.09921	0.31746	13.5437	82.6	+0.83	pass	1	pass	1.11	ok
 real rate ex post %	-0.467852	0.893123	record resample	-0.654287	-1.99468	1.23503	58.0	+0.21	pass	0	pass	1.24	ok
 real rate ex post sd pp	2.57506	0.775159	record resample	1.81763	1.02471	3.74247	79.4	+0.98	pass	0	pass	1.12	ok
 real yield monthly change sd pp	0.222184	0.0396527	record resample	0.204102	0.16259	0.280338	73.6	+0.46	pass	1	pass	1.40	ok

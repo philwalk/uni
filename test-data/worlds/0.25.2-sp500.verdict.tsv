@@ -5,10 +5,12 @@
 #           at 4 or more such members of 80 (a count chance gives less than 1% of the time).
 #   centre  is the typical history centred on the record? (record - pool median) in half-widths of the record's own
 #           5-95% band, from block resamples of the record. OFF beyond 1: the pool's median is outside
-#           the band.
+#           the band. A row that reads the longest spell of a kind in the history takes the typical member's
+#           own half 5-95% range as its band (`within-world`): resampling one record cannot lengthen its
+#           longest spell.
 #   width   is the pool wider than one world? The pool's 5-95% range over the typical member's own. WIDE above
 #           1.5; reported, not a failure.
-# This set: member FAIL on 1 rows, centre OFF on 9, width WIDE on 1.
+# This set: member FAIL on 1 rows, centre OFF on 7, width WIDE on 1.
 row	record	band half-width	band	pool median	pool p5	pool p95	record at pool %	centre	centre verdict	members outside 99% (of 80; fails at 4)	member verdict	width	width verdict
 bond10 excess return pts/yr	0.781738	1.77494	record resample	0.126659	-1.82873	1.97975	72.5	+0.37	pass	0	pass	1.02	ok
 dividend yield %	1.95	0.0997166	record resample	1.91908	1.11165	2.48335	52.9	+0.31	pass	0	pass	1.02	ok
@@ -97,7 +99,7 @@ annual autocorr long	0.027949	0.171421	record resample	0.0238414	-0.188263	0.239
 bar overnight share	0.33	0.0493356	record resample	0.300663	0.235168	0.483061	71.8	+0.59	pass	0	pass	1.05	ok
 bond stress share %	0.044449	0.0611183	record resample	0	0	0.283473	71.1	+0.73	pass	0	pass	1.20	ok
 bond stress spells per century	2.80031	5.60062	record resample	0	0	11.9059	77.8	+0.50	pass	0	pass	1.25	ok
-bond stress spell max sessions	4	3.5	record resample	0	0	26	73.9	+1.14	OFF	0	pass	1.40	ok
+bond stress spell max sessions	4	9.2625	within-world	0	0	26	73.9	+0.43	pass	0	pass	1.40	ok
 bubble coupling 3y	0.102113	0.143298	record resample	0.00800118	-0.143783	0.156742	85.8	+0.66	pass	0	pass	1.01	ok
 clustering lag 1	0.286219	0.0476096	record resample	0.325959	0.253306	0.417641	20.6	-0.83	pass	0	pass	1.24	ok
 clustering lag 20	0.209525	0.0436517	record resample	0.176148	0.122286	0.27498	75.1	+0.76	pass	0	pass	1.13	ok
@@ -105,7 +107,7 @@ cpi 4%+ share %	29.5693	15.1339	record resample	17.1362	2.93427	38.4977	85.0	+0.
 cpi 4%+ spells per century	15.1724	8.96552	record resample	12.5145	4.17149	26.4195	61.6	+0.30	pass	0	pass	1.14	ok
 cpi deflation share %	2.56112	2.03725	record resample	2.8169	0.117371	11.9718	44.7	-0.13	pass	0	pass	1.00	ok
 cpi deflation spells per century	5.51724	4.82759	record resample	4.17149	1.3905	11.124	51.4	+0.28	pass	0	pass	1.00	ok
-cpi deflation spell max months	8	6	record resample	12	1	64	25.8	-0.67	pass	0	pass	0.99	ok
+cpi deflation spell max months	8	31.775	within-world	12	1	64	25.8	-0.13	pass	0	pass	0.99	ok
 cpi mean %/yr	3.47299	0.915298	record resample	2.8954	1.96447	4.48896	75.2	+0.63	pass	0	pass	1.03	ok
 cpi monthly sd pp	0.309562	0.0545844	record resample	0.298826	0.190598	0.489638	54.2	+0.20	pass	0	pass	1.14	ok
 cpi news by inflation seen	0.62766	0.0504094	record resample	0.635921	0.504386	0.748349	46.2	-0.16	pass	0	pass	1.03	ok
@@ -126,7 +128,7 @@ post-trough floor share %	15.1952	16.1836	record resample	18.9277	2.84302	44.332
 post-trough rate %	4.22475	1.34181	record resample	3.81414	1.70172	7.05443	59.5	+0.31	pass	0	pass	1.05	ok
 rate floor share %	14.5656	10.2295	record resample	12.4724	2.07231	34.1931	58.1	+0.20	pass	0	pass	1.10	ok
 rate floor stays per century	2.78146	3.47682	record resample	6.94444	1.38889	15.2778	15.4	-1.20	OFF	0	pass	1.11	ok
-rate floor stay max years	8.03175	4.01587	record resample	3.35317	0.734127	13.0022	84.4	+1.17	OFF	0	pass	1.09	ok
+rate floor stay max years	8.03175	5.61062	within-world	3.35317	0.734127	13.0022	84.4	+0.83	pass	0	pass	1.09	ok
 real rate ex post %	1.0804	0.931582	record resample	1.35327	0.0740151	2.61785	36.1	-0.29	pass	0	pass	1.15	ok
 real rate ex post sd pp	2.98366	0.791105	record resample	2.57601	1.94696	3.39815	81.0	+0.52	pass	0	pass	1.04	ok
 real yield monthly change sd pp	0.222184	0.0396527	record resample	0.221967	0.17708	0.343973	50.3	+0.01	pass	0	pass	1.26	ok

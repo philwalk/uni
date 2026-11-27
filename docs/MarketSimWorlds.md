@@ -408,8 +408,11 @@ market_sim.exe -worldsetverdict 0.25.2-nasdaq > verdict.tsv
 
 The pool weighs each history by its member's `coverageWeight`, as a draw by `-worldsetdraw` does. A pool that
 passes by being wide shows in the width column, and a pool centred off the record shows in the centre column
-whatever its width. `0.25.2-nasdaq` (80 members, 154 rows) reads member `FAIL` on 3 rows, centre `OFF` on 6 and
-`WIDE` on 4; `0.25.2-sp500` (80 members, 174 rows) 1, 9 and 1. Every `OFF` and `FAIL` row is an open item, named
+whatever its width. A row that reads the longest spell of a kind in the history (`bond stress spell max sessions`,
+`cpi deflation spell max months`, `rate floor stay max years`) takes the typical member's own spread as its band,
+marked `within-world`: resampling one record cannot lengthen its longest spell. `0.25.2-nasdaq` (80 members, 154
+rows) reads member `FAIL` on 3 rows, centre `OFF` on 3 and `WIDE` on 4; `0.25.2-sp500` (80 members, 174 rows) 1, 7
+and 1. Every `OFF` and `FAIL` row is an open item, named
 in the table. The table is written at release from the set's judge reads; it is the Rust binary's.
 
 **Drawing N worlds from a set.** `-worldsetdraw F N [BASE]` prints the draw and nothing else, one line a
