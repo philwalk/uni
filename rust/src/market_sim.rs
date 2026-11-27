@@ -12483,9 +12483,12 @@ pub struct WorldStats {
     pub boom_per_century: f64,
     /// recessions begun per century of path, the recession's binding diagnostic
     pub recess_per_century: f64,
-    /// median per-path sd of log(price/fundamental): the valuation-gap dispersion the record
-    /// proxies with CAPE (valuation-2026-08-30.tsv)
+    /// median per-path sd of log(price/fundamental): the valuation gap's dispersion, the
+    /// fidelity band's reading
     pub val_disp: f64,
+    /// median per-path sd of log(price / the fundamental's ten-year mean): the graded row's
+    /// reading, the quantity the record reads as sd log CAPE (valuation-2026-08-30.tsv)
+    pub val_disp_cape: f64,
     /// THE WINGS (item 25): the share of sessions the valuation level spends more than 0.5 log
     /// above / below its own 20-year mean (`wings_of`); the record's CAPE reads 0.076 / 0.067.
     pub wing_up: f64,
@@ -17176,12 +17179,33 @@ pub fn record_band_joint<const N: usize>(
     (c, edges)
 }
 
-/// THE WINGS (item 25): the share of sessions the valuation level — log(price / fundamental)
-/// minus its own EWMA with `BUST_MEAN_YEARS`' time constant, started at the first reading, the
-/// bust swing's reference — spends more than 0.5 above and more than 0.5 below its mean, after
-/// the reference's first `BUST_MEAN_YEARS`. The record's CAPE about the same reference
-/// (`mania-2026-09-15.tsv`, w1901) reads 0.076 / 0.067: symmetric. Returned as COUNTS over the
-/// sessions read, (0, 0, 0) on a path shorter than the burn-in, so `measure` can pool them.
+/// The record's valuation measure is CAPE, price over TEN-YEAR AVERAGE earnings, so the rows
+/// graded against it (`wings_of`, the `valuation dispersion` row) divide the price by the fundamental's
+/// trailing mean over `CAPE_YEARS`, over the sessions there are while the path is younger.
+const CAPE_YEARS: usize = 10;
+
+/// The fundamental's trailing mean over `CAPE_YEARS` at every session.
+fn cape_denominator(fund: &[f64]) -> Vec<f64> {
+    let win = CAPE_YEARS * DAYS_PER_YEAR;
+    let mut sum = 0.0;
+    let mut out = Vec::with_capacity(fund.len());
+    for i in 0..fund.len() {
+        sum += fund[i];
+        if i >= win {
+            sum -= fund[i - win];
+        }
+        out.push(sum / (i.min(win - 1) + 1) as f64);
+    }
+    out
+}
+
+/// THE WINGS (item 25): the share of sessions the valuation level — log(price / the
+/// fundamental's ten-year mean, `cape_denominator`) minus its own EWMA with `BUST_MEAN_YEARS`'
+/// time constant, started at the first reading, the bust swing's reference — spends more than
+/// 0.5 above and more than 0.5 below its mean, after the reference's first `BUST_MEAN_YEARS`.
+/// The record's CAPE about the same reference (`mania-2026-09-15.tsv`, w1901) reads 0.076 /
+/// 0.067: symmetric. Returned as COUNTS over the sessions read, (0, 0, 0) on a path shorter
+/// than the burn-in, so `measure` can pool them.
 fn wings_of(price: &[f64], fund: &[f64]) -> (f64, f64, f64) {
     let n = price.len();
     let burn = (BUST_MEAN_YEARS * DAYS_PER_YEAR as f64) as usize;
@@ -17189,11 +17213,12 @@ fn wings_of(price: &[f64], fund: &[f64]) -> (f64, f64, f64) {
         return (0.0, 0.0, 0.0);
     }
     let mu = 1.0 / (BUST_MEAN_YEARS * DAYS_PER_YEAR as f64);
+    let den = cape_denominator(fund);
     let mut reference = ln_strict(price[0] / fund[0]);
     let mut up = 0usize;
     let mut down = 0usize;
     for i in 0..n {
-        let g = ln_strict(price[i] / fund[i]);
+        let g = ln_strict(price[i] / den[i]);
         if i >= burn {
             let lvl = g - reference;
             if lvl > 0.5 {
@@ -19976,6 +20001,7 @@ struct PathRead {
     corr_calm: f64,
     corr_infl: f64,
     val_disp: f64,
+    val_disp_cape: f64,
     /// the cycle's wings about its 20-year mean, as COUNTS over `wings_of`'s sessions
     wing_up: f64,
     wing_down: f64,
@@ -20499,6 +20525,23 @@ fn path_read(s: &Path, years: usize, nd: PathNeeds) -> PathRead {
         } else {
             f64::NAN
         },
+        val_disp_cape: if rest {
+            // on the ten-year-mean fundamental, from the first full window (a path too short
+            // for one reads the gap itself)
+            let win = CAPE_YEARS * DAYS_PER_YEAR;
+            let cape: Vec<f64> = if s.price.len() > win {
+                let den = cape_denominator(&s.fundamental);
+                (win - 1..s.price.len())
+                    .map(|i| ln_strict(s.price[i] / den[i]))
+                    .collect()
+            } else {
+                gap.clone()
+            };
+            let m = scala_sum(cape.iter().copied()) / cape.len() as f64;
+            (scala_sum(cape.iter().map(|x| (x - m) * (x - m))) / (cape.len() - 1) as f64).sqrt()
+        } else {
+            f64::NAN
+        },
         wing_up: wings.0,
         wing_down: wings.1,
         wing_n: wings.2,
@@ -20863,6 +20906,7 @@ fn stats_of_reads(sims: &[Path], per: &[PathRead], years: usize, nd: PathNeeds) 
             / years as f64
             * 100.0,
         val_disp: med_by(|p| p.val_disp),
+        val_disp_cape: med_by(|p| p.val_disp_cape),
         // POOLED (the tail-floor share's rule): a spell past +0.5 is once in decades, and a
         // median of per-path shares would read 0 forever
         wing_up: pooled_share(per.iter().map(|p| p.wing_up), per.iter().map(|p| p.wing_n)),
@@ -24178,7 +24222,7 @@ const SP500_ANCHORS: Anchors = Anchors {
     wing_up_sd: 0.60,
     wing_down: 6.7,
     wing_down_sd: 0.61,
-    val_disp_sd: 0.23,
+    val_disp_sd: 0.26,
     vr60_sd: 0.32,
     d5_sd: 0.18,
     d10_sd: 0.47,
@@ -24363,7 +24407,7 @@ const NASDAQ_ANCHORS: Anchors = Anchors {
     // d20's spread is a fraction of the S&P world's (0.42 against 2.27): at Nasdaq volatility the
     // deep rung is pinned where the S&P default leaves it unreadable, so the row carries real
     // weight here.
-    val_disp_sd: 0.34,
+    val_disp_sd: 0.38,
     vr60_sd: 0.24,
     d5_sd: 0.14,
     d10_sd: 0.25,
@@ -24842,14 +24886,14 @@ fn fit_targets_all(a: Anchors) -> Vec<(&'static str, StatFn, f64, f64)> {
             a.lev_corr,
             wgt(0.5, a.lev_corr_sd),
         ),
-        // The record proxy (sd log CAPE) reads 0.24-0.41 across windows; 0.30 is the judgment
-        // centre and the LITERAL is shared by both anchor sets — one Shiller record, no QQQ
-        // equivalent. Judgment 0.5 for the proxy commensurability stated in
-        // valuation-2026-08-30.tsv.
+        // The record (sd log CAPE) reads 0.41 on every window of seven decades or more
+        // (1881-, 1926-, 1954-2023; valuation-2026-08-30.tsv) and the model reads the same
+        // quantity, price over the fundamental's ten-year mean. The LITERAL is shared by both
+        // anchor sets — one Shiller record, no QQQ equivalent.
         (
             "valuation dispersion",
-            (|st: &WorldStats| st.val_disp) as StatFn,
-            0.30,
+            (|st: &WorldStats| st.val_disp_cape) as StatFn,
+            0.41,
             wgt(0.5, a.val_disp_sd),
         ),
         // THE WINGS (item 25): the same cycle's time far above and far below its own 20-year

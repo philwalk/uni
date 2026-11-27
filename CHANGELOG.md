@@ -1,5 +1,17 @@
 ## v0.25.2 — unreleased
 
+**The wings and the valuation dispersion are read as the record is.** The record's valuation measure is Shiller's
+CAPE, price over ten-year average earnings; `upper wing months %`, `lower wing months %` and `valuation dispersion`
+now divide the price by the fundamental's trailing ten-year mean (over the sessions there are while a path is younger;
+the dispersion from the first full window) in place of the fundamental of the session. The dispersion's record is
+0.41, the sd of log CAPE on every window of seven decades or more (1881-, 1926- and 1954-2023), in place of the
+judgment centre 0.30 set for the unaveraged reading; the wings' records (7.6 / 6.7) are unchanged, and the
+fidelity band (0.15-0.55) still reads the price over the fundamental of the session. Over the unmoved 95 members of `0.25.2-nasdaq` the pooled medians read 7.68 / 4.26 and 0.404 against
+4.35 / 1.06 and 0.290, the record at the pool's 49th and 71st percentile on the wings (from the 77th and 93rd); on the
+`0.25.2-sp500` recipe the record sits at the 39th and 76th percentile of its histories (from the 74th and 96th). The
+rows are the binary's, so every world's verdict moves on them; dials and paths do not. Rust (`market_sim`); the
+Scala twin still reads the fundamental of the session.
+
 **The S&P's short variance-ratio rungs are graded on 1999-2026.** `variance ratio 20d`, `60d` and `120d` under the
 S&P anchors read CRSP 1999-03-11..2026-06-30, the window `return lag-1 autocorr` reads, on the last 27 years of each
 history, in place of 1954-2026 at 72 years: the record's short-horizon serial dependence differs before and after the
