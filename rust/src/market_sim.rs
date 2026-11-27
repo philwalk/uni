@@ -35751,6 +35751,43 @@ const RELEASE_SETS: [(&str, &str, &str); 2] = [
     ),
 ];
 
+/// THE CARRIED SETS' VERDICTS, a table a set: one line a graded row, the record against the set's
+/// pooled histories three ways (each member's own histories, the pool's centre in the record's
+/// band, the pool's width over one member's), written at release from the set's judge reads. The
+/// texts are the files under `test-data/worlds/`, byte for byte
+/// (`release_set_verdicts_are_the_files`).
+const RELEASE_SET_VERDICTS: [(&str, &str); 2] = [
+    (
+        "0.25.2-sp500",
+        include_str!("market_sim_sets/0.25.2-sp500.verdict.tsv"),
+    ),
+    (
+        "0.25.2-nasdaq",
+        include_str!("market_sim_sets/0.25.2-nasdaq.verdict.tsv"),
+    ),
+];
+
+/// `-worldsetverdict NAME` prints a carried set's verdict table and nothing else.
+fn verdict_world_set(args: &[String]) -> bool {
+    let Some(i) = args.iter().position(|a| a == "-worldsetverdict") else {
+        return false;
+    };
+    let name = args
+        .get(i + 1)
+        .unwrap_or_else(|| cli_die("-worldsetverdict wants a set's name"));
+    let (_, text) = RELEASE_SET_VERDICTS
+        .iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| {
+            cli_die(&format!(
+                "-worldsetverdict {name} names no set this binary carries; it has [{}]",
+                RELEASE_SET_VERDICTS.map(|(n, _)| n).join(", ")
+            ))
+        });
+    print!("{text}");
+    true
+}
+
 /// The carried set of that name: its anchor set and its text.
 fn release_set(name: &str) -> Option<(&'static str, &'static str)> {
     RELEASE_SETS
@@ -35958,7 +35995,7 @@ const BASKET_FLAGS: [&str; 5] = [
 
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if dump_world_set(&args) || draw_world_set(&args) {
+    if dump_world_set(&args) || draw_world_set(&args) || verdict_world_set(&args) {
         return;
     }
     let args = with_world_set(args);
@@ -49011,6 +49048,27 @@ mod basket_ruler_tests {
         for (name, _, set) in RELEASE_SETS {
             let d = world_set_draw(set, name, 128, 1).expect("a carried set draws");
             assert_eq!(d.lines().count(), 129, "{name}");
+        }
+    }
+
+    /// Every carried set has its verdict table, the repository's file byte for byte, a line a
+    /// row under one header.
+    #[test]
+    fn release_set_verdicts_are_the_files() {
+        for (name, _, _) in RELEASE_SETS {
+            let (_, text) = RELEASE_SET_VERDICTS
+                .iter()
+                .find(|(n, _)| *n == name)
+                .expect("a carried set has a verdict");
+            let rows: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+            assert!(rows[0].starts_with("row\trecord\t"), "{name}");
+            let cols = rows[0].split('\t').count();
+            assert!(rows.len() > 100, "{name}");
+            assert!(rows.iter().all(|r| r.split('\t').count() == cols), "{name}");
+            let Some(file) = read(&format!("../test-data/worlds/{name}.verdict.tsv")) else {
+                continue;
+            };
+            assert!(file == *text, "{name}: the carried verdict is not the file");
         }
     }
 

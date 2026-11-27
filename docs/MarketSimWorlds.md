@@ -383,6 +383,25 @@ set's anchors (`-anchors` after it overrides); a file of that exact name is reac
 counts the members and reads their `coverageWeight`s. This release carries `0.25.2-sp500` and
 `0.25.2-nasdaq`; an earlier release's set is read from its file.
 
+**A set's verdict.** `-worldsetverdict NAME` prints the carried set's verdict table and nothing else: one line a
+graded row, the record against the set's histories three ways, under a header that states the rules.
+
+```
+market_sim.exe -worldsetverdict 0.25.2-nasdaq > verdict.tsv
+```
+
+| part | question | reading | flagged |
+|---|---|---|---|
+| member | could the record come from each world on its own? | the record's percentile in each member's own histories | `FAIL` when more members than chance allows have the record outside their central 99% |
+| centre | is the typical history centred on the record? | (record − pool median) in half-widths of the record's own 5–95% resampling band | `OFF` beyond 1 |
+| width | is the pool wider than one world? | the pool's 5–95% range over the typical member's own | `WIDE` above 1.5, reported only |
+
+The pool weighs each history by its member's `coverageWeight`, as a draw by `-worldsetdraw` does. A pool that
+passes by being wide shows in the width column, and a pool centred off the record shows in the centre column
+whatever its width. `0.25.2-nasdaq` (80 members, 154 rows) reads member `FAIL` on 3 rows, centre `OFF` on 6 and
+`WIDE` on 4; `0.25.2-sp500` (80 members, 174 rows) 1, 9 and 1. Every `OFF` and `FAIL` row is an open item, named
+in the table. The table is written at release from the set's judge reads; it is the Rust binary's.
+
 **Drawing N worlds from a set.** `-worldsetdraw F N [BASE]` prints the draw and nothing else, one line a
 world: `draw`, `member`, `seed`, `coverageWeight`, tab-separated under a header, F a carried set's name or a
 file. Each line is one run, `-worldset F -worldindex <member> -seed <seed>`; seeds count up from BASE
