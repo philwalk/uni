@@ -308,7 +308,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (95 members),
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -396,8 +396,8 @@ A member's share of N is in proportion to its `coverageWeight` (largest remainde
 the weighted pool the set was scored as. Use this allotment, not one world a member: on the 0.25.2 Nasdaq
 set, over 44 held-out statistics, one world a member puts a draw's mean up to 1.1 of its own sampling
 error from the weighted pool, and a world guaranteed to every member up to 0.9; by weight alone it stays
-under 0.15. At 128 worlds 84 of the 95 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
-the count costs, a sampling error 1.4 times larger, and draws 51 members.
+under 0.15. At 128 worlds 79 of the 80 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
+the count costs, a sampling error 1.4 times larger, and draws 49 members.
 
 **How to read a ranking across the set.** Run the strategy on every member and rank it on each.
 A ranking that holds across every member is the claim the set exists to support: it holds across
@@ -3025,12 +3025,17 @@ the early break (`-earlybreakdepth` 0.05, `-earlybreaksize` 0.04) beside its fir
 trough against 53 without it (the record's 20), the declines of 20% keep their length and `sma10 decline avoided %`
 stays where it was. Every member carries the ordinary daily shock's skew at `-noiseskew` 0.85, eased in the bear
 state by `-skewbearcut` 2, and its leverage gain (`-levgain`) at three quarters of the solved value: downside
-volatility's gap over upside reads a set median of 2.08 vol points against 1.33 without them (the record's 2.87)
-and `kurtosis` 10.75 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
-length where they were. Its 95-member set reads
-an excess over the floor of 2.13 against the 0.25.1 set's 10.68 (−8.55 [−9.05, −7.82]) and a ledger of 27.60 against
-35.45; `run-up vol ratio` (10.2% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
-(9.7% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
+volatility's gap over upside reads a set median of 2.14 vol points against 1.33 without them (the record's 2.87)
+and `kurtosis` 10.83 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
+length where they were. Every member carries `-recoveryfloor` at 0.6 of its solved value (0.019 in the recipe):
+read on the fundamental's ten-year mean, `lower wing months %` has a pooled median of 5.24 against 4.26 without it
+(the record's 6.7, at the pool's 62nd percentile from the 71st), `upper wing months %` 8.25 (the record's 7.6, at
+the 46th) and `valuation dispersion` 0.419 (the record's 0.41, at the 47th); on held-out statistics the corrections
+of 10% run half a session longer and the volatility's loading on falls reads 0.01 lower (0.54 against the record's
+0.88). Its 80-member set reads
+an excess over the floor of 1.69 against the 0.25.1 set's 10.68 (−8.99 [−9.44, −8.41]) and a ledger of 26.95 against
+35.45; `run-up vol ratio` (11.4% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
+(11.6% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
 than three quarters of the collapse bound's allowance. The world to pin in place of `0.25.1-nasdaq`.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the

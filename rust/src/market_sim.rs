@@ -2729,7 +2729,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-nasdaq` (2026-11-26), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
+/// `0.25.2-nasdaq` (2026-11-27), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
 /// re-solved locally on the excess over the floor with the boom's volatility (`boom_vol` 0.28
 /// between a trailing-year log return of 0.24 and 0.49) and the bear state's dials (`bear_news`
 /// 1.0, `bear_flip` 0.93), the satellite's relative cycle at its adopted values
@@ -2739,8 +2739,9 @@ fn recipe_0252_sp500(mut w: World) -> World {
 /// record (`news_rate` 2.31, `drift` 0.154, `bear_news` 1.0, `news_revert` 0.73), the early
 /// break (`early_break_depth` 0.05, `early_break_size` 0.04) beside the first-leg break at half
 /// its size, and the ordinary daily shock's skew (`noise_skew` 0.85) eased in the bear state
-/// (`skew_bear_cut` 2) with the leverage gain at three quarters of its solved value. Every dial
-/// the member carries is named below. The set's numbers are the CHANGELOG's.
+/// (`skew_bear_cut` 2) with the leverage gain at three quarters of its solved value, and
+/// `recovery_floor` at 0.6 of its solved value. Every dial the member carries is named below.
+/// The set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
@@ -2778,7 +2779,7 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.news_flip = 0.58715705;
     w.value_pull = 0.063592167;
     w.recovery_drag = 2.6728132;
-    w.recovery_floor = 0.030925257;
+    w.recovery_floor = 0.018555154;
     w.boom_rate = 2.1159907;
     w.boom_size = 1.7322937;
     w.boom_len = 1.0;

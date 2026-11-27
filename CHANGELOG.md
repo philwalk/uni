@@ -6,7 +6,7 @@ now divide the price by the fundamental's trailing ten-year mean (over the sessi
 the dispersion from the first full window) in place of the fundamental of the session. The dispersion's record is
 0.41, the sd of log CAPE on every window of seven decades or more (1881-, 1926- and 1954-2023), in place of the
 judgment centre 0.30 set for the unaveraged reading; the wings' records (7.6 / 6.7) are unchanged, and the
-fidelity band (0.15-0.55) still reads the price over the fundamental of the session. Over the unmoved 95 members of `0.25.2-nasdaq` the pooled medians read 7.68 / 4.26 and 0.404 against
+fidelity band (0.15-0.55) still reads the price over the fundamental of the session. Over the 95 members `0.25.2-nasdaq` had before its `-recoveryfloor` step the pooled medians read 7.68 / 4.26 and 0.404 against
 4.35 / 1.06 and 0.290, the record at the pool's 49th and 71st percentile on the wings (from the 77th and 93rd); on the
 `0.25.2-sp500` recipe the record sits at the 39th and 76th percentile of its histories (from the 74th and 96th). The
 rows are the binary's, so every world's verdict moves on them; dials and paths do not. Rust (`market_sim`); the
@@ -115,17 +115,23 @@ the early break (`-earlybreakdepth` 0.05, `-earlybreaksize` 0.04) beside its fir
 trough against 53 without it (the record's 20), the declines of 20% keep their length and `sma10 decline avoided %`
 stays where it was. Every member carries the ordinary daily shock's skew at `-noiseskew` 0.85, eased in the bear
 state by `-skewbearcut` 2, and its leverage gain (`-levgain`) at three quarters of the solved value: downside
-volatility's gap over upside reads a set median of 2.08 vol points against 1.33 without them (the record's 2.87)
-and `kurtosis` 10.75 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
-length where they were. Its set, `0.25.2-nasdaq.json` (95 members, the members of two set
-stages each judged where the steps, the early break and the skew put it, none using more than three quarters of the
-collapse bound's allowance), against the 0.25.1 set's 122 on 150 rows by the weighted pool: the excess over the floor
-2.13 against 10.68 (−8.55 [−9.05, −7.82]), the ledger 27.60 against 35.45 (−7.85 [−9.06, −6.11]), the whitened surprise
-−50.6 [−59.9, −39.2] at 95 members each, `up-day share %` at a set median of 54.45, `run-up vol ratio` inside the pool
-(10.2% of it at or above the record, from 0.8%), `up-day share in a bear state %` inside it (9.7% of it as low as
-the record, from 1.1%), no set miss. The release tests pass. The Nasdaq set grades `macro cond lag` on NDX
-1990-2026 (−49 sessions, 37 years) in place of QQQ's four-episode median (+101); the record sits between the 37th
-and the 59th percentile of every member's histories.
+volatility's gap over upside reads a set median of 2.14 vol points against 1.33 without them (the record's 2.87)
+and `kurtosis` 10.83 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
+length where they were. Every member carries `-recoveryfloor` at 0.6 of its solved value (0.019 in the recipe):
+read on the fundamental's ten-year mean, `lower wing months %` has a pooled median of 5.24 against 4.26 without it
+(the record's 6.7, at the pool's 62nd percentile from the 71st), `upper wing months %` 8.25 (the record's 7.6, at
+the 46th) and `valuation dispersion` 0.419 (the record's 0.41, at the 47th); on held-out statistics the corrections
+of 10% run half a session longer and the volatility's loading on falls reads 0.01 lower (0.54 against the record's
+0.88). Its set, `0.25.2-nasdaq.json` (80 members, the members of two set
+stages each judged where the steps, the early break, the skew and the recovery floor put it, none using more than
+three quarters of the collapse bound's allowance), against the 0.25.1 set's 122 on 150 rows by the weighted pool: the
+excess over the floor 1.69 against 10.68 (−8.99 [−9.44, −8.41]), the ledger 26.95 against 35.45 (−8.49 [−9.63, −7.04]),
+the whitened surprise −49.7 [−58.2, −39.7] at 80 members each, `up-day share %` at a set median of 54.51, `run-up vol
+ratio` inside the pool (11.4% of it at or above the record, from 0.8%), `up-day share in a bear state %` inside it
+(11.6% of it as low as the record, from 1.1%), no set miss. The release tests pass. The Nasdaq set grades `macro cond
+lag` on NDX 1990-2026 (−49 sessions, 37 years) in place of QQQ's four-episode median (+101); the record sits between
+the 37th and the 56th percentile of every member's histories. The recipe and the set are Rust's (`market_sim`); the
+Scala twin's recipe still carries the solved `recoveryFloor`.
 `0.25.1-nasdaq` and its set stay as published; pin `0.25.2-nasdaq` in its place. Both twins.
 
 **A run-up is more volatile.** Three dials, off by default and bit-identical off, carried by the 0.25.2 recipes alone:
