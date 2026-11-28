@@ -7,7 +7,6 @@ package uni.plot.xchart
 import org.knowm.xchart.*
 import org.knowm.xchart.style.Styler
 import org.knowm.xchart.XYSeries.XYSeriesRenderStyle
-import org.knowm.xchart.BitmapEncoder.BitmapFormat
 import org.knowm.xchart.CategorySeries.CategorySeriesRenderStyle
 import uni.data.MatD
 import uni.plot.PlotStyle
@@ -247,7 +246,7 @@ extension (m: MatD)
     for col <- 0 until m.cols do
       val label = if labels.isDefinedAt(col) then labels(col) else s"col$col"
       chart.addSeries(label, xs, m(::, col).flatten)
-    if saveTo.nonEmpty then BitmapEncoder.saveBitmap(chart, saveTo, BitmapFormat.PNG)
+    if saveTo.nonEmpty then ChartEncoder.saveChart(chart, saveTo, "png")
     else withIcon(new SwingWrapper(chart).displayChart())
 
   /** Scatter plot of two columns (default: col 0 vs col 1).
@@ -269,7 +268,7 @@ extension (m: MatD)
         chart.addSeries(g.toString,
           rows.map(r => m(r, xCol)).toArray,
           rows.map(r => m(r, yCol)).toArray)
-    if saveTo.nonEmpty then BitmapEncoder.saveBitmap(chart, saveTo, BitmapFormat.PNG)
+    if saveTo.nonEmpty then ChartEncoder.saveChart(chart, saveTo, "png")
     else withIcon(new SwingWrapper(chart).displayChart())
 
   /** Histogram of all values in the matrix. */
@@ -284,7 +283,7 @@ extension (m: MatD)
       m.flatten.map(java.lang.Double.valueOf).toList.asJava
     val h = Histogram(jdata, bins)
     chart.addSeries("frequency", h.getxAxisData, h.getyAxisData)
-    if saveTo.nonEmpty then BitmapEncoder.saveBitmap(chart, saveTo, BitmapFormat.PNG)
+    if saveTo.nonEmpty then ChartEncoder.saveChart(chart, saveTo, "png")
     else withIcon(new SwingWrapper(chart).displayChart())
 
   /** Bar chart — one bar per row in `col`.
@@ -302,7 +301,7 @@ extension (m: MatD)
     val yData: java.util.List[java.lang.Double] =
       (0 until m.rows).map(r => java.lang.Double.valueOf(m(r, col))).asJava
     chart.addSeries("data", xLabels, yData)
-    if saveTo.nonEmpty then BitmapEncoder.saveBitmap(chart, saveTo, BitmapFormat.PNG)
+    if saveTo.nonEmpty then ChartEncoder.saveChart(chart, saveTo, "png")
     else withIcon(new SwingWrapper(chart).displayChart())
 
   /** Heatmap — renders the matrix as a colour grid.
@@ -324,7 +323,7 @@ extension (m: MatD)
         Array[Number](Integer.valueOf(c), Integer.valueOf(r), java.lang.Double.valueOf(m(r, c)))
       ).asJava
     chart.addSeries("data", xData, yData, heatData)
-    if saveTo.nonEmpty then BitmapEncoder.saveBitmap(chart, saveTo, BitmapFormat.PNG)
+    if saveTo.nonEmpty then ChartEncoder.saveChart(chart, saveTo, "png")
     else withIcon(new SwingWrapper(chart).displayChart())
 
   /** Box plot — one box per column, showing median, quartiles, and outliers.
@@ -339,7 +338,7 @@ extension (m: MatD)
       val jData: java.util.List[java.lang.Double] =
         m(::, col).flatten.map(java.lang.Double.valueOf).toList.asJava
       chart.addSeries(label, jData)
-    if saveTo.nonEmpty then BitmapEncoder.saveBitmap(chart, saveTo, BitmapFormat.PNG)
+    if saveTo.nonEmpty then ChartEncoder.saveChart(chart, saveTo, "png")
     else withIcon(new SwingWrapper(chart).displayChart())
 
   /** Scatterplot matrix — p×p grid: histograms on the diagonal,

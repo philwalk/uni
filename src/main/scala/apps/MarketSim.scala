@@ -5529,7 +5529,7 @@ object MarketSim:
     val dt  = 1.0 / DaysPerYear
     val bdM = new Market(KValueBond, w.stress, 1.0)
     val b10 = new Bond10Leg(w, seed, tot)
-    val tips = new TipsLeg(w, seed, tot)
+    val tips = new TipsLeg(w, tot)
     val tpB = w.ext.termPremium / 100.0 * w.duration
     val settleMu = if w.refugeDays > 0.0 then 1.0 - halfLifeDecay(w.refugeDays) else 0.0
     var y10Old = w.rateMean
@@ -6040,7 +6040,7 @@ object MarketSim:
     * reaches another series: off, it draws nothing and every other column is bit-identical.  No
     * refuge bid (`TipsRefuge`); margin selling as the nominal legs take it.  Every method is a
     * no-op when it is off. */
-  private final class TipsLeg(w: World, seed: Long, tot: Int):
+  private final class TipsLeg(w: World, tot: Int):
     private val on     = w.ext.tips > 0.0
     private val kt     = w.ext.tips / DurationRef
     private val market = new Market(KValueBond, w.stress, 1.0)
@@ -6196,7 +6196,7 @@ object MarketSim:
     eqM.valueCapFall = w.ext.valueCapFall
     private val bdM = new Market(KValueBond, w.stress, 1.0)
     private val b10 = new Bond10Leg(w, seed, tot)
-    private val tips = new TipsLeg(w, seed, tot)
+    private val tips = new TipsLeg(w, tot)
     // THE MARKET'S INFLATION EXPECTATION at ten years and at one (item 60): the base plus the
     // regime's pressure and the spike's pulse, each averaged over the horizon at its own decay --
     // the regime's at the mean regime life, the pulse's at `SpikeDecay` -- the arithmetic the
