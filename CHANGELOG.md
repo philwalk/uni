@@ -8,7 +8,7 @@ the recipe of the same name is the set's member 0, a single world.
 after another, each as `-worldset F -worldindex <member> -seed <seed>` with the rest of the command line, under a
 line naming its draw, member and seed. An `-emit` name has to hold `{draw}` (the world's number, zero-padded) and
 may hold `{member}` and `{seed}`, so each world writes its own files; `-seed`, `-seeds`, `-worldset`, `-worldindex`
-and `-atrelease` are refused beside it. Rust (`market_sim`).
+and `-atrelease` are refused beside it. Both twins.
 
 **A set's members against the collapse bound.** `-worldsetverdict NAME` prints, after the row table, one line a
 member: its coverage weight, the edge (twice the record's worst year, in log), the reads pooled, the pooled reading
@@ -16,7 +16,7 @@ the bound compares with the edge, the histories the bound allows beyond the edge
 their ratio, under 0.75 for every member (the largest 0.72 in `0.25.2-nasdaq`, 0.70 in `0.25.2-sp500`). The realism
 band `no collapse` is a statement about a member's pooled histories: one read of 200 prints FAIL when two of them are
 beyond the edge, which members inside the bound do in a few reads of a hundred. A client grading realism reads this
-table, not one read's verdict. Rust (`market_sim`); the tables are `test-data/worlds/NAME.members.tsv`.
+table, not one read's verdict. Both twins; the tables are `test-data/worlds/NAME.members.tsv`.
 
 **A set's verdict, by name.** `-worldsetverdict 0.25.2-nasdaq` (or `0.25.2-sp500`) prints the carried set's verdict
 table and nothing else: one line a graded row, the record against the set's pooled histories three ways. `member`:
@@ -27,8 +27,7 @@ only. A client reads the table in place of designing a test: a pool that passes 
 centred off the record in `centre`. The three rows that read the longest spell of a kind in the history take the
 typical member's own spread as their band (`within-world`), since resampling one record cannot lengthen its longest
 spell. `0.25.2-nasdaq` (80 members, 154 rows) reads `FAIL` on 5 rows, `OFF` on 3 and `WIDE` on 3; `0.25.2-sp500`
-(80 members, 174 rows) 1, 7 and 1. Rust (`market_sim`); the Scala twin does not carry
-the tables.
+(80 members, 174 rows) 1, 7 and 1. Both twins.
 
 **The downside gap is a ledger row.** `downside gap vol pts` is the root mean square of the falling sessions' daily
 log returns less that of the rising sessions', annualised, in vol points. It is read on each set's sessions after
@@ -36,8 +35,8 @@ log returns less that of the rising sessions', annualised, in vol points. It is 
 sessions of each history, and is judged by where the record falls among the world's histories. The gap is the modern
 record's: the long tech record reads 0.3 over 1954-1999 and 2.5 after. The row prints with the ledger rows and in
 `-historyrows`, and the search's ledger grades it: a row table (`-ledger`) has to name it. Fixture
-`ledgerrows-2026-11-27.tsv`, the 40 earlier rows reproduced. Rust (`market_sim`, `market_sim_search`,
-`record_bands -ledgerrows`); the Scala twin carries the 40 earlier rows.
+`ledgerrows-2026-11-27.tsv`, the 40 earlier rows reproduced. Both twins (`market_sim`, `market_sim_search`,
+`record_bands -ledgerrows`).
 
 **The wings and the valuation dispersion are read as the record is.** The record's valuation measure is Shiller's
 CAPE, price over ten-year average earnings; `upper wing months %`, `lower wing months %` and `valuation dispersion`
@@ -50,8 +49,7 @@ fidelity band (0.15-0.55) still reads the price over the fundamental of the sess
 `0.25.2-sp500` recipe the record sits at the 39th and 76th percentile of its histories (from the 74th and 96th). The
 rows are the binary's, so every world's verdict moves on them; dials and paths do not. Beside each of the three
 rows' ratios the verdict prints where the record falls among the world's 100-year histories (`record@`), and the
-search's ledger grades the rows as it does every row with a percentile: a row table (`-ledger`) has to name them. Rust (`market_sim`, `market_sim_search`); the Scala twin still reads the
-fundamental of the session and prints no `record@` on these rows.
+search's ledger grades the rows as it does every row with a percentile: a row table (`-ledger`) has to name them. Both twins (`market_sim`, `market_sim_search`).
 
 **The S&P's short variance-ratio rungs are graded on 1999-2026.** `variance ratio 20d`, `60d` and `120d` under the
 S&P anchors read CRSP 1999-03-11..2026-06-30, the window `return lag-1 autocorr` reads, on the last 27 years of each
@@ -72,7 +70,7 @@ reached as `./0.25.2-nasdaq`. `-worldsetdump NAME` prints a carried set's file a
 and `coverageWeight`s. A client installing the published crate or jar can now pin the set its release shipped with.
 The two files add about 0.95 MB to the binary. Both twins.
 
-**The depth memory.** Seven dials, off by default and bit-identical off, Rust only: `-depthmem K` multiplies the
+**The depth memory.** Seven dials, off by default and bit-identical off: `-depthmem K` multiplies the
 linear vol answer's factor by (1 + K S) / (1 + K M)^`-depthmemnorm`, S a slow average (half-life `-depthmemhalf`
 years) of the depth under the 250-session high and M its mean over the path, so volatility follows how deep and how
 long the price has been under water. `-depthmempower` makes the remembered depth convex (a 10% correction leaves
@@ -80,7 +78,7 @@ little, a deep bust a lot), `-depthmemstd` reads the depth in units of the path'
 `-depthmemguard` / `-depthmemguardend` fade the memory out between two log gaps so it cannot feed itself in the
 deepest busts. It raises the drawdown-volatility correlation and the persistence of volatility at a year. It needs
 `-drawdownvol` above 0, consumes no draw and is not searched; its keys are written in a world's block only while
-it is on, after the skew's bear cut.
+it is on, after the skew's bear cut. Both twins.
 
 **`0.25.2-nasdaq` with the depth memory.** Every member of the Nasdaq set carries the depth memory (`-depthmem`
 1.654, `-depthmemhalf` 0.459, `-depthmempower` 1.523, `-depthmemstd` 0.328, `-depthmemguard` 0.9,
@@ -98,8 +96,7 @@ at a set median of 11.27 (10.83). Against the 0.25.1 set's 122: the excess over 
 at 80 members each. The set's verdict reads member `FAIL` on 5 rows, `decline length p50 y long` among them (the
 record outside 7 of the 80 members' central 99%). The recipe is the set's member 0, chosen as a typical member: the
 record's placement p reads 0.92 to 0.97 on three seed sets and its `upper wing months %` and `lower wing months %`
-8.2 and 7.3 (the record's 7.6 and 6.7). Rust (`market_sim`); the Scala twin carries neither the dials nor this
-recipe.
+8.2 and 7.3 (the record's 7.6 and 6.7). Both twins.
 
 **The skew's bear cut.** One dial, off by default and bit-identical off: `-skewbearcut K` scales the skewed
 body's skew (`-noiseskew`) by max(0, 1 - K x the bear state), so daily shocks are skewed in ordinary markets and

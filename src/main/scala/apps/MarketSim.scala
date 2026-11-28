@@ -385,10 +385,14 @@ object MarketSim:
     "              ;   directory holds, and selects its anchors",
     "-worldindex K ; which member of -worldset's file, by its own `member` number; default 0",
     "-worldsetdump NAME ; print a carried set's file and nothing else",
+    "-worldsetverdict NAME ; print a carried set's verdict table, then its member table, and nothing else",
     "-worldsetdraw F N [BASE] ; print a draw of N worlds from the set F (a carried name or a file)",
     "              ;   and nothing else: one line a world (draw, member, seed, coverageWeight),",
     "              ;   members' shares by coverageWeight, seeds from BASE (default 1); each line",
     "              ;   is the run -worldset F -worldindex <member> -seed <seed>",
+    "-worldsetrun F N [BASE] ; run the worlds -worldsetdraw F N [BASE] lists, one after another, each",
+    "              ;   under a line naming its draw, member and seed; an -emit name must hold {draw}",
+    "              ;   ({member}, {seed} too); -seed, -seeds, -worldset, -worldindex, -atrelease refused",
     "-atrelease V  ; seed every dial from release V's frozen world (the -releases rows, or the",
     "              ;   current version) so a pinned consumer takes binary fixes without taking a",
     "              ;   recalibration; explicit dial flags override it wherever they appear.  Or a",
@@ -618,6 +622,14 @@ object MarketSim:
     "              ;   (default 5), bought back over -earlybreakback M (default 12).  0 = off, bit-identical",
     "-skewbearcut K ; THE SKEW'S BEAR CUT: -noiseskew scaled by max(0, 1 - K x the bear state), the body",
     "              ;   symmetric once the bear state has run 1/K of its way.  0 = off, bit-identical",
+    "-depthmem K ; THE DEPTH MEMORY: the linear vol answer's factor times (1 + K S) / (1 + K M)^N, S a slow",
+    "              ;   average of the remembered depth under the 250-session high, M its mean over the path;",
+    "              ;   on while K and -drawdownvol are above 0.  0 = off, bit-identical",
+    "-depthmemhalf Y ; the depth memory's half-life in years (default 0.5)",
+    "-depthmempower P ; the remembered depth's convexity, at least 1 (default 1)",
+    "-depthmemstd Q ; the power, 0 to 1, of the path's own volatility the depth is read in (default 0)",
+    "-depthmemguard A ; -depthmemguardend B ; the memory fades out between the log gaps A and B (default 0, 0: no guard)",
+    "-depthmemnorm N ; the power, 0 to 1, of the path's mean memory the factor is divided by (default 0)",
     "-stressadapt M ; the equity spiral's SCALE speed: the EWMA weight on ret^2 that standardizes",
     "              ;   the decline the spiral's stress index reads.  0.005, a ~140-session memory,",
     "              ;   reads a persistently volatile stretch as continuous stress; faster lets the",
@@ -1748,6 +1760,23 @@ object MarketSim:
                             // above 0 and `noiseSkew` is (0 is bit-identical); the bear state then runs whether or not
                             // its own dials are on.
                             skewBearCut: Double = 0.0,
+                            // THE DEPTH MEMORY: the linear vol answer's factor multiplied by
+                            // (1 + depthMem * S) / (1 + depthMem * M)^depthMemNorm.  S is an EWMA, half-life
+                            // `depthMemHalf` years, of the remembered depth g * (g / DepthMemRef)^(depthMemPower - 1),
+                            // g the gap `drawdownVol` reads (attacked and capped) times (the path's mean daily sd so
+                            // far / a 21-session EWMA sd of the printed close)^depthMemStd; S is then scaled by the
+                            // guard, 1 while the close's raw log gap under its 250-session high is under
+                            // `depthMemGuard` and falling linearly to 0 at `depthMemGuardEnd`; M is the mean of S over
+                            // the path so far.  Volatility then follows how deep and how long the price has been
+                            // under water, not the depth of the session alone.  The power makes the memory convex;
+                            // the standardising power takes the path's own volatility out of the depth; the guard
+                            // takes the memory out of the deepest busts, where it would feed itself; the norm's power
+                            // sets how far the average level is held by lowering the factor everywhere (1) or left
+                            // to the world's other dials (0).  On while `depthMem` and `drawdownVol` are above 0
+                            // (0 is bit-identical); no draw is consumed.
+                            depthMem: Double = 0.0, depthMemHalf: Double = 0.5, depthMemPower: Double = 1.0,
+                            depthMemStd: Double = 0.0, depthMemGuard: Double = 0.0, depthMemGuardEnd: Double = 0.0,
+                            depthMemNorm: Double = 0.0,
                             // THE BREAKEVEN PREMIUM (item 60): the sd per sqrt-year, decimal, of the
                             // innovation of the premium the market's ten-year breakeven carries over its
                             // inflation expectation, an OU state reverting at `BrkRevert` on its own
@@ -2961,17 +2990,21 @@ object MarketSim:
 
   /** THE 0.25.2 RECIPES: each member 0 of its 0.25.2 set.
     *
-    * `0.25.2-nasdaq` (2026-11-26): the 0.25.1 Nasdaq recipe re-solved locally on the excess over
-    * the floor with the boom's volatility (`boomVol` 0.28 between a trailing-year log return of
-    * 0.24 and 0.49) and the bear state's dials (`bearNews` 1.0, `bearFlip` 0.93), the satellite's
-    * relative cycle at its adopted values, which the Nasdaq recipes before it carry off,
-    * `rateSpeed` 10, and `volPull` and `policyGrowth` off; then two steps taken by every member of
-    * its set: eight dials on the set's excess over the floor, and nine that bring `up-day share %`
-    * back to the record (`newsRate` 2.31, `drift` 0.154, `bearNews` 1.0, `newsRevert` 0.73), the
-    * early break (`earlyBreakDepth` 0.05, `earlyBreakSize` 0.04) beside the first-leg break at half its
-    * size, and the ordinary daily shock's skew (`noiseSkew` 0.85) eased in the bear state
-    * (`skewBearCut` 2) with the leverage gain at three quarters of its solved value.  The set's
-    * numbers are the CHANGELOG's.  The literal is the Rust twin's `recipe_0252_nasdaq`, field for field.
+    * `0.25.2-nasdaq` (2026-11-28), chosen among the set's members as a typical one (the record's
+    * placement p 0.92 to 0.97 on three seed sets, both wing rows near the record): a local re-solve
+    * of the 0.25.1 Nasdaq recipe on the excess over the floor with the boom's volatility (`boomVol`
+    * 0.3 between a trailing-year log return of 0.25 and 0.43) and the bear state's dials (`bearNews`
+    * 0.95, `bearFlip` 0.9), the satellite's relative cycle at its adopted values, which the Nasdaq
+    * recipes before it carry off, `rateSpeed` 10, and `volPull` and `policyGrowth` off; then the
+    * steps taken by every member of its set: eight dials on the set's excess over the floor, and
+    * nine that bring `up-day share %` back to the record (`newsRate` 2.45, `drift` 0.145), the
+    * early break (`earlyBreakDepth` 0.05, `earlyBreakSize` 0.04) beside the first-leg break at half
+    * its size, and the ordinary daily shock's skew (`noiseSkew` 0.85) eased in the bear state
+    * (`skewBearCut` 2) with the leverage gain at three quarters of its solved value, `recoveryFloor`
+    * at 0.6 of its solved value, and the depth memory (`depthMem` and its six companions) with
+    * `noiseScale` at 0.92, `ampEquity` at 0.93 and `levGain` at 0.9 of their values and `boomVol`
+    * at 1.22 of its.  The set's numbers are the CHANGELOG's.  The literal is the Rust twin's
+    * `recipe_0252_nasdaq`, field for field.
     *
     * `0.25.2-sp500` (2026-11-21): the 0.25.1 S&P recipe re-solved locally on the excess over the
     * floor with the equity amplifier's four dials (`ampFast` 0.38 at a half-life of 3.8 sessions,
@@ -3025,40 +3058,52 @@ object MarketSim:
                                       declineVolAttack = 0.91199528, drawdownCap = 8.0797389, slowCap = 3.2395865)),
             "sp500"),
            ("0.25.2-nasdaq",
-            nq.copy(beliefLeak = 0.26516865, recessRecMult = 1.5997822, slowBondInfl = 0.63063757, jumpVar = 0.057652292, trendShare = 0.085797483, depth = 17.473853, stress = 3.2060944, drift = 0.15386767,
-                    fundVol = 0.071131517, rateMean = 0.034226539, volOfVol = 0.02259095, leverage = 0.092459698,
-                    downShock = 0.0079112094, jumpSkew = 0.27077814, jumpRate = 0.0046812709, newsRate = 2.3095472,
-                    newsSize = 0.033080173, newsLev = 22.299962, newsRevert = 0.72759843, newsScale = 0.2894142,
-                    newsBond = 0.0, newsBondSkip = 0.34848016, creditRegime = 0.30906717,
-                    creditRegimeRate = 0.0, noiseSkew = 0.85, newsFlip = 0.58715705,
-                    valuePull = 0.063592167, recoveryDrag = 2.6728132, recoveryFloor = 0.030925257, boomRate = 2.1159907,
-                    boomSize = 1.7322937, boomLen = 1.0, recessRate = 0.95870166, recessSize = 0.12654904,
-                    recessLen = 1.5443931, recessRecover = 0.56971256, recessNews = 2.1388196, recessVol = 0.027281774,
-                    recessReprice = 0.92327378, recessBase = 1.1764368, recessShape = 1.1962374,
-                    overshoot = 0.93702031, overshootRate = 0.27463712, recessCredit = 1.0396977, recessInfl = 0.97587648,
-                    regimeDrift = 0.00025003424, driftSd = 0.030474731, boomFade = 1.4259356, delevRate = 1.1464092,
-                    delevFrom = 4.8306603, delevSize = 0.12167484, delevLen = 0.037260323, volPull = 0.0,
-                    beliefShare = 0.95390654, beliefYears = 2.4611026, capYears = 2.3010255, cycleSd = 0.0,
-                    cycleYears = 8.2768367, crowdImpact = 0.15316176, easing = 0.093117243, floorhold = 0.090149639,
-                    refuge = 0.10771176, refugeDays = 0.79705558, satCycleSd = 0.0003, satDriftHalf = 0.2,
-                    satLevelHalf = 0.5, levGain = 3.5722424, bustAmp = 0.1907606, slowShare = 0.18465339,
-                    slowVol = 1.3085198, slowLev = 1.1626586, slowPerm = 0.26162071, slowBeta = 0.64077893,
-                    inflSize = 0.063921029, rateSpeed = 10.0, discount = 7.7456667, discountRef = 12.899401,
-                    margin = 0.0050506688,
-                    ext = nq.ext.copy(skewBearCut = 2.0, earlyBreakSize = 0.04, earlyBreakDepth = 0.05, brkVol = 0.003531368, termVol = 0.0056678394, cpiNoise = 0.0084828517, ampFastHalf = 5.0, ampEquity = 0.95788703, ampFast = 0.0, ampWhole = 0.0047411964,
-                                      boomVol = 0.28130766, boomVolLo = 0.24040734, boomVolHi = 0.48717958,
-                                      bearNews = 1.0, bearFlip = 0.92679608,
-                                      legBreakDepth = 0.1878503, legBreakSize = 0.064618145,
-                                      legBreakDays = 7.5666044, legBreakBack = 101.55033, crowdAdjust = 2.5941323,
-                                      termPremium = 0.091957281, deflProb = 0.024468165, deflSize = 0.055003626, spikeRate = 0.19718485,
-                                      spikeNeg = 0.9529424, spikeSize = 0.056202642, termPress = 1.0002448,
-                                      brkNominal = 0.11414166, cpiNoiseLevel = 0.94927234, policyGrowth = 0.0,
-                                      yieldBeta = 0.024616585, yieldLag = 31.91546, expAnchor = 0.51956787,
-                                      yieldAnchor = 0.7449827, volFeedback = 0.10838574, valueCap = 0.016240523,
-                                      valueCapFall = 0.0024817223, recessSpread = 0.17018051, recessTransient = 0.33188589,
-                                      noiseScale = 1.6, declineVol = 0.036046424, declineVolHalf = 2.76204,
-                                      drawdownVol = 2.2026308, declineVolAttack = 0.14000306, drawdownCap = 0.93510303,
-                                      slowCap = 2.5393085)),
+            nq.copy(
+                    trendShare = 0.097596041, depth = 17.631849, stress = 3.0613965, drift = 0.14546217,
+                    fundVol = 0.065847193, rateMean = 0.036684967, volOfVol = 0.023731140,
+                    leverage = 0.089994846, downShock = 0.0065074808, jumpSkew = 0.28112623,
+                    jumpRate = 0.0050159989, newsRate = 2.4535526, newsSize = 0.029589359, newsLev = 22.882619,
+                    newsRevert = 0.74902928, newsScale = 0.27400274, newsBond = 0.061554976,
+                    newsBondSkip = 0.38048080, creditRegime = 0.23587715, creditRegimeRate = 0.12382281,
+                    noiseSkew = 0.85, newsFlip = 0.59284099, valuePull = 0.055217415, recoveryDrag = 1.7902187,
+                    recoveryFloor = 0.052346257, boomRate = 2.2899129, boomSize = 1.6333560,
+                    boomLen = 1.3975410, recessRate = 0.88820743, recessSize = 0.19881099,
+                    recessLen = 1.5114666, recessRecover = 0.62160484, recessNews = 2.1185860,
+                    recessVol = 0.0000000, recessReprice = 0.97139144, recessBase = 1.0846994,
+                    recessShape = 0.92240699, overshoot = 0.97615628, overshootRate = 0.26151415,
+                    recessCredit = 0.0000000, recessInfl = 0.83988955, regimeDrift = 0.00015952076,
+                    driftSd = 0.033034947, boomFade = 0.99386145, delevRate = 1.1165137, delevFrom = 4.8605733,
+                    delevSize = 0.10974759, delevLen = 0.068770507, volPull = 0.0, beliefShare = 0.92082142,
+                    beliefYears = 2.3937731, capYears = 2.1204395, cycleSd = 0.0, cycleYears = 8.1955257,
+                    crowdImpact = 0.14691620, easing = 0.098478995, floorhold = 0.047031074,
+                    refuge = 0.10511073, refugeDays = 0.75569925, satCycleSd = 0.0003, satDriftHalf = 0.2,
+                    satLevelHalf = 0.5, levGain = 3.4107093, bustAmp = 0.20248190, slowShare = 0.24688741,
+                    slowVol = 1.2648266, slowLev = 1.1413472, slowPerm = 0.27700881, slowBeta = 0.65050495,
+                    inflSize = 0.062192703, rateSpeed = 10.0, discount = 7.1380189, discountRef = 10.617050,
+                    margin = 0.0047480953, jumpVar = 0.051733805, slowBondInfl = 0.51592550,
+                    recessRecMult = 1.4755499, beliefLeak = 0.29542924,
+                    ext = nq.ext.copy(
+                                      ampEquity = 0.98161100, ampFast = 0.0, ampWhole = 0.0,
+                                      boomVol = 0.30169957, boomVolLo = 0.25000000, boomVolHi = 0.43277351,
+                                      bearNews = 0.95240381, bearFlip = 0.89900055, legBreakDepth = 0.19367096,
+                                      legBreakSize = 0.054944830, legBreakDays = 7.3160354,
+                                      legBreakBack = 97.761001, crowdAdjust = 2.8388099,
+                                      termPremium = 0.067707783, deflProb = 0.050079783,
+                                      deflSize = 0.057007652, spikeRate = 0.22322880, spikeNeg = 1.0000000,
+                                      spikeSize = 0.065453924, termPress = 0.48601196, brkNominal = 0.16385290,
+                                      cpiNoiseLevel = 1.1289827, policyGrowth = 0.0, yieldBeta = 0.023569033,
+                                      yieldLag = 34.615807, expAnchor = 0.45188746, yieldAnchor = 0.70355885,
+                                      volFeedback = 0.35059055, valueCap = 0.029589374,
+                                      valueCapFall = 0.0029842628, recessSpread = 0.0000000,
+                                      recessTransient = 0.35252252, noiseScale = 1.4343638,
+                                      declineVol = 0.012253109, declineVolHalf = 2.8634596,
+                                      drawdownVol = 1.9499998, declineVolAttack = 0.10292607,
+                                      drawdownCap = 0.91279442, slowCap = 2.7445963, ampFastHalf = 5.0,
+                                      cpiNoise = 0.0086632372, termVol = 0.0064067727, brkVol = 0.0030898540,
+                                      earlyBreakDepth = 0.05, earlyBreakSize = 0.04, skewBearCut = 2.0,
+                                      depthMem = 1.654, depthMemHalf = 0.459, depthMemPower = 1.523,
+                                      depthMemStd = 0.328, depthMemGuard = 0.9, depthMemGuardEnd = 1.5,
+                                      depthMemNorm = 0.084)),
             "nasdaq"))
 
   val Recipes: Vector[(String, World, String)] =
@@ -3447,6 +3492,20 @@ object MarketSim:
     w => refused(w.ext.earlyBreakDepth > 0.0 && (w.ext.earlyBreakBack.isNaN || w.ext.earlyBreakBack < 1.0),
                  "-earlybreakdepth requires -earlybreakback of at least 1 session"),
     w => nonNegRefusal("-skewbearcut", w.ext.skewBearCut),
+    w => nonNegRefusal("-depthmem", w.ext.depthMem),
+    w => refused(w.ext.depthMem > 0.0 && (w.ext.depthMemHalf.isNaN || w.ext.depthMemHalf <= 0.0),
+                 "-depthmem requires -depthmemhalf above 0 years"),
+    w => refused(w.ext.depthMem > 0.0 && (w.ext.depthMemPower.isNaN || w.ext.depthMemPower < 1.0),
+                 "-depthmem requires -depthmempower of at least 1"),
+    w => refused(w.ext.depthMemStd.isNaN || w.ext.depthMemStd < 0.0 || w.ext.depthMemStd > 1.0,
+                 "-depthmemstd wants a number from 0 to 1"),
+    w => nonNegRefusal("-depthmemguard", w.ext.depthMemGuard),
+    w => refused(w.ext.depthMemGuardEnd.isNaN || w.ext.depthMemGuardEnd < 0.0 ||
+                 (w.ext.depthMemGuardEnd > 0.0 && w.ext.depthMemGuardEnd <= w.ext.depthMemGuard) ||
+                 (w.ext.depthMemGuardEnd == 0.0 && w.ext.depthMemGuard > 0.0),
+                 "-depthmemguardend wants 0 (no guard, with -depthmemguard 0) or a log gap above -depthmemguard"),
+    w => refused(w.ext.depthMemNorm.isNaN || w.ext.depthMemNorm < 0.0 || w.ext.depthMemNorm > 1.0,
+                 "-depthmemnorm wants a number from 0 to 1"),
     w => nonNegRefusal("-drawdowncap", w.ext.drawdownCap),
     w => refused(!(w.ext.declineVolAttack >= 0.0 && w.ext.declineVolAttack < 1.0), "-declinevolattack is a persistence in [0, 1)"),
     w => nonNegRefusal("-yieldlag", w.ext.yieldLag),
@@ -3808,6 +3867,13 @@ object MarketSim:
     * s = (m - 1) / (m + 1), then (e ln2hi + ln m) + e ln2lo with fdlibm's split ln2 -- `Svg.log10`'s
     * series without the change of base, operation for operation in both twins, so they agree TO
     * THE BIT.  NaN for x <= 0 or NaN, +inf for +inf. */
+  /** THE DEPTH MEMORY's frozen constants (see `WorldExt.depthMem`): the depth at which the convex
+    * memory equals the depth itself, the half-life in sessions of the sd the depth is standardised
+    * by, and that sd's floor as a share of the path's mean sd. */
+  val DepthMemRef: Double     = 0.20
+  val DepthMemSdHalf: Double  = 21.0
+  val DepthMemSdFloor: Double = 0.25
+
   /** `x^k` for x >= 0 through `expDet` and `lnDet`, so both twins agree to the bit where a
     * platform `pow` need not; 0 at 0. */
   def powDet(x: Double, k: Double): Double = if x <= 0.0 then 0.0 else expDet(k * lnDet(x))
@@ -6448,6 +6514,18 @@ object MarketSim:
     private var lastClose  = 0.0
     private var linM       = 1.0
     private var gapIn      = 0.0
+    // THE DEPTH MEMORY's state (see `WorldExt.depthMem`): the last close and its 21-session EWMA
+    // variance, the mean sd so far, the memory, its mean and the sessions counted
+    private val depthMemOn = w.ext.depthMem > 0.0 && w.ext.drawdownVol > 0.0
+    private val dmFast     = 1.0 - powDet(0.5, 1.0 / DepthMemSdHalf)
+    private val dmSlow     = if depthMemOn then 1.0 - powDet(0.5, 1.0 / (w.ext.depthMemHalf * DaysPerYear)) else 0.0
+    private val dmGuard    = w.ext.depthMemGuardEnd > w.ext.depthMemGuard
+    private var dmPrev     = 0.0
+    private var dmVar      = 0.0
+    private var dmRef      = 0.0
+    private var dmZ        = 0.0
+    private var dmM        = 0.0
+    private var dmN        = 0.0
     private var eqShockA = 0.0
     private var cycMove = 0.0
     private var boomMove = 0.0
@@ -6580,7 +6658,32 @@ object MarketSim:
       gapIn = if w.ext.declineVolAttack > 0.0 then gapAtt else gapS
       // the gap under its ceiling (`WorldExt.drawdownCap`); off, the gap
       if w.ext.drawdownCap > 0.0 then gapIn = w.ext.drawdownCap * tanhP(gapIn / w.ext.drawdownCap)
-      linM = 1.0 + w.ext.declineVol * declineS + w.ext.drawdownVol * gapIn
+      val linBase = 1.0 + w.ext.declineVol * declineS + w.ext.drawdownVol * gapIn
+      linM = if depthMemOn then depthMemLin(linBase, gapS) else linBase
+
+    /** THE DEPTH MEMORY on the linear answer's factor `base` (see `WorldExt.depthMem`), advancing
+      * its state by the session; `gapS` the raw log gap the guard reads. */
+    private def depthMemLin(base: Double, gapS: Double): Double =
+      val rLast = lastClose - dmPrev
+      dmPrev = lastClose
+      dmVar += dmFast * (rLast * rLast - dmVar)
+      val sig = math.sqrt(dmVar)
+      dmN += 1.0
+      dmRef += (sig - dmRef) / dmN
+      val g0 =
+        if w.ext.depthMemStd > 0.0 && dmRef > 0.0 then
+          gapIn * powDet(dmRef / math.max(sig, DepthMemSdFloor * dmRef), w.ext.depthMemStd)
+        else gapIn
+      val g =
+        if w.ext.depthMemPower == 1.0 then g0
+        else g0 * powDet(g0 / DepthMemRef, w.ext.depthMemPower - 1.0)
+      dmZ += dmSlow * (g - dmZ)
+      val sNow =
+        if dmGuard then
+          dmZ * math.min(math.max((w.ext.depthMemGuardEnd - gapS) / (w.ext.depthMemGuardEnd - w.ext.depthMemGuard), 0.0), 1.0)
+        else dmZ
+      dmM += (sNow - dmM) / dmN
+      base * (1.0 + w.ext.depthMem * sNow) / powDet(1.0 + w.ext.depthMem * dmM, w.ext.depthMemNorm)
 
     /** A lump of the recession's markdown landing at once (see `WorldExt.recessStep`): the
       * fundamental the whole, the price its repriced share, the overshoot reading it. */
@@ -9246,8 +9349,12 @@ object MarketSim:
                               recessPerCentury: Double, // recessions begun per century of path,
                                                   // the recession's binding diagnostic
                               valDisp: Double,    // median per-path sd of log(price/fundamental):
-                                                  // the valuation-gap dispersion the record proxies
-                                                  // with CAPE (valuation-2026-08-30.tsv)
+                                                  // the valuation gap's dispersion, the fidelity
+                                                  // band's reading
+                              valDispCape: Double, // median per-path sd of log(price / the
+                                                  // fundamental's ten-year mean): the graded row's
+                                                  // reading, the quantity the record reads as sd
+                                                  // log CAPE (valuation-2026-08-30.tsv)
                               maxOver: Double,    // median per-path MAX log overvaluation -- the
                                                   // mania a century produces
                               semiExcess: Double, // median per-path 100*(sqrt(sum r^2|r<0 / sum
@@ -9616,7 +9723,7 @@ object MarketSim:
     // the real side's graded and reported rows (`realRowsOfPath`), NaN when the leg is off
     realRows: Vector[Double], realReported: Vector[Double],
     corrCalm: Double, corrInfl: Double,
-    valDisp: Double, maxOver: Double, semiExcess: Double, upShare: Double, levCorr: Double,
+    valDisp: Double, valDispCape: Double, maxOver: Double, semiExcess: Double, upShare: Double, levCorr: Double,
     volTiming: Double, volExit: Vector[Double], bubbleCoupling: Double, runUp3y: Double,
     calmStretch: Double,
     multiYear: Vector[Double],
@@ -9666,18 +9773,13 @@ object MarketSim:
           j += 1
         i += 1
       pearson(a, b)
-    def valDispOf: Double =
-      val len = sp.price.length
+    // sample sd of `g`: left folds from the first element, as `Array.sum` reduces; no squared copy
+    def sdOf(g: Array[Double]): Double =
+      val len = g.length
       if len == 0 then math.sqrt(0.0 / (len - 1))   // what the empty folds gave
       else
-        val g = new Array[Double](len)
-        var i = 0
-        while i < len do
-          g(i) = lnStrict(sp.price(i) / sp.fundamental(i))
-          i += 1
-        // left folds from the first element, as `Array.sum` reduces; no squared copy
         var sum = g(0)
-        i = 1
+        var i = 1
         while i < len do
           sum += g(i)
           i += 1
@@ -9688,6 +9790,16 @@ object MarketSim:
           sq += (g(i) - m) * (g(i) - m)
           i += 1
         math.sqrt(sq / (len - 1))
+    def gapOf: Array[Double] = Array.tabulate(sp.price.length)(i => lnStrict(sp.price(i) / sp.fundamental(i)))
+    def valDispOf: Double = sdOf(gapOf)
+    // on the ten-year-mean fundamental, from the first full window (a path too short for one
+    // reads the gap itself)
+    def valDispCapeOf: Double =
+      val win = CapeYears * DaysPerYear
+      if sp.price.length > win then
+        val den = capeDenominator(sp.fundamental)
+        sdOf(Array.tabulate(sp.price.length - (win - 1))(k => lnStrict(sp.price(k + win - 1) / den(k + win - 1))))
+      else valDispOf
     def maxOverOf: Double =
       var mx = Double.MinValue; var i = 0
       while i < sp.price.length do
@@ -9805,6 +9917,7 @@ object MarketSim:
       corrInfl = if br then corrIn(true) else Double.NaN,
       // the path's own returns, through the same functions a record is read with
       valDisp = if rest then valDispOf else Double.NaN,
+      valDispCape = if rest then valDispCapeOf else Double.NaN,
       maxOver = if rest then maxOverOf else Double.NaN,
       semiExcess = if eq then semiExcessOf(r) else Double.NaN,
       upShare = if eq then upShareOf(r) else Double.NaN,
@@ -9932,6 +10045,7 @@ object MarketSim:
       boomPerCentury = sims.map(_.booms.toDouble).sum / sims.size / years * 100.0,
       recessPerCentury = sims.map(_.recessions.toDouble).sum / sims.size / years * 100.0,
       valDisp = med(per.map(_.valDisp)),
+      valDispCape = med(per.map(_.valDispCape)),
       maxOver = med(per.map(_.maxOver)),
       semiExcess = med(per.map(_.semiExcess)),
       upShare = med(per.map(_.upShare)),
@@ -11379,7 +11493,7 @@ object MarketSim:
     levCorr = -0.0913, levCorrSd = 0.43,
     tailHedge = -0.273, tailHedgeSd = 0.37,
     wingUp = 7.6, wingUpSd = 0.60, wingDown = 6.7, wingDownSd = 0.61,
-    valDispSd = 0.23, vr60Sd = 0.32, d5Sd = 0.18, d10Sd = 0.47, d20Sd = 2.27,
+    valDispSd = 0.26, vr60Sd = 0.32, d5Sd = 0.18, d10Sd = 0.47, d20Sd = 2.27,
     bondVolSd = 0.43, bondGrowthSd = 0.92, bondInflSd = 1.46, bondDepthSd = 0.36,
     ddRefs = DdRefsSp500,
     recordBands = RecordBandsSp500,
@@ -11495,7 +11609,7 @@ object MarketSim:
     // d20's spread is a fraction of the S&P world's (0.42 against 2.27): at Nasdaq volatility the
     // deep rung is pinned where the S&P default leaves it unreadable, so the row carries real
     // weight here.
-    valDispSd = 0.34, vr60Sd = 0.24, d5Sd = 0.14, d10Sd = 0.25, d20Sd = 0.42,
+    valDispSd = 0.38, vr60Sd = 0.24, d5Sd = 0.14, d10Sd = 0.25, d20Sd = 0.42,
     bondVolSd = 0.44, bondGrowthSd = 3.32, bondInflSd = 5.32, bondDepthSd = 0.51,
     ddRefs = DdRefsNasdaq,
     recordBands = RecordBandsNasdaq,
@@ -11875,10 +11989,11 @@ object MarketSim:
     // longhorizon-2026-08-30.tsv records for long variance ratios -- and the fixture keeps its
     // columns so it stays settled.
     ("leverage corr",      st => st.levCorr,                              a.levCorr,  wgt(0.5, a.levCorrSd)),
-    // The record proxy (sd log CAPE) reads 0.24-0.41 across windows; 0.30 is the judgment centre
-    // and the LITERAL is shared by both anchor sets -- one Shiller record, no QQQ equivalent.
-    // Judgment 0.5 for the proxy commensurability stated in valuation-2026-08-30.tsv.
-    ("valuation dispersion", st => st.valDisp,                               0.30,  wgt(0.5, a.valDispSd)),
+    // The record (sd log CAPE) reads 0.41 on every window of seven decades or more (1881-, 1926-,
+    // 1954-2023; valuation-2026-08-30.tsv) and the model reads the same quantity, price over the
+    // fundamental's ten-year mean.  The LITERAL is shared by both anchor sets -- one Shiller
+    // record, no QQQ equivalent.
+    ("valuation dispersion", st => st.valDispCape,                           0.41,  wgt(0.5, a.valDispSd)),
     // THE WINGS (item 25): the same cycle's time far above and far below its own 20-year mean.
     // Dispersion alone is sign-blind, and the model reached the record's amplitude with crashes
     // below and no manias above; these two rows are what a mania-capable world has to read.
@@ -13010,7 +13125,8 @@ object MarketSim:
     * model on each history of that length (`ledgerHistories`); then the one-day reversion
     * (`lag1Demeaned` of the daily log returns, ruled 2026-10-23), read on the record after
     * `UnlagCut` alone, where the lag correction leaves no lag-1 to read, and on each history of that
-    * many sessions (`LedgerRecords.lag1Sessions`).  The records in `ledgerrows-2026-11-17.tsv`. */
+    * many sessions (`LedgerRecords.lag1Sessions`); and the downside gap (`ledgerGapOf`, 2026-11-27)
+    * on the same sessions of both.  The records in `ledgerrows-2026-11-27.tsv`. */
   val LedgerRows: Vector[String] = Vector(
     "vol-exit 1x edge 1.0/1.5 pts/yr", "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr", "vol-exit 3x edge 1.0/2.0 pts/yr",
@@ -13027,15 +13143,16 @@ object MarketSim:
     "declines 10%+ a century", "z beyond 3 sds %", "z beyond 4 sds %", "log vol sd",
     "vol doubling months %", "sessions beyond 5% a century", "log vol autocorr 1m",
     "log vol autocorr 12m", "z beyond 3 sds calm/high", "vol state p99 %", "run-up vol ratio",
-    "up-day share in a bear state %", "return lag-1 autocorr")
+    "up-day share in a bear state %", "return lag-1 autocorr", "downside gap vol pts")
   /** The ledger rows' families, as `LedgerRows` lays them out: the surface, the parts, the
     * coupling, the declines, the vol process's innovation and level, the level's persistence, the
-    * state profile, the run-up's volatility, the bear state's up-day share, the one-day reversion. */
+    * state profile, the run-up's volatility, the bear state's up-day share, the one-day reversion,
+    * the downside gap. */
   val LedgerFamilies: Vector[Range] =
     Vector(0 until 14, 14 until 24, 24 until 27, 27 until 28, 28 until 33, 33 until 35, 35 until 37,
-           37 until 38, 38 until 39, 39 until 40)
+           37 until 38, 38 until 39, 39 until 40, 40 until 41)
   /** The ledger rows read on the volatility-state window (`ledgerReadingsOf`): all but the one-day
-    * reversion. */
+    * reversion and the downside gap. */
   val LedgerStateRows: Int = 39
   /** THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
     * trailing sd. */
@@ -13486,12 +13603,31 @@ object MarketSim:
                           blockYears: Option[Int] = None): Vector[Vector[Double]] =
     blockResamplesOf(r, DaysPerYear * blockYears.getOrElse(1), resamples, seed, x => Vector(ledgerLag1Of(x)))
 
-  /** THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-17.tsv`): a set's reading of every `LedgerRows`
+  /** The downside gap's reading (`LedgerRows`' last, 2026-11-27): the root mean square of the
+    * falling sessions' daily log returns less that of the rising sessions', annualised, in vol
+    * points; NaN without a session of each kind.  Read where the one-day reversion is, on the record
+    * after `UnlagCut` and on each history's last `LedgerRecords.lag1Sessions` sessions: the gap is
+    * the modern record's (the long tech record reads 0.3 before the cut and 2.5 after). */
+  def ledgerGapOf(r: Array[Double]): Double =
+    def rms(keep: Double => Boolean): Double =
+      val n = r.count(keep)
+      if n == 0 then Double.NaN
+      else math.sqrt(foldSum(r.iterator.filter(keep).map(x => x * x)) / n)
+    100.0 * math.sqrt(DaysPerYear.toDouble) * (rms(_ < 0.0) - rms(_ > 0.0))
+
+  /** `ledgerGapOf` on one-year-block resamples of a record's daily log returns (blocks of
+    * `blockYears` years when given). */
+  def ledgerGapResamples(r: Array[Double], resamples: Int, seed: Long,
+                         blockYears: Option[Int] = None): Vector[Vector[Double]] =
+    blockResamplesOf(r, DaysPerYear * blockYears.getOrElse(1), resamples, seed, x => Vector(ledgerGapOf(x)))
+
+  /** THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-27.tsv`): a set's reading of every `LedgerRows`
     * row, and the banded rows' resamples and joint bands, which they are judged by (`model@`): the
     * coupling's, the vol process's innovation and level, the state profile's and the one-day
     * reversion's; the surface, the parts, the declines and the level's persistence are judged by
-    * where the record falls among the model's histories (`record@`).  `lag1Sessions` is the record's
-    * session count after `UnlagCut`, the length the model's histories of the reversion are read at. */
+    * where the record falls among the model's histories (`record@`), as the downside gap is.
+    * `lag1Sessions` is the record's session count after `UnlagCut`, the length the model's histories
+    * of the reversion and of the downside gap are read at. */
   final case class LedgerRecords(record: Vector[Double], bands: Vector[RecordBand], lag1Sessions: Int)
 
   private lazy val NasdaqLedger = LedgerRecords(
@@ -13500,7 +13636,7 @@ object MarketSim:
            45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
            -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
            252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127,
-           50.319149, -0.056147),
+           50.319149, -0.056147, 2.880836),
     Vector(
       RecordBand("vol coupling monthly corr", -0.285806,
         Vector(-0.438744, -0.349199, -0.321547, -0.306346, -0.295727, -0.287780, -0.280582, -0.274135, -0.268252, -0.262672, -0.257282, -0.251589, -0.246370, -0.240769, -0.234748, -0.228774, -0.222070, -0.214887, -0.206354, -0.195977, -0.180039, -0.150391, -0.068181),
@@ -13543,7 +13679,7 @@ object MarketSim:
            45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
            -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
            84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996,
-           50.696379, -0.078768),
+           50.696379, -0.078768, 2.449696),
     Vector(
       RecordBand("vol coupling monthly corr", -0.410259,
         Vector(-0.514408, -0.458895, -0.432567, -0.418702, -0.409166, -0.401332, -0.394956, -0.388631, -0.383192, -0.377522, -0.372199, -0.367235, -0.362233, -0.357082, -0.351696, -0.345887, -0.339617, -0.332519, -0.324695, -0.314595, -0.298006, -0.268016, -0.190260),
@@ -13588,7 +13724,8 @@ object MarketSim:
 
   /** Each ledger row's reading on every history in `sims`, in path order: the volatility-state rows
     * on the last `Anchors.volStateYears` of each path (as `recordWindow` cuts a history), the
-    * one-day reversion on its last `LedgerRecords.lag1Sessions` sessions.  A 3x edge both of whose
+    * one-day reversion and the downside gap on its last `LedgerRecords.lag1Sessions` sessions.  A
+    * 3x edge both of whose
     * legs lost everything reads ruin (-inf).  Read, not graded, so the record is left off
     * (`ledgerHistoriesRecorded` puts it on for the `-historyrows` dump); nothing for a set without
     * ledger records. */
@@ -13601,13 +13738,15 @@ object MarketSim:
         x.indices.map(k => if surface.contains(k) && k % 2 == 1 && x(k).isNaN then Double.NegativeInfinity else x(k)).toVector
       }
       val n = rec.lag1Sessions
-      val lag1 = parMap(sims) { p =>
+      def lastSessions(p: Path): Array[Double] =
         val r = dailyReturns(p.price)
-        ledgerLag1Of(java.util.Arrays.copyOfRange(r, math.max(r.length - n, 0), r.length))
-      }
+        java.util.Arrays.copyOfRange(r, math.max(r.length - n, 0), r.length)
+      val lag1 = parMap(sims)(p => ledgerLag1Of(lastSessions(p)))
+      val gap  = parMap(sims)(p => ledgerGapOf(lastSessions(p)))
       LedgerRows.indices.toVector.map { k =>
         if k < LedgerStateRows then HistoryRow(LedgerRows(k), years, reads.map(_(k)), None)
-        else HistoryRow(LedgerRows(k), math.round(n.toDouble / DaysPerYear).toInt, lag1, None)
+        else HistoryRow(LedgerRows(k), math.round(n.toDouble / DaysPerYear).toInt,
+                        if k == LedgerStateRows then lag1 else gap, None)
       }
     }
 
@@ -15354,10 +15493,29 @@ object MarketSim:
     val c = pctileOf(finiteSorted(dmax), 1.0 - alpha)
     (c, cols.map(s => (pctileOf(s, 0.5 - c), pctileOf(s, 0.5 + c))))
 
-  /** THE WINGS (item 25): the share of sessions the valuation level -- log(price / fundamental)
-    * minus its own EWMA with `BustMeanYears`' time constant, started at the first reading, the
-    * bust swing's reference -- spends more than 0.5 above and more than 0.5 below its mean, after
-    * the reference's first `BustMeanYears`.  The record's CAPE about the same reference
+  /** The record's valuation measure is CAPE, price over TEN-YEAR AVERAGE earnings, so the rows
+    * graded against it (`wingsOf`, the `valuation dispersion` row) divide the price by the
+    * fundamental's trailing mean over `CapeYears`, over the sessions there are while the path is
+    * younger. */
+  private[apps] val CapeYears = 10
+
+  /** The fundamental's trailing mean over `CapeYears` at every session. */
+  private[apps] def capeDenominator(fund: Array[Double]): Array[Double] =
+    val win = CapeYears * DaysPerYear
+    val out = new Array[Double](fund.length)
+    var sum = 0.0
+    var i = 0
+    while i < fund.length do
+      sum += fund(i)
+      if i >= win then sum -= fund(i - win)
+      out(i) = sum / (math.min(i, win - 1) + 1).toDouble
+      i += 1
+    out
+
+  /** THE WINGS (item 25): the share of sessions the valuation level -- log(price / the
+    * fundamental's ten-year mean, `capeDenominator`) minus its own EWMA with `BustMeanYears`' time
+    * constant, started at the first reading, the bust swing's reference -- spends more than 0.5
+    * above and more than 0.5 below its mean, after the reference's first `BustMeanYears`.  The record's CAPE about the same reference
     * (`mania-2026-09-15.tsv`, w1901) reads 0.076 / 0.067: symmetric.  Returned as COUNTS over the
     * sessions read, (0, 0, 0) on a path shorter than the burn-in, so `measure` can pool them. */
   private[apps] def wingsOf(price: Array[Double], fund: Array[Double]): (Double, Double, Double) =
@@ -15366,12 +15524,13 @@ object MarketSim:
     if n <= burn then (0.0, 0.0, 0.0)
     else
       val mu = 1.0 / (BustMeanYears * DaysPerYear)
+      val den = capeDenominator(fund)
       var ref = lnStrict(price(0) / fund(0))
       var up = 0
       var down = 0
       var i = 0
       while i < n do
-        val g = lnStrict(price(i) / fund(i))
+        val g = lnStrict(price(i) / den(i))
         if i >= burn then
           val lvl = g - ref
           if lvl > 0.5 then up += 1
@@ -16805,6 +16964,24 @@ object MarketSim:
     * NOT GRADED: the set's own index has no record of it (the Nasdaq's vol premium, VIX against
     * CRSP). */
   final case class HistoryRow(name: String, horizon: Int, reads: Vector[Double], record: Option[Double])
+
+  /** The ratio rows the ledger grades as well: their record is one century's history (Shiller's
+    * CAPE), so the verdict prints where it falls among the world's histories beside the ratio. */
+  val PlacedRatioRows: Vector[String] =
+    Vector("valuation dispersion", "upper wing months %", "lower wing months %")
+
+  /** A `PlacedRatioRows` row's placement: the record's percentile among the row's finite history
+    * readings, their horizon and their count; None for another row, or without a record or a
+    * finite reading. */
+  def placedRatio(name: String, hrows: Vector[HistoryRow]): Option[(Int, Int, Int)] =
+    if !PlacedRatioRows.contains(name) then None
+    else
+      for
+        r      <- hrows.find(_.name == name)
+        record <- r.record
+        finite  = r.reads.filter(_.isFinite)
+        if finite.nonEmpty
+      yield (anchorPctile(finite, record), r.horizon, finite.size)
 
   /** The ratio of a path's time more than `rung` under water over its LAST `years` to what the
     * fund relation predicts at the window's own volatility and return; the running peak is the
@@ -18966,10 +19143,23 @@ object MarketSim:
     Vector("0.25.2-sp500" -> "sp500", "0.25.2-nasdaq" -> "nasdaq")
 
   /** The carried set of that name: its file's text. */
-  def releaseSetText(name: String): Option[String] =
-    ReleaseSets.find(_._1 == name).map { _ =>
-      val in = getClass.getResourceAsStream(s"/uni/worlds/$name.json")
-      try String(in.readAllBytes, java.nio.charset.StandardCharsets.UTF_8) finally in.close()
+  def releaseSetText(name: String): Option[String] = releaseSetResource(name, "json")
+
+  /** THE CARRIED SETS' VERDICTS, a table a set: one line a graded row, the record against the set's
+    * pooled histories three ways (each member's own histories, the pool's centre in the record's
+    * band, the pool's width over one member's), written at release from the set's judge reads.
+    * The resources are the files under `test-data/worlds/`, byte for byte. */
+  def releaseSetVerdict(name: String): Option[String] = releaseSetResource(name, "verdict.tsv")
+
+  /** Each carried set's per-member collapse table: the member's pooled reading of the realism band
+    * `no collapse` against its edge and the share of the bound's allowance it uses. */
+  def releaseSetMembers(name: String): Option[String] = releaseSetResource(name, "members.tsv")
+
+  private def releaseSetResource(name: String, ext: String): Option[String] =
+    ReleaseSets.find(_._1 == name).flatMap { _ =>
+      Option(getClass.getResourceAsStream(s"/uni/worlds/$name.$ext")).map { in =>
+        try String(in.readAllBytes, java.nio.charset.StandardCharsets.UTF_8) finally in.close()
+      }
     }
 
   /** A DRAW OF `n` WORLDS FROM A SET, as text: one line a world, `draw`, the member's own number,
@@ -19022,6 +19212,65 @@ object MarketSim:
           .zipWithIndex
           .map { case ((k, w), d) => s"$d\t$k\t${base + d}\t$w\n" }
         Right("draw\tmember\tseed\tcoverageWeight\n" + rows.mkString)
+
+  /** The draw a `-worldsetdraw` or `-worldsetrun` at `args(i)` asks for: the set as it was named,
+    * `worldSetDraw`'s list, and how many arguments the flag took (3, or 4 with a seed base). */
+  private def worldSetDrawAt(args: Vector[String], i: Int): (String, String, Int) =
+    val flag = args(i)
+    if i + 1 >= args.length then usage(s"$flag wants a set's name or file, then the number of worlds")
+    val file = args(i + 1)
+    val n = args.lift(i + 2).flatMap(_.toIntOption).filter(_ >= 1).getOrElse(
+      usage(s"$flag wants the number of worlds, 1 or more, after the set"))
+    val (base, taken) = args.lift(i + 3).filter(v => v.nonEmpty && v.forall(c => c >= '0' && c <= '9')) match
+      case Some(v) => (v.toLongOption.getOrElse(usage(s"$flag: the seed base is out of range")), 4)
+      case None    => (1L, 3)
+    val text = releaseSetText(file).getOrElse {
+      val p = file.asPath
+      if !p.exists then
+        usage(s"$flag $file does not exist, and names no set this binary carries; it has " +
+              ReleaseSets.map(_._1).mkString("[", ", ", "]"))
+      p.contentAsString
+    }
+    (file, worldSetDraw(text, file, n, base).fold(usage(_), identity), taken)
+
+  /** One world of a `-worldsetrun`: the member and the seed around the command line's other
+    * arguments, `{draw}` in them the world's number in the draw (zero-padded to `width`),
+    * `{member}` and `{seed}` its own. */
+  def worldSetRunArgs(file: String, line: String, width: Int, rest: Seq[String]): (String, Vector[String]) =
+    val f = line.split("	", -1)
+    val (d, m, s) = (f(0), f(1), f(2))
+    val padded = d.reverse.padTo(width, '0').reverse
+    val filled = rest.map(_.replace("{draw}", padded).replace("{member}", m).replace("{seed}", s))
+    (s"world $d: member $m, seed $s", Vector("-worldset", file, "-worldindex", m) ++ filled ++ Vector("-seed", s))
+
+  /** The flags `-worldsetrun` sets itself, refused beside it. */
+  private val WorldSetRunRefused: Vector[String] = Vector("-worldset", "-worldindex", "-atrelease", "-seed", "-seeds")
+
+  /** `-worldsetrun F N [BASE]` runs the worlds `-worldsetdraw F N [BASE]` lists, one after another,
+    * each as `-worldset F -worldindex <member> -seed <seed>` with the rest of the command line, under
+    * a line naming it.  An `-emit` name must hold `{draw}`, so each world writes its own files.
+    * False when the command line holds no `-worldsetrun`. */
+  private def runWorldSet(args: Vector[String]): Boolean =
+    args.indexOf("-worldsetrun") match
+      case -1 => false
+      case i  =>
+        WorldSetRunRefused.find(args.contains).foreach(f =>
+          usage(s"-worldsetrun sets each world's member and seed; $f cannot be given with it"))
+        val (file, draw, taken) = worldSetDrawAt(args, i)
+        val rest = args.take(i) ++ args.drop(i + taken)
+        rest.indexOf("-emit") match
+          case -1 =>
+          case j  =>
+            if !rest.lift(j + 1).exists(_.contains("{draw}")) then
+              usage("-worldsetrun: the -emit name wants {draw} in it, so each world writes its own files")
+        val lines = draw.linesIterator.drop(1).toVector
+        val width = math.max(lines.length - 1, 0).toString.length
+        lines.foreach { line =>
+          val (head, a) = worldSetRunArgs(file, line, width, rest)
+          println(head)
+          runMain(a.toArray, keep = false)
+        }
+        true
 
   /** A set by name or by path: a carried set's name always reads the carried set, whatever the
     * working directory holds. */
@@ -19086,6 +19335,8 @@ object MarketSim:
     ("legBreakDepth", "0"), ("legBreakSize", "0"), ("legBreakDays", "10"), ("legBreakBack", "75"),
     ("earlyBreakDepth", "0"), ("earlyBreakSize", "0"), ("earlyBreakDays", "5"), ("earlyBreakBack", "12"),
     ("skewBearCut", "0"),
+    ("depthMem", "0"), ("depthMemHalf", "0.5"), ("depthMemPower", "1"), ("depthMemStd", "0"),
+    ("depthMemGuard", "0"), ("depthMemGuardEnd", "0"), ("depthMemNorm", "0"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
@@ -19201,6 +19452,12 @@ object MarketSim:
     val (earlySize, earlyDays, earlyBack) =
       if w.ext.earlyBreakDepth > 0.0 then (w.ext.earlyBreakSize, w.ext.earlyBreakDays, w.ext.earlyBreakBack)
       else (0.0, 5.0, 12.0)
+    // the depth memory's six companions, inert while its strength is 0
+    val (dmHalf, dmPower, dmStd, dmGuard, dmGuardEnd, dmNorm) =
+      if w.ext.depthMem > 0.0 then
+        (w.ext.depthMemHalf, w.ext.depthMemPower, w.ext.depthMemStd, w.ext.depthMemGuard,
+         w.ext.depthMemGuardEnd, w.ext.depthMemNorm)
+      else (0.5, 1.0, 0.0, 0.0, 0.0, 0.0)
     val attack = if w.ext.declineVol > 0.0 || w.ext.drawdownVol > 0.0 then w.ext.declineVolAttack else 0.0
     val half = if w.ext.declineVol > 0.0 then w.ext.declineVolHalf else 5.0
     // THE ROW 65 KEYS (the recession's probes, the linear vol answer's searched dials), each beside
@@ -19224,6 +19481,16 @@ object MarketSim:
       (Vector("earlyBreakDays", "earlyBreakSize", "earlyBreakDepth"), "earlyBreakBack", earlyBack, 12.0),
       (Vector("earlyBreakBack", "legBreakBack", "legBreakDays", "legBreakSize", "legBreakDepth", "burstBack", "overshoot"),
        "skewBearCut", w.ext.skewBearCut, 0.0),
+      (Vector("skewBearCut", "earlyBreakBack", "legBreakBack", "legBreakDays", "legBreakSize", "legBreakDepth",
+              "burstBack", "overshoot"), "depthMem", w.ext.depthMem, 0.0),
+      (Vector("depthMem"), "depthMemHalf", dmHalf, 0.5),
+      (Vector("depthMemHalf", "depthMem"), "depthMemPower", dmPower, 1.0),
+      (Vector("depthMemPower", "depthMemHalf", "depthMem"), "depthMemStd", dmStd, 0.0),
+      (Vector("depthMemStd", "depthMemPower", "depthMemHalf", "depthMem"), "depthMemGuard", dmGuard, 0.0),
+      (Vector("depthMemGuard", "depthMemStd", "depthMemPower", "depthMemHalf", "depthMem"), "depthMemGuardEnd",
+       dmGuardEnd, 0.0),
+      (Vector("depthMemGuardEnd", "depthMemGuard", "depthMemStd", "depthMemPower", "depthMemHalf", "depthMem"),
+       "depthMemNorm", dmNorm, 0.0),
       (Vector("sectorDriftHalf"), "sectorChase", w.ext.sectorChase, 0.0),
       (Vector("sectorChase", "sectorDriftHalf"), "sectorLevelHalf", w.ext.sectorLevelHalf, 0.0),
       (Vector("sectorLevelHalf", "sectorChase", "sectorDriftHalf"), "sectorFlow", w.ext.sectorFlow, 0.0),
@@ -19754,7 +20021,7 @@ $body
     // verdict exits' 1 (gate failure, a -crossasset miss).  `showUsage` exits 1 for every uni app;
     // this seam redirects only this process, not the library.
     uni.cli.ArgsParser.exitFn = _ => sys.exit(2)
-    seedsOf(args.toVector) match
+    if !runWorldSet(args.toVector) then seedsOf(args.toVector) match
       case Some((seeds, rest, rowsFile, look)) => runSeeds(rest, seeds, rowsFile, look)
       case None                          => runMain(args, keep = false)
 
@@ -20171,26 +20438,22 @@ $body
           s"-worldsetdump ${args(i + 1)} names no set this binary carries; it has " +
           ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
         System.exit(0)
+    // `-worldsetverdict NAME` prints a carried set's verdict table, then its per-member collapse
+    // table, and nothing else.
+    args.indexOf("-worldsetverdict") match
+      case -1 =>
+      case i  =>
+        if i + 1 >= args.length then usage("-worldsetverdict wants a set's name")
+        print(releaseSetVerdict(args(i + 1)).getOrElse(usage(
+          s"-worldsetverdict ${args(i + 1)} names no set this binary carries; it has " +
+          ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
+        releaseSetMembers(args(i + 1)).foreach(print)
+        System.exit(0)
     // `-worldsetdraw F N [BASE]` prints `worldSetDraw`'s list for the set F and nothing else.
     args.indexOf("-worldsetdraw") match
       case -1 =>
       case i  =>
-        if i + 1 >= args.length then
-          usage("-worldsetdraw wants a set's name or file, then the number of worlds")
-        val file = args(i + 1)
-        val n = args.lift(i + 2).flatMap(_.toIntOption).filter(_ >= 1).getOrElse(
-          usage("-worldsetdraw wants the number of worlds, 1 or more, after the set"))
-        val base = args.lift(i + 3).filter(v => v.nonEmpty && v.forall(c => c >= '0' && c <= '9')) match
-          case Some(v) => v.toLongOption.getOrElse(usage("-worldsetdraw: the seed base is out of range"))
-          case None    => 1L
-        val text = releaseSetText(file).getOrElse {
-          val p = file.asPath
-          if !p.exists then
-            usage(s"-worldsetdraw $file does not exist, and names no set this binary carries; it has " +
-                  ReleaseSets.map(_._1).mkString("[", ", ", "]"))
-          p.contentAsString
-        }
-        print(worldSetDraw(text, file, n, base).fold(usage(_), identity))
+        print(worldSetDrawAt(args.toVector, i)._2)
         System.exit(0)
     // `-worldset F -worldindex K` runs member K of an exported archive.  Pre-scanned as
     // `-atrelease` is, but it arrives as ARGUMENTS placed BEFORE the command line's own, so a
@@ -20273,6 +20536,10 @@ $body
     var earlyBreakDepth = dw.ext.earlyBreakDepth; var earlyBreakSize = dw.ext.earlyBreakSize
     var earlyBreakDays = dw.ext.earlyBreakDays; var earlyBreakBack = dw.ext.earlyBreakBack
     var skewBearCut = dw.ext.skewBearCut
+    var depthMem = dw.ext.depthMem; var depthMemHalf = dw.ext.depthMemHalf
+    var depthMemPower = dw.ext.depthMemPower; var depthMemStd = dw.ext.depthMemStd
+    var depthMemGuard = dw.ext.depthMemGuard; var depthMemGuardEnd = dw.ext.depthMemGuardEnd
+    var depthMemNorm = dw.ext.depthMemNorm
     var brkVol = dw.ext.brkVol; var brkNominal = dw.ext.brkNominal
     var discountYield = dw.ext.discountYield; var cpiNoiseLevel = dw.ext.cpiNoiseLevel
     var policyGrowth = dw.ext.policyGrowth; var yieldBeta = dw.ext.yieldBeta
@@ -20475,6 +20742,13 @@ $body
       case "-earlybreakdays" => earlyBreakDays = numOr("-earlybreakdays", consumeNext)
       case "-earlybreakback" => earlyBreakBack = numOr("-earlybreakback", consumeNext)
       case "-skewbearcut" => skewBearCut = numOr("-skewbearcut", consumeNext)
+      case "-depthmem" => depthMem = numOr("-depthmem", consumeNext)
+      case "-depthmemhalf" => depthMemHalf = numOr("-depthmemhalf", consumeNext)
+      case "-depthmempower" => depthMemPower = numOr("-depthmempower", consumeNext)
+      case "-depthmemstd" => depthMemStd = numOr("-depthmemstd", consumeNext)
+      case "-depthmemguard" => depthMemGuard = numOr("-depthmemguard", consumeNext)
+      case "-depthmemguardend" => depthMemGuardEnd = numOr("-depthmemguardend", consumeNext)
+      case "-depthmemnorm" => depthMemNorm = numOr("-depthmemnorm", consumeNext)
       case "-brkvol"     => brkVol = numOr("-brkvol", consumeNext)
       case "-brknominal" => brkNominal = numOr("-brknominal", consumeNext)
       case "-discountyield" => discountYield = numOr("-discountyield", consumeNext)
@@ -20686,6 +20960,9 @@ $body
                                  earlyBreakDepth = earlyBreakDepth, earlyBreakSize = earlyBreakSize,
                                  earlyBreakDays = earlyBreakDays, earlyBreakBack = earlyBreakBack,
                                  skewBearCut = skewBearCut,
+                                 depthMem = depthMem, depthMemHalf = depthMemHalf, depthMemPower = depthMemPower,
+                                 depthMemStd = depthMemStd, depthMemGuard = depthMemGuard,
+                                 depthMemGuardEnd = depthMemGuardEnd, depthMemNorm = depthMemNorm,
                                  termPress = termPress, cycleVol = cycleVol, burstBack = burstBack, brkVol = brkVol, brkNominal = brkNominal,
                                  discountYield = discountYield, cpiNoiseLevel = cpiNoiseLevel,
                                  policyGrowth = policyGrowth, yieldBeta = yieldBeta,
@@ -21073,7 +21350,9 @@ $body
     println("      (`within`), which a record-like world clears on every such row 90% of the time.")
     verdict.rows.foreach { r =>
       val flag = if r.miss then "  <-- MISS" else ""
-      println(f"     ${r.name}%-22s model ${r.model}%8.2f   real ${r.real}%8.2f   ${fidelityJudgement(r)}%s$flag%s")
+      val placed = verdict.placement.flatMap(pl => placedRatio(r.name, pl.rows))
+        .fold("")((p, h, n) => f"   record@ $p%3d%% of ${h}y histories (n=$n)")
+      println(f"     ${r.name}%-22s model ${r.model}%8.2f   real ${r.real}%8.2f   ${fidelityJudgement(r)}%s$placed%s$flag%s")
     }
     reportedRows(anchors, verdictSt).foreach: (name, model, record) =>
       println(f"     $name%-22s model $model%8.2f   real $record%8.2f   reported, not graded")
@@ -21087,7 +21366,7 @@ $body
       // a blank line first: the gap ledger tool skips REPORTED RECORDS through the next one
       println()
       println("    LEDGER ROWS, ledgered and never graded: the vol exit's surface and parts, the vol " +
-              s"coupling, and the declines, on ${anchors.volStateWindow}; the one-day reversion on the " +
+              s"coupling, and the declines, on ${anchors.volStateWindow}; the one-day reversion and the downside gap on the " +
               s"sessions after $UnlagCut")
       verdict.ledger.foreach { r =>
         val flag = if r.miss then "  outside" else ""

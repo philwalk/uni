@@ -3,7 +3,7 @@ package uni.apps
 import munit.FunSuite
 import uni.*
 
-/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-11-17.tsv`): the shipped records are the
+/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-11-27.tsv`): the shipped records are the
   * fixture's, and the state profile's reader places spikes by their state.  The Rust twin carries
   * the same checks in `ledger_row_tests`, against the same file. */
 class LedgerRowsSuite extends FunSuite:
@@ -20,7 +20,7 @@ class LedgerRowsSuite extends FunSuite:
   def bits(x: Double): Long = java.lang.Double.doubleToRawLongBits(x)
 
   test("the shipped records are the fixture's") {
-    val rows = fixture("ledgerrows-2026-11-17.tsv")
+    val rows = fixture("ledgerrows-2026-11-27.tsv")
     assume(rows.nonEmpty, "fixture not present in this tree (source tarball?)")
     val head = rows.head
     def col(name: String): Int =
@@ -45,6 +45,17 @@ class LedgerRowsSuite extends FunSuite:
           assertEquals(bits(b.jointC), bits(num(ci)))
           assertEquals((bits(b.joint._1), bits(b.joint._2)), (bits(num(li)), bits(num(hi))))
         }
+  }
+
+  // The downside gap is the falling sessions' root mean square less the rising sessions',
+  // annualised in vol points, and has no reading without a session of each kind.
+  test("the downside gap reads the two sides' sizes") {
+    val r    = Array(-0.02, 0.01, -0.02, 0.01, 0.0, 0.01)
+    val want = 100.0 * math.sqrt(252.0) * (0.02 - 0.01)
+    val got  = MarketSim.ledgerGapOf(r)
+    assert(math.abs(got - want) < 1e-9, s"$got")
+    assert(MarketSim.ledgerGapOf(Array(0.01, 0.02)).isNaN)
+    assert(MarketSim.ledgerGapOf(Array(-0.01, 0.0)).isNaN)
   }
 
   // THE STATE PROFILE's reader: 4000 sessions alternating +-1% then +-3% from session 2000, so the

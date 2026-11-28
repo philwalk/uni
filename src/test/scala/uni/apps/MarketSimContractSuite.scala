@@ -819,6 +819,27 @@ class MarketSimContractSuite extends FunSuite:
     f.toFile.deleteOnExit()
     f.toString
 
+  test("the depth memory's keys are optional: absent they load off, present as written") {
+    val d = MarketSim.Defaults
+    def pairOf(f: Seq[String], k: String): Option[String] = f.indexOf(k) match
+      case -1 => None
+      case i  => f.lift(i + 1)
+    val off = MarketSim.worldSetArgs(memberFile(MarketSim.worldJsonBody(d)), 0)
+    val on = d.copy(ext = d.ext.copy(depthMem = 1.5, depthMemHalf = 0.4, depthMemPower = 1.5, depthMemStd = 0.3,
+                                     depthMemGuard = 0.9, depthMemGuardEnd = 1.5, depthMemNorm = 0.1))
+    val b = MarketSim.worldJsonBody(on)
+    val got = MarketSim.worldSetArgs(memberFile(b), 0)
+    for (flag, dflt, want) <- Vector(("-depthmem", "0", 1.5), ("-depthmemhalf", "0.5", 0.4),
+                                     ("-depthmempower", "1", 1.5), ("-depthmemstd", "0", 0.3),
+                                     ("-depthmemguard", "0", 0.9), ("-depthmemguardend", "0", 1.5),
+                                     ("-depthmemnorm", "0", 0.1)) do
+      assertEquals(pairOf(off, flag), Some(dflt), flag)
+      assertEquals(pairOf(got, flag), Some(MarketSim.ef(want)), flag)
+    val keys = b.map(_.trim.drop(1).takeWhile(_ != '"'))
+    val absent = MarketSim.OptionalWorldKeys.count((k, _) => !keys.contains(k))
+    assertEquals(got.length, (b.length + absent) * 2)
+  }
+
   test("-worldset reads a member back as exactly the flags that wrote it") {
     // THE LOADER RESTS ON ONE RULE: a world block's key IS its flag name, lowercased.  Assert it
     // over every dial rather than trusting it -- a dial whose flag does not follow the rule makes
@@ -871,6 +892,43 @@ class MarketSimContractSuite extends FunSuite:
       assertEquals(MarketSim.worldSetArgs(name, 3), MarketSim.worldSetArgs(file.toString, 3))
     val unknown = refusal(MarketSim.worldSetArgs("0.0.0-nowhere", 0))
     assert(unknown.contains("names no set this binary carries"), unknown)
+  }
+
+  private def carriedFile(name: String): Option[String] =
+    val file = java.nio.file.Path.of(s"test-data/worlds/$name")
+    Option.when(java.nio.file.Files.exists(file))(String(java.nio.file.Files.readAllBytes(file), "UTF-8"))
+
+  test("every carried set has its verdict table, the repository's file, a line a row under one header") {
+    for (name, _) <- MarketSim.ReleaseSets do
+      val text = MarketSim.releaseSetVerdict(name).getOrElse(fail(s"$name: a carried set has a verdict"))
+      val rows = text.linesIterator.filterNot(_.startsWith("#")).toVector
+      assert(rows(0).startsWith("row\trecord\t"), name)
+      val cols = rows(0).split("\t", -1).length
+      assert(rows.length > 100, name)
+      assert(rows.forall(_.split("\t", -1).length == cols), name)
+      carriedFile(s"$name.verdict.tsv").foreach(f => assert(f == text, s"$name: the carried verdict is not the file"))
+  }
+
+  test("every carried set has its member table, the repository's file, every member under three quarters") {
+    for (name, _) <- MarketSim.ReleaseSets do
+      val text = MarketSim.releaseSetMembers(name).getOrElse(fail(s"$name: a carried set has a member table"))
+      val rows = text.linesIterator.filterNot(_.startsWith("#")).map(_.split("\t", -1).toVector).toVector
+      assert(rows(0)(0) == "member" && rows(0).length == 9, name)
+      val set = MarketSim.releaseSetText(name).getOrElse(fail(name))
+      assertEquals(rows.length - 1, set.split("\"world\": \\{", -1).length - 1, name)
+      rows.tail.zipWithIndex.foreach { (r, k) =>
+        assert(r.length == 9 && r(0) == k.toString && r(8) == "PASS", s"$name $k")
+        assert(r(7).toDouble < 0.75, s"$name $k")
+      }
+      carriedFile(s"$name.members.tsv").foreach(f => assert(f == text, s"$name: the carried member table is not the file"))
+  }
+
+  test("a -worldsetrun world is the draw's line as a run") {
+    val rest = Seq("-paths", "4", "-emit", "w{draw}-m{member}-s{seed}.tsv")
+    val (head, a) = MarketSim.worldSetRunArgs("0.25.2-nasdaq", "7\t42\t8\t1.5", 3, rest)
+    assertEquals(head, "world 7: member 42, seed 8")
+    assertEquals(a, Vector("-worldset", "0.25.2-nasdaq", "-worldindex", "42", "-paths", "4",
+                           "-emit", "w007-m42-s8.tsv", "-seed", "8"))
   }
 
   /** the value after flag `k` in a loader's flags */

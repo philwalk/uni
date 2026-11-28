@@ -395,7 +395,10 @@ object MarketSimSearch:
                  hrows: Vector[MarketSim.HistoryRow]): Vector[LedgerRow] =
     val shown = rows.map(_.name) ++ MarketSim.reportedRows(anchors, st).map(_._1)
     val fidelity = rows.flatMap { r =>
-      val p = if r.ratio.isDefined then r.recordBand.flatMap(_ => r.recordPctile) else r.pctile
+      val p =
+        if r.ratio.isDefined then
+          r.recordBand.flatMap(_ => r.recordPctile).orElse(MarketSim.placedRatio(r.name, hrows).map(_._1))
+        else r.pctile
       p.map(pc => (r.name, pc, r.model, r.real, if r.ratio.isDefined then r.recordBand else None))
     }
     val placed = hrows.flatMap { r =>

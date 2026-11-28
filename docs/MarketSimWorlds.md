@@ -2001,7 +2001,7 @@ How it is read:
   way: down days larger than up days over the whole record without more up days inside a bear market. The
   shock stays mean zero and unit variance; the skew's stream is drawn as before. 0 is off and bit-identical;
   inert while `-noiseskew` is 0; the key is written only when on, after the early break's. Not searched | 0 | |
-  `-depthmem` | THE DEPTH MEMORY (Rust only): the linear vol answer's factor times (1 + K S) / (1 + K M)^norm, S a
+  `-depthmem` | THE DEPTH MEMORY: the linear vol answer's factor times (1 + K S) / (1 + K M)^norm, S a
   slow average of the remembered depth under the 250-session high (the gap `-drawdownvol` reads), M the mean of S
   over the path so far: volatility follows how deep and how long the price has been under water, which raises the
   drawdown-volatility correlation and the persistence of volatility at a year. 0 is off and bit-identical; inert
@@ -3103,7 +3103,7 @@ than three quarters of the collapse bound's allowance. The recipe and every memb
 0.9 of their values and `-boomvol` at 1.22 of its: on held-out statistics the correlation of the depth under the
 252-session high with trailing volatility reads 0.70 against 0.63 (the record's 0.84) and the autocorrelation of
 absolute returns at 250 sessions 0.071 against 0.046 (the record's 0.148); the set's excess over the floor is 1.28
-against 1.69 and its ledger 28.22 against 27.43, `log vol sd` given up, no row lost, no set miss (Rust only). Pin
+against 1.69 and its ledger 28.22 against 27.43, `log vol sd` given up, no row lost, no set miss. Pin
 the set `0.25.2-nasdaq` in place of `0.25.1-nasdaq` and draw worlds from it; this recipe is its member 0, a single
 world.
 

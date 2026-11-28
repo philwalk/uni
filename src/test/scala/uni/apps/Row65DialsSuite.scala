@@ -309,3 +309,36 @@ class Row65DialsSuite extends FunSuite:
     assert(r.forall(x => x(d) >= 0.0 && x(d) <= 0.4 * 4.0 && x(g) >= 0.0))
     assert(r.exists(_(d) > 0.0) && r.exists(_(g) > 0.0))
   }
+
+  // THE DEPTH MEMORY (`WorldExt.depthMem`): off in every recipe but 0.25.2-nasdaq and its keys
+  // unwritten then; its companions inert while its strength is 0; on it moves the path and the
+  // digest and consumes no draw; values outside its domain are refused.  The Rust twin's
+  // `the_depth_memory_ties_volatility_to_the_remembered_depth`.
+  test("the depth memory ties volatility to the remembered depth") {
+    MarketSim.Recipes.foreach((n, w, _) => assertEquals(w.ext.depthMem > 0.0, n == "0.25.2-nasdaq", n))
+    val w = recipe("0.25.1-nasdaq")
+    assert(w.ext.drawdownVol > 0.0)
+    val base = MarketSim.simulate(w, 3, MarketSim.DefaultSeed).price
+    val inert = w.copy(ext = w.ext.copy(depthMemHalf = 2.0, depthMemPower = 2.0, depthMemStd = 0.5,
+                                        depthMemGuard = 0.9, depthMemGuardEnd = 1.5, depthMemNorm = 1.0))
+    assert(MarketSim.worldDomainRefusal(inert).isEmpty)
+    assertEquals(bits(MarketSim.simulate(inert, 3, MarketSim.DefaultSeed).price), bits(base), "inert while the strength is 0")
+    assertEquals(MarketSim.worldJsonBody(w), MarketSim.worldJsonBody(inert))
+    assertEquals(MarketSim.worldDigest(w), MarketSim.worldDigest(inert))
+    val on = inert.copy(ext = inert.ext.copy(depthMem = 1.5))
+    assert(MarketSim.worldDomainRefusal(on).isEmpty)
+    val p = MarketSim.simulate(on, 3, MarketSim.DefaultSeed).price
+    assert(p.forall(x => !x.isNaN && !x.isInfinite && x > 0.0))
+    assertNotEquals(bits(p), bits(base))
+    assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(w))
+    val plain = w.copy(ext = w.ext.copy(depthMem = 1.5))
+    assertNotEquals(bits(MarketSim.simulate(plain, 3, MarketSim.DefaultSeed).price), bits(base))
+    val bad: Vector[World => World] = Vector(
+      v => v.copy(ext = v.ext.copy(depthMem = -0.1)),
+      v => v.copy(ext = v.ext.copy(depthMemHalf = 0.0)),
+      v => v.copy(ext = v.ext.copy(depthMemPower = 0.5)),
+      v => v.copy(ext = v.ext.copy(depthMemStd = 1.5)),
+      v => v.copy(ext = v.ext.copy(depthMemGuardEnd = 0.5)),
+      v => v.copy(ext = v.ext.copy(depthMemNorm = -0.5)))
+    bad.foreach(f => assert(MarketSim.worldDomainRefusal(f(on)).isDefined))
+  }

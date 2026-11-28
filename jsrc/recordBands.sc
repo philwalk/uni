@@ -137,7 +137,8 @@ object RecordBands {
     "              -fred rate at its previous session and the calendar days since it; the record, its one-year-block",
     "              resamples (`ledgerResamples`) and a joint band per family (`LedgerFamilies`) at -joint",
     "              (default 0.05); then the one-day reversion (`ledgerLag1Of`) on the window's sessions",
-    "              after the lag cut (`UnlagCut`) alone, its own resamples and band",
+    "              after the lag cut (`UnlagCut`) alone, its own resamples and band, and the downside gap",
+    "              (`ledgerGapOf`) on the same sessions, likewise",
     "-basket       THE BASKET RULER for `-basketruler` (`basketRulerTsv`): -closes WIDE.csv is one row a",
     "              session, `date`, the index's column named by its ticker, then one column per name,",
     "              a name's cell empty before its listing (adjusted closes, dividends reinvested);",
@@ -1212,7 +1213,8 @@ object RecordBands {
     printLag1Row(set, series, inWindow, resamples, seed, joint)
 
   /** The one-day reversion's row (`-ledgerrows`): the window's sessions after `UnlagCut` alone,
-    * where the record has no lag, their lag-1 (`ledgerLag1Of`), its resamples and band. */
+    * where the record has no lag, their lag-1 (`ledgerLag1Of`), its resamples and band; then the
+    * downside gap's (`ledgerGapOf`) on the same sessions. */
   def printLag1Row(set: String, series: String, inWindow: Vector[StateSession], resamples: Int, seed: Long,
                    joint: Double)(using run: Run): Unit =
     val after = inWindow.filter(_.date > MarketSim.UnlagCut)
@@ -1226,6 +1228,12 @@ object RecordBands {
     val (lo, hi) = edges(0)
     println(f"$set%s\t${MarketSim.LedgerRows(MarketSim.LedgerStateRows)}%s\t$series%s\t$lagWindow%s\t${r.length}%d\t$resamples%d\t" +
             f"${MarketSim.ledgerLag1Of(r)}%.6f\t" + qs.mkString("\t") + f"\t$c%.6f\t$lo%.6f\t$hi%.6f")
+    val gapReads = MarketSim.ledgerGapResamples(r, resamples, seed, run.block)
+    val (gc, gapEdges) = MarketSim.recordBandJoint(gapReads, Vector(0), joint)
+    val gqs = bandQuantiles(MarketSim.ledgerGapOf(r), gapReads.map(_(0)))
+    val (glo, ghi) = gapEdges(0)
+    println(f"$set%s\t${MarketSim.LedgerRows(MarketSim.LedgerStateRows + 1)}%s\t$series%s\t$lagWindow%s\t${r.length}%d\t$resamples%d\t" +
+            f"${MarketSim.ledgerGapOf(r)}%.6f\t" + gqs.mkString("\t") + f"\t$gc%.6f\t$glo%.6f\t$ghi%.6f")
 
   /** The `-scales` run list: a line a run, its rows (`*`, or names joined by `;`), then its
     * arguments, tab-separated, `#` a comment; each run's own `-header`, `-resamples` and `-block`
