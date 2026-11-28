@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # rust/rust-toolchain.toml pins the channel, so cargo installs it on first
       # use. rustfmt.toml sets nightly-only options, so `make lint` shells out to
