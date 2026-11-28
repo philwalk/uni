@@ -2788,14 +2788,15 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-nasdaq` (2026-11-28), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
-/// re-solved locally on the excess over the floor with the boom's volatility (`boom_vol` 0.28
-/// between a trailing-year log return of 0.24 and 0.49) and the bear state's dials (`bear_news`
-/// 1.0, `bear_flip` 0.93), the satellite's relative cycle at its adopted values
-/// (`sat_cycle_0245`), which the Nasdaq recipes before it carry off, `rate_speed` 10, and
-/// `vol_pull` and `policy_growth` off; then two steps taken by every member of its set: eight
-/// dials on the set's excess over the floor, and nine that bring `up-day share %` back to the
-/// record (`news_rate` 2.31, `drift` 0.154, `bear_news` 1.0, `news_revert` 0.73), the early
+/// `0.25.2-nasdaq` (2026-11-28), member 0 of `0.25.2-nasdaq.json`, chosen among the set's
+/// members as a typical one (the record's placement p 0.92 to 0.97 on three seed sets, both
+/// wing rows near the record): a local re-solve of the 0.25.1 Nasdaq recipe on the excess over
+/// the floor with the boom's volatility (`boom_vol` 0.3 between a trailing-year log return of
+/// 0.25 and 0.43) and the bear state's dials (`bear_news` 0.95, `bear_flip` 0.9), the satellite's
+/// relative cycle at its adopted values (`sat_cycle_0245`), which the Nasdaq recipes before it
+/// carry off, `rate_speed` 10, and `vol_pull` and `policy_growth` off; then the steps taken by
+/// every member of its set: eight dials on the set's excess over the floor, and nine that
+/// bring `up-day share %` back to the record (`news_rate` 2.45, `drift` 0.145), the early
 /// break (`early_break_depth` 0.05, `early_break_size` 0.04) beside the first-leg break at half
 /// its size, and the ordinary daily shock's skew (`noise_skew` 0.85) eased in the bear state
 /// (`skew_bear_cut` 2) with the leverage gain at three quarters of its solved value, and
@@ -2808,127 +2809,127 @@ fn recipe_0252_sp500(mut w: World) -> World {
     reason = "one recipe literal, every moved dial named"
 )]
 fn recipe_0252_nasdaq(mut w: World) -> World {
-    w.trend_share = 0.085797483;
-    w.depth = 17.473853;
-    w.stress = 3.2060944;
-    w.amp_equity = 0.89083494;
+    w.trend_share = 0.097596041;
+    w.depth = 17.631849;
+    w.stress = 3.0613965;
+    w.amp_equity = 0.98161100;
     w.amp_fast = 0.0;
-    w.amp_whole = 0.0047411964;
-    w.boom_vol = 0.34319535;
-    w.boom_vol_lo = 0.24040734;
-    w.boom_vol_hi = 0.48717958;
-    w.bear_news = 1.0;
-    w.bear_flip = 0.92679608;
-    w.drift = 0.15386767;
-    w.fund_vol = 0.071131517;
-    w.rate_mean = 0.034226539;
-    w.vol_of_vol = 0.02259095;
-    w.leverage = 0.092459698;
-    w.down_shock = 0.0079112094;
-    w.jump_skew = 0.27077814;
-    w.jump_rate = 0.0046812709;
-    w.news_rate = 2.3095472;
-    w.news_size = 0.033080173;
-    w.news_lev = 22.299962;
-    w.news_revert = 0.72759843;
-    w.news_scale = 0.2894142;
-    w.news_bond = 0.0;
-    w.news_bond_skip = 0.34848016;
-    w.credit_regime = 0.30906717;
-    w.credit_regime_rate = 0.0;
+    w.amp_whole = 0.0;
+    w.boom_vol = 0.30169957;
+    w.boom_vol_lo = 0.25000000;
+    w.boom_vol_hi = 0.43277351;
+    w.bear_news = 0.95240381;
+    w.bear_flip = 0.89900055;
+    w.drift = 0.14546217;
+    w.fund_vol = 0.065847193;
+    w.rate_mean = 0.036684967;
+    w.vol_of_vol = 0.023731140;
+    w.leverage = 0.089994846;
+    w.down_shock = 0.0065074808;
+    w.jump_skew = 0.28112623;
+    w.jump_rate = 0.0050159989;
+    w.news_rate = 2.4535526;
+    w.news_size = 0.029589359;
+    w.news_lev = 22.882619;
+    w.news_revert = 0.74902928;
+    w.news_scale = 0.27400274;
+    w.news_bond = 0.061554976;
+    w.news_bond_skip = 0.38048080;
+    w.credit_regime = 0.23587715;
+    w.credit_regime_rate = 0.12382281;
     w.noise_skew = 0.85;
-    w.news_flip = 0.58715705;
-    w.value_pull = 0.063592167;
-    w.recovery_drag = 2.6728132;
-    w.recovery_floor = 0.018555154;
-    w.boom_rate = 2.1159907;
-    w.boom_size = 1.7322937;
-    w.boom_len = 1.0;
-    w.recess_rate = 0.95870166;
-    w.recess_size = 0.12654904;
-    w.recess_len = 1.5443931;
-    w.recess_recover = 0.56971256;
-    w.recess_news = 2.1388196;
-    w.recess_vol = 0.027281774;
-    w.recess_reprice = 0.92327378;
-    w.recess_base = 1.1764368;
-    w.recess_shape = 1.1962374;
-    w.overshoot = 0.93702031;
-    w.leg_break_depth = 0.1878503;
-    w.leg_break_size = 0.064618145;
-    w.leg_break_days = 7.5666044;
-    w.leg_break_back = 101.55033;
-    w.overshoot_rate = 0.27463712;
-    w.recess_credit = 1.0396977;
-    w.recess_infl = 0.97587648;
-    w.regime_drift = 0.00025003424;
-    w.drift_sd = 0.030474731;
-    w.boom_fade = 1.4259356;
-    w.delev_rate = 1.1464092;
-    w.delev_from = 4.8306603;
-    w.delev_size = 0.12167484;
-    w.delev_len = 0.037260323;
+    w.news_flip = 0.59284099;
+    w.value_pull = 0.055217415;
+    w.recovery_drag = 1.7902187;
+    w.recovery_floor = 0.052346257;
+    w.boom_rate = 2.2899129;
+    w.boom_size = 1.6333560;
+    w.boom_len = 1.3975410;
+    w.recess_rate = 0.88820743;
+    w.recess_size = 0.19881099;
+    w.recess_len = 1.5114666;
+    w.recess_recover = 0.62160484;
+    w.recess_news = 2.1185860;
+    w.recess_vol = 0.0000000;
+    w.recess_reprice = 0.97139144;
+    w.recess_base = 1.0846994;
+    w.recess_shape = 0.92240699;
+    w.overshoot = 0.97615628;
+    w.leg_break_depth = 0.19367096;
+    w.leg_break_size = 0.054944830;
+    w.leg_break_days = 7.3160354;
+    w.leg_break_back = 97.761001;
+    w.overshoot_rate = 0.26151415;
+    w.recess_credit = 0.0000000;
+    w.recess_infl = 0.83988955;
+    w.regime_drift = 0.00015952076;
+    w.drift_sd = 0.033034947;
+    w.boom_fade = 0.99386145;
+    w.delev_rate = 1.1165137;
+    w.delev_from = 4.8605733;
+    w.delev_size = 0.10974759;
+    w.delev_len = 0.068770507;
     w.vol_pull = 0.0;
-    w.belief_share = 0.95390654;
-    w.belief_years = 2.4611026;
-    w.cap_years = 2.3010255;
+    w.belief_share = 0.92082142;
+    w.belief_years = 2.3937731;
+    w.cap_years = 2.1204395;
     w.cycle_sd = 0.0;
-    w.cycle_years = 8.2768367;
-    w.crowd_impact = 0.15316176;
-    w.crowd_adjust = 2.5941323;
-    w.term_premium = 0.091957281;
-    w.defl_prob = 0.024468165;
-    w.defl_size = 0.055003626;
-    w.spike_rate = 0.19718485;
-    w.spike_neg = 0.9529424;
-    w.spike_size = 0.056202642;
-    w.term_press = 1.0002448;
-    w.brk_nominal = 0.11414166;
-    w.cpi_noise_level = 0.94927234;
+    w.cycle_years = 8.1955257;
+    w.crowd_impact = 0.14691620;
+    w.crowd_adjust = 2.8388099;
+    w.term_premium = 0.067707783;
+    w.defl_prob = 0.050079783;
+    w.defl_size = 0.057007652;
+    w.spike_rate = 0.22322880;
+    w.spike_neg = 1.0000000;
+    w.spike_size = 0.065453924;
+    w.term_press = 0.48601196;
+    w.brk_nominal = 0.16385290;
+    w.cpi_noise_level = 1.1289827;
     w.policy_growth = 0.0;
-    w.yield_beta = 0.024616585;
-    w.yield_lag = 31.91546;
-    w.exp_anchor = 0.51956787;
-    w.yield_anchor = 0.7449827;
-    w.vol_feedback = 0.10838574;
-    w.value_cap = 0.016240523;
-    w.value_cap_fall = 0.0024817223;
-    w.recess_spread = 0.17018051;
-    w.recess_transient = 0.33188589;
-    w.easing = 0.093117243;
-    w.floorhold = 0.090149639;
-    w.refuge = 0.10771176;
-    w.refuge_days = 0.79705558;
+    w.yield_beta = 0.023569033;
+    w.yield_lag = 34.615807;
+    w.exp_anchor = 0.45188746;
+    w.yield_anchor = 0.70355885;
+    w.vol_feedback = 0.35059055;
+    w.value_cap = 0.029589374;
+    w.value_cap_fall = 0.0029842628;
+    w.recess_spread = 0.0000000;
+    w.recess_transient = 0.35252252;
+    w.easing = 0.098478995;
+    w.floorhold = 0.047031074;
+    w.refuge = 0.10511073;
+    w.refuge_days = 0.75569925;
     w.sat_cycle_sd = 0.0003;
     w.sat_drift_half = 0.2;
     w.sat_level_half = 0.5;
-    w.lev_gain = 3.2150182;
-    w.noise_scale = 1.4724800;
-    w.decline_vol = 0.036046424;
-    w.decline_vol_half = 2.76204;
-    w.drawdown_vol = 2.2026308;
-    w.decline_vol_attack = 0.14000306;
-    w.drawdown_cap = 0.93510303;
-    w.bust_amp = 0.1907606;
-    w.slow_share = 0.18465339;
-    w.slow_cap = 2.5393085;
-    w.slow_vol = 1.3085198;
-    w.slow_lev = 1.1626586;
-    w.slow_perm = 0.26162071;
-    w.slow_beta = 0.64077893;
-    w.infl_size = 0.063921029;
+    w.lev_gain = 3.4107093;
+    w.noise_scale = 1.4343638;
+    w.decline_vol = 0.012253109;
+    w.decline_vol_half = 2.8634596;
+    w.drawdown_vol = 1.9499998;
+    w.decline_vol_attack = 0.10292607;
+    w.drawdown_cap = 0.91279442;
+    w.bust_amp = 0.20248190;
+    w.slow_share = 0.24688741;
+    w.slow_cap = 2.7445963;
+    w.slow_vol = 1.2648266;
+    w.slow_lev = 1.1413472;
+    w.slow_perm = 0.27700881;
+    w.slow_beta = 0.65050495;
+    w.infl_size = 0.062192703;
     w.rate_speed = 10.0;
-    w.discount = 7.7456667;
-    w.discount_ref = 12.899401;
-    w.margin = 0.0050506688;
+    w.discount = 7.1380189;
+    w.discount_ref = 10.617050;
+    w.margin = 0.0047480953;
     w.amp_fast_half = 5.0;
-    w.jump_var = 0.057652292;
-    w.slow_bond_infl = 0.63063757;
-    w.recess_rec_mult = 1.5997822;
-    w.belief_leak = 0.26516865;
-    w.cpi_noise = 0.0084828517;
-    w.term_vol = 0.0056678394;
-    w.brk_vol = 0.003531368;
+    w.jump_var = 0.051733805;
+    w.slow_bond_infl = 0.51592550;
+    w.recess_rec_mult = 1.4755499;
+    w.belief_leak = 0.29542924;
+    w.cpi_noise = 0.0086632372;
+    w.term_vol = 0.0064067727;
+    w.brk_vol = 0.0030898540;
     w.early_break_depth = 0.05;
     w.early_break_size = 0.04;
     w.skew_bear_cut = 2.0;

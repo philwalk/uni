@@ -88,8 +88,10 @@ rows at or under their floor), `log vol sd` given up (0.06 above its floor), no 
 at a set median of 11.27 (10.83). Against the 0.25.1 set's 122: the excess over the floor 1.28 against 10.03 (−8.75
 [−9.23, −8.17]), the ledger 28.22 against 35.26 (−7.04 [−7.99, −5.61]), the whitened surprise −66.5 [−75.8, −56.0]
 at 80 members each. The set's verdict reads member `FAIL` on 5 rows, `decline length p50 y long` among them (the
-record outside 7 of the 80 members' central 99%). The recipe is the set's member 0. Rust (`market_sim`); the Scala
-twin carries neither the dials nor this recipe.
+record outside 7 of the 80 members' central 99%). The recipe is the set's member 0, chosen as a typical member: the
+record's placement p reads 0.92 to 0.97 on three seed sets and its `upper wing months %` and `lower wing months %`
+8.2 and 7.3 (the record's 7.6 and 6.7). Rust (`market_sim`); the Scala twin carries neither the dials nor this
+recipe.
 
 **The skew's bear cut.** One dial, off by default and bit-identical off: `-skewbearcut K` scales the skewed
 body's skew (`-noiseskew`) by max(0, 1 - K x the bear state), so daily shocks are skewed in ordinary markets and
@@ -171,13 +173,13 @@ effect left `up-day share in a bear state %`, `sma10 decline avoided %` and the 
 where they were. The recipe is member 0 of the set (`-depth` 17.5, `-drift` 0.154, `-newsrate` 2.31, `-noiseskew`
 0.85, `-ampequity` 0.96, `-drawdownvol` 2.20, `-bustamp` 0.191), its `up-day share %` 54.6 against the record's 54.8. Every member carries
 the early break (`-earlybreakdepth` 0.05, `-earlybreaksize` 0.04) beside its first-leg break at half the size
-(`-legbreaksize` 0.065 in the recipe): over the set's worlds the corrections of 10% run a median 38 sessions peak to
+(`-legbreaksize` 0.055 in the recipe): over the set's worlds the corrections of 10% run a median 38 sessions peak to
 trough against 53 without it (the record's 20), the declines of 20% keep their length and `sma10 decline avoided %`
 stays where it was. Every member carries the ordinary daily shock's skew at `-noiseskew` 0.85, eased in the bear
 state by `-skewbearcut` 2, and its leverage gain (`-levgain`) at three quarters of the solved value: downside
 volatility's gap over upside reads a set median of 2.14 vol points against 1.33 without them (the record's 2.87)
 and `kurtosis` 10.83 against 11.30 (the record's 9.55), with `up-day share in a bear state %` and the corrections'
-length where they were. Every member carries `-recoveryfloor` at 0.6 of its solved value (0.019 in the recipe):
+length where they were. Every member carries `-recoveryfloor` at 0.6 of its solved value (0.052 in the recipe):
 read on the fundamental's ten-year mean, `lower wing months %` has a pooled median of 5.24 against 4.26 without it
 (the record's 6.7, at the pool's 62nd percentile from the 71st), `upper wing months %` 8.25 (the record's 7.6, at
 the 46th) and `valuation dispersion` 0.419 (the record's 0.41, at the 47th); on held-out statistics the corrections
