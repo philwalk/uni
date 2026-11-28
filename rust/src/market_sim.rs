@@ -2788,7 +2788,7 @@ fn recipe_0252_sp500(mut w: World) -> World {
     w
 }
 
-/// `0.25.2-nasdaq` (2026-11-27), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
+/// `0.25.2-nasdaq` (2026-11-28), member 0 of `0.25.2-nasdaq.json`: the 0.25.1 Nasdaq recipe
 /// re-solved locally on the excess over the floor with the boom's volatility (`boom_vol` 0.28
 /// between a trailing-year log return of 0.24 and 0.49) and the bear state's dials (`bear_news`
 /// 1.0, `bear_flip` 0.93), the satellite's relative cycle at its adopted values
@@ -2799,8 +2799,10 @@ fn recipe_0252_sp500(mut w: World) -> World {
 /// break (`early_break_depth` 0.05, `early_break_size` 0.04) beside the first-leg break at half
 /// its size, and the ordinary daily shock's skew (`noise_skew` 0.85) eased in the bear state
 /// (`skew_bear_cut` 2) with the leverage gain at three quarters of its solved value, and
-/// `recovery_floor` at 0.6 of its solved value. Every dial the member carries is named below.
-/// The set's numbers are the CHANGELOG's.
+/// `recovery_floor` at 0.6 of its solved value, and the depth memory (`depth_mem` and its six
+/// companions) with `noise_scale` at 0.92, `amp_equity` at 0.93 and `lev_gain` at 0.9 of their
+/// values and `boom_vol` at 1.22 of its. Every dial the member carries is named below. The
+/// set's numbers are the CHANGELOG's.
 #[expect(
     clippy::too_many_lines,
     reason = "one recipe literal, every moved dial named"
@@ -2809,10 +2811,10 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.trend_share = 0.085797483;
     w.depth = 17.473853;
     w.stress = 3.2060944;
-    w.amp_equity = 0.95788703;
+    w.amp_equity = 0.89083494;
     w.amp_fast = 0.0;
     w.amp_whole = 0.0047411964;
-    w.boom_vol = 0.28130766;
+    w.boom_vol = 0.34319535;
     w.boom_vol_lo = 0.24040734;
     w.boom_vol_hi = 0.48717958;
     w.bear_news = 1.0;
@@ -2900,8 +2902,8 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.sat_cycle_sd = 0.0003;
     w.sat_drift_half = 0.2;
     w.sat_level_half = 0.5;
-    w.lev_gain = 3.5722424;
-    w.noise_scale = 1.6;
+    w.lev_gain = 3.2150182;
+    w.noise_scale = 1.4724800;
     w.decline_vol = 0.036046424;
     w.decline_vol_half = 2.76204;
     w.drawdown_vol = 2.2026308;
@@ -2930,6 +2932,13 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.early_break_depth = 0.05;
     w.early_break_size = 0.04;
     w.skew_bear_cut = 2.0;
+    w.depth_mem = 1.654;
+    w.depth_mem_half = 0.459;
+    w.depth_mem_power = 1.523;
+    w.depth_mem_std = 0.328;
+    w.depth_mem_guard = 0.9;
+    w.depth_mem_guard_end = 1.5;
+    w.depth_mem_norm = 0.084;
     w
 }
 
@@ -51086,17 +51095,17 @@ mod valuation_cycle_tests {
         assert!(world_domain_refusal(&bad).is_some());
     }
 
-    /// The depth memory: off in every recipe and its keys unwritten then; its companions inert
-    /// while its strength is 0; on it moves the path and the digest and consumes no draw; values
-    /// outside its domain are refused.
+    /// The depth memory: off in every recipe but `0.25.2-nasdaq` and its keys unwritten then; its
+    /// companions inert while its strength is 0; on it moves the path and the digest and consumes
+    /// no draw; values outside its domain are refused.
     #[test]
     fn the_depth_memory_ties_volatility_to_the_remembered_depth() {
         for (n, w, _) in recipes() {
-            assert!(w.depth_mem == 0.0, "{n}");
+            assert!((w.depth_mem > 0.0) == (n == "0.25.2-nasdaq"), "{n}");
         }
         let (_, w, _) = recipes()
             .into_iter()
-            .find(|(n, _, _)| *n == "0.25.2-nasdaq")
+            .find(|(n, _, _)| *n == "0.25.1-nasdaq")
             .expect("the Nasdaq recipe");
         assert!(w.drawdown_vol > 0.0);
         let base = simulate(&w, 3, DEFAULT_SEED).price;

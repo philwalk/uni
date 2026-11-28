@@ -411,7 +411,7 @@ passes by being wide shows in the width column, and a pool centred off the recor
 whatever its width. A row that reads the longest spell of a kind in the history (`bond stress spell max sessions`,
 `cpi deflation spell max months`, `rate floor stay max years`) takes the typical member's own spread as its band,
 marked `within-world`: resampling one record cannot lengthen its longest spell. `0.25.2-nasdaq` (80 members, 154
-rows) reads member `FAIL` on 3 rows, centre `OFF` on 3 and `WIDE` on 4; `0.25.2-sp500` (80 members, 174 rows) 1, 7
+rows) reads member `FAIL` on 5 rows, centre `OFF` on 3 and `WIDE` on 3; `0.25.2-sp500` (80 members, 174 rows) 1, 7
 and 1. Every `OFF` and `FAIL` row is an open item, named
 in the table. The table is written at release from the set's judge reads; it is the Rust binary's.
 
@@ -437,8 +437,8 @@ A member's share of N is in proportion to its `coverageWeight` (largest remainde
 the weighted pool the set was scored as. Use this allotment, not one world a member: on the 0.25.2 Nasdaq
 set, over 44 held-out statistics, one world a member puts a draw's mean up to 1.1 of its own sampling
 error from the weighted pool, and a world guaranteed to every member up to 0.9; by weight alone it stays
-under 0.15. At 128 worlds 79 of the 80 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
-the count costs, a sampling error 1.4 times larger, and draws 49 members.
+under 0.15. At 128 worlds 73 of the 80 Nasdaq members are drawn. Halving the draw to 64 worlds costs what
+the count costs, a sampling error 1.4 times larger, and draws 46 members.
 
 **How to read a ranking across the set.** Run the strategy on every member and rank it on each.
 A ranking that holds across every member is the claim the set exists to support: it holds across
@@ -2001,7 +2001,7 @@ How it is read:
   over the path so far: volatility follows how deep and how long the price has been under water, which raises the
   drawdown-volatility correlation and the persistence of volatility at a year. 0 is off and bit-identical; inert
   while `-drawdownvol` is 0; no draw consumed; the seven keys are written only when on, after the skew's bear
-  cut. Not searched, in no recipe or set | 0 | | `-depthmemhalf` | the memory's half-life in years, above 0
+  cut. Not searched; the `0.25.2-nasdaq` recipe and set carry it | 0 | | `-depthmemhalf` | the memory's half-life in years, above 0
   while on | 0.5 | | `-depthmempower` | the remembered depth is g (g / 0.20)^(P - 1): at 1 the depth itself,
   above 1 convex, so a 10% correction leaves little and a deep bust a lot; at least 1 | 1 | | `-depthmemstd` |
   the depth is multiplied by (the path's mean daily sd so far / a 21-session sd of the close, floored at a
@@ -3092,8 +3092,15 @@ of 10% run half a session longer and the volatility's loading on falls reads 0.0
 an excess over the floor of 1.69 against the 0.25.1 set's 10.68 (−8.99 [−9.44, −8.41]) and a ledger of 26.95 against
 35.45; `run-up vol ratio` (11.4% of the pool at or above the record, from 0.8%) and `up-day share in a bear state %`
 (11.6% of it as low as the record, from 1.1%) are inside the pool, the set has no miss, and no member uses more
-than three quarters of the collapse bound's allowance. Pin the set `0.25.2-nasdaq` in place of `0.25.1-nasdaq`
-and draw worlds from it; this recipe is its member 0, a single world.
+than three quarters of the collapse bound's allowance. The recipe and every member then carry the depth memory
+(`-depthmem` 1.654, `-depthmemhalf` 0.459, `-depthmempower` 1.523, `-depthmemstd` 0.328, `-depthmemguard` 0.9,
+`-depthmemguardend` 1.5, `-depthmemnorm` 0.084) with `-noisescale` at 0.92, `-ampequity` at 0.93 and `-levgain` at
+0.9 of their values and `-boomvol` at 1.22 of its: on held-out statistics the correlation of the depth under the
+252-session high with trailing volatility reads 0.70 against 0.63 (the record's 0.84) and the autocorrelation of
+absolute returns at 250 sessions 0.071 against 0.046 (the record's 0.148); the set's excess over the floor is 1.28
+against 1.69 and its ledger 28.22 against 27.43, `log vol sd` given up, no row lost, no set miss (Rust only). Pin
+the set `0.25.2-nasdaq` in place of `0.25.1-nasdaq` and draw worlds from it; this recipe is its member 0, a single
+world.
 
 **`0.25.2-sp500`** is member 0 of the `0.25.2` S&P set: the `0.25.1-sp500` recipe re-solved locally on the
 excess over the floor, with the equity amplifier's four dials (`-ampfast` 0.38 at `-ampfasthalf` 3.8 sessions,

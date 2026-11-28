@@ -18,7 +18,7 @@ band, `OFF` beyond 1. `width`: the pool's 5-95% range over the typical member's 
 only. A client reads the table in place of designing a test: a pool that passes by being wide shows in `width`, one
 centred off the record in `centre`. The three rows that read the longest spell of a kind in the history take the
 typical member's own spread as their band (`within-world`), since resampling one record cannot lengthen its longest
-spell. `0.25.2-nasdaq` (80 members, 154 rows) reads `FAIL` on 3 rows, `OFF` on 3 and `WIDE` on 4; `0.25.2-sp500`
+spell. `0.25.2-nasdaq` (80 members, 154 rows) reads `FAIL` on 5 rows, `OFF` on 3 and `WIDE` on 3; `0.25.2-sp500`
 (80 members, 174 rows) 1, 7 and 1. Rust (`market_sim`); the Scala twin does not carry
 the tables.
 
@@ -71,8 +71,25 @@ long the price has been under water. `-depthmempower` makes the remembered depth
 little, a deep bust a lot), `-depthmemstd` reads the depth in units of the path's own volatility, and
 `-depthmemguard` / `-depthmemguardend` fade the memory out between two log gaps so it cannot feed itself in the
 deepest busts. It raises the drawdown-volatility correlation and the persistence of volatility at a year. It needs
-`-drawdownvol` above 0, consumes no draw, is in no recipe or set, and is not searched; its keys are written in a
-world's block only while it is on, after the skew's bear cut.
+`-drawdownvol` above 0, consumes no draw and is not searched; its keys are written in a world's block only while
+it is on, after the skew's bear cut.
+
+**`0.25.2-nasdaq` with the depth memory.** Every member of the Nasdaq set carries the depth memory (`-depthmem`
+1.654, `-depthmemhalf` 0.459, `-depthmempower` 1.523, `-depthmemstd` 0.328, `-depthmemguard` 0.9,
+`-depthmemguardend` 1.5, `-depthmemnorm` 0.084) with `-noisescale` at 0.92, `-ampequity` at 0.93 and `-levgain` at
+0.9 of their values and `-boomvol` at 1.22 of its. On held-out statistics the correlation of the depth under the
+252-session high with the trailing 63-session volatility reads a pooled median of 0.70 against 0.63 (the record's
+0.84, at the pool's 92nd percentile from the 98th) and the autocorrelation of absolute returns at 250 sessions 0.071
+against 0.046 (the record's 0.148, at the 84th from the 95th); the corrections of 10% run one session longer. The
+set (80 members, none using more than three quarters of the collapse bound's allowance) against the 80 it replaces,
+on 154 rows by the weighted pool and on three seed sets: the excess over the floor lower by 0.40 to 0.55 (1.28
+against 1.69), the whitened surprise lower by 17 to 21, the ledger higher by 0.8 (28.22 against 27.43, all of it in
+rows at or under their floor), `log vol sd` given up (0.06 above its floor), no row lost, no set miss; `kurtosis`
+at a set median of 11.27 (10.83). Against the 0.25.1 set's 122: the excess over the floor 1.28 against 10.03 (−8.75
+[−9.23, −8.17]), the ledger 28.22 against 35.26 (−7.04 [−7.99, −5.61]), the whitened surprise −66.5 [−75.8, −56.0]
+at 80 members each. The set's verdict reads member `FAIL` on 5 rows, `decline length p50 y long` among them (the
+record outside 7 of the 80 members' central 99%). The recipe is the set's member 0. Rust (`market_sim`); the Scala
+twin carries neither the dials nor this recipe.
 
 **The skew's bear cut.** One dial, off by default and bit-identical off: `-skewbearcut K` scales the skewed
 body's skew (`-noiseskew`) by max(0, 1 - K x the bear state), so daily shocks are skewed in ordinary markets and
