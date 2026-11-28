@@ -36034,7 +36034,21 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 2] = [
     ),
 ];
 
-/// `-worldsetverdict NAME` prints a carried set's verdict table and nothing else.
+/// Each carried set's per-member collapse table: the member's pooled reading of the realism
+/// band `no collapse` against its edge and the share of the bound's allowance it uses.
+const RELEASE_SET_MEMBERS: [(&str, &str); 2] = [
+    (
+        "0.25.2-sp500",
+        include_str!("market_sim_sets/0.25.2-sp500.members.tsv"),
+    ),
+    (
+        "0.25.2-nasdaq",
+        include_str!("market_sim_sets/0.25.2-nasdaq.members.tsv"),
+    ),
+];
+
+/// `-worldsetverdict NAME` prints a carried set's verdict table, then its per-member collapse
+/// table, and nothing else.
 fn verdict_world_set(args: &[String]) -> bool {
     let Some(i) = args.iter().position(|a| a == "-worldsetverdict") else {
         return false;
@@ -36052,6 +36066,9 @@ fn verdict_world_set(args: &[String]) -> bool {
             ))
         });
     print!("{text}");
+    if let Some((_, members)) = RELEASE_SET_MEMBERS.iter().find(|(n, _)| n == name) {
+        print!("{members}");
+    }
     true
 }
 
@@ -49469,6 +49486,44 @@ mod basket_ruler_tests {
                 continue;
             };
             assert!(file == *text, "{name}: the carried verdict is not the file");
+        }
+    }
+
+    /// Every carried set has its per-member collapse table, the repository's file byte for byte:
+    /// a line a member in the set's order, every member under three quarters of the allowance.
+    #[test]
+    fn release_set_member_tables_are_the_files() {
+        for (name, _, set) in RELEASE_SETS {
+            let (_, text) = RELEASE_SET_MEMBERS
+                .iter()
+                .find(|(n, _)| *n == name)
+                .expect("a carried set has a member table");
+            let rows: Vec<Vec<&str>> = text
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .map(|l| l.split('\t').collect())
+                .collect();
+            assert!(rows[0][0] == "member" && rows[0].len() == 9, "{name}");
+            assert_eq!(
+                rows.len() - 1,
+                set.matches("\"world\": {").count(),
+                "{name}"
+            );
+            for (k, r) in rows[1..].iter().enumerate() {
+                assert!(
+                    r.len() == 9 && r[0] == k.to_string() && r[8] == "PASS",
+                    "{name} {k}"
+                );
+                let share: f64 = r[7].parse().expect("a share");
+                assert!(share < 0.75, "{name} {k}");
+            }
+            let Some(file) = read(&format!("../test-data/worlds/{name}.members.tsv")) else {
+                continue;
+            };
+            assert!(
+                file == *text,
+                "{name}: the carried member table is not the file"
+            );
         }
     }
 

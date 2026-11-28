@@ -394,7 +394,12 @@ counts the members and reads their `coverageWeight`s. This release carries `0.25
 `0.25.2-nasdaq`; an earlier release's set is read from its file.
 
 **A set's verdict.** `-worldsetverdict NAME` prints the carried set's verdict table and nothing else: one line a
-graded row, the record against the set's histories three ways, under a header that states the rules.
+graded row, the record against the set's histories three ways, under a header that states the rules. After it
+comes the set's member table under its own header, one line a member (`member`, `coverageWeight`, `edge`, `reads`,
+`worstYear`, `allowed`, `beyond`, `share`, `verdict`): the member's pooled reading of the realism band `no
+collapse` against the edge and the share of the bound's allowance it uses, under 0.75 for every member. Realism
+is graded there: one read of 200 histories prints FAIL when two of them hold a year beyond the edge, which a
+member inside the bound does in a few reads of a hundred.
 
 ```
 market_sim.exe -worldsetverdict 0.25.2-nasdaq > verdict.tsv

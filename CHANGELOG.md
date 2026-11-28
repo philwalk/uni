@@ -10,6 +10,14 @@ line naming its draw, member and seed. An `-emit` name has to hold `{draw}` (the
 may hold `{member}` and `{seed}`, so each world writes its own files; `-seed`, `-seeds`, `-worldset`, `-worldindex`
 and `-atrelease` are refused beside it. Rust (`market_sim`).
 
+**A set's members against the collapse bound.** `-worldsetverdict NAME` prints, after the row table, one line a
+member: its coverage weight, the edge (twice the record's worst year, in log), the reads pooled, the pooled reading
+the bound compares with the edge, the histories the bound allows beyond the edge and those known beyond it, and
+their ratio, under 0.75 for every member (the largest 0.72 in `0.25.2-nasdaq`, 0.70 in `0.25.2-sp500`). The realism
+band `no collapse` is a statement about a member's pooled histories: one read of 200 prints FAIL when two of them are
+beyond the edge, which members inside the bound do in a few reads of a hundred. A client grading realism reads this
+table, not one read's verdict. Rust (`market_sim`); the tables are `test-data/worlds/NAME.members.tsv`.
+
 **A set's verdict, by name.** `-worldsetverdict 0.25.2-nasdaq` (or `0.25.2-sp500`) prints the carried set's verdict
 table and nothing else: one line a graded row, the record against the set's pooled histories three ways. `member`:
 the record's percentile in each member's own histories, `FAIL` when more members than chance allows have it outside
