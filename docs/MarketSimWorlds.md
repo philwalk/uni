@@ -1996,6 +1996,21 @@ How it is read:
   way: down days larger than up days over the whole record without more up days inside a bear market. The
   shock stays mean zero and unit variance; the skew's stream is drawn as before. 0 is off and bit-identical;
   inert while `-noiseskew` is 0; the key is written only when on, after the early break's. Not searched | 0 | |
+  `-depthmem` | THE DEPTH MEMORY (Rust only): the linear vol answer's factor times (1 + K S) / (1 + K M)^norm, S a
+  slow average of the remembered depth under the 250-session high (the gap `-drawdownvol` reads), M the mean of S
+  over the path so far: volatility follows how deep and how long the price has been under water, which raises the
+  drawdown-volatility correlation and the persistence of volatility at a year. 0 is off and bit-identical; inert
+  while `-drawdownvol` is 0; no draw consumed; the seven keys are written only when on, after the skew's bear
+  cut. Not searched, in no recipe or set | 0 | | `-depthmemhalf` | the memory's half-life in years, above 0
+  while on | 0.5 | | `-depthmempower` | the remembered depth is g (g / 0.20)^(P - 1): at 1 the depth itself,
+  above 1 convex, so a 10% correction leaves little and a deep bust a lot; at least 1 | 1 | | `-depthmemstd` |
+  the depth is multiplied by (the path's mean daily sd so far / a 21-session sd of the close, floored at a
+  quarter of that mean)^this: 0 the raw depth, 1 the depth in units of the path's own volatility; 0 to 1 | 0 |
+  | `-depthmemguard` | the guard's start: the memory counts whole while the close's raw log gap under its
+  250-session high is under this | 0 | | `-depthmemguardend` | the guard's end: the memory fades linearly to
+  nothing at this log gap, so it cannot feed itself in the deepest busts; 0 with a start of 0 is no guard,
+  otherwise above the start | 0 | | `-depthmemnorm` | the power of the divisor (1 + K M): 1 holds the average
+  level by lowering the factor in every session, 0 leaves the level to the world's other dials; 0 to 1 | 0 | |
   `-recesslen` | the recession's length in years; the
   recovery leg regains `-recessrecover` of the fall over twice this | 1.5 | | `-recessrecover` | the share
   of the recession's fall regained; the rest is permanent | 0.5 | | `-recessnews` | the news channel's event

@@ -64,6 +64,16 @@ reached as `./0.25.2-nasdaq`. `-worldsetdump NAME` prints a carried set's file a
 and `coverageWeight`s. A client installing the published crate or jar can now pin the set its release shipped with.
 The two files add about 0.95 MB to the binary. Both twins.
 
+**The depth memory.** Seven dials, off by default and bit-identical off, Rust only: `-depthmem K` multiplies the
+linear vol answer's factor by (1 + K S) / (1 + K M)^`-depthmemnorm`, S a slow average (half-life `-depthmemhalf`
+years) of the depth under the 250-session high and M its mean over the path, so volatility follows how deep and how
+long the price has been under water. `-depthmempower` makes the remembered depth convex (a 10% correction leaves
+little, a deep bust a lot), `-depthmemstd` reads the depth in units of the path's own volatility, and
+`-depthmemguard` / `-depthmemguardend` fade the memory out between two log gaps so it cannot feed itself in the
+deepest busts. It raises the drawdown-volatility correlation and the persistence of volatility at a year. It needs
+`-drawdownvol` above 0, consumes no draw, is in no recipe or set, and is not searched; its keys are written in a
+world's block only while it is on, after the skew's bear cut.
+
 **The skew's bear cut.** One dial, off by default and bit-identical off: `-skewbearcut K` scales the skewed
 body's skew (`-noiseskew`) by max(0, 1 - K x the bear state), so daily shocks are skewed in ordinary markets and
 symmetric once the bear state has run 1/K of its way. A larger skew then widens the gap between down-day and

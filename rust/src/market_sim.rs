@@ -292,6 +292,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // with it off is byte-identical to the file before it.
 // Within 32: THE SKEW'S BEAR CUT. `world` holds `skewBearCut` only while it is on, after the early
 // break's keys. A file with it off is byte-identical to the file before it.
+// Within 32: THE DEPTH MEMORY. `world` holds `depthMem`, `depthMemHalf`, `depthMemPower`,
+// `depthMemStd`, `depthMemGuard`, `depthMemGuardEnd` and `depthMemNorm` only while it is on, after
+// the skew's bear cut. A file with it off is byte-identical to the file before it.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -806,7 +809,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 193] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 200] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -905,6 +908,41 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 193] = [
         )
     },
     |w| non_neg_refusal("-skewbearcut", w.skew_bear_cut),
+    |w| non_neg_refusal("-depthmem", w.depth_mem),
+    |w| {
+        refused(
+            w.depth_mem > 0.0 && (w.depth_mem_half.is_nan() || w.depth_mem_half <= 0.0),
+            "-depthmem requires -depthmemhalf above 0 years",
+        )
+    },
+    |w| {
+        refused(
+            w.depth_mem > 0.0 && (w.depth_mem_power.is_nan() || w.depth_mem_power < 1.0),
+            "-depthmem requires -depthmempower of at least 1",
+        )
+    },
+    |w| {
+        refused(
+            w.depth_mem_std.is_nan() || w.depth_mem_std < 0.0 || w.depth_mem_std > 1.0,
+            "-depthmemstd wants a number from 0 to 1",
+        )
+    },
+    |w| non_neg_refusal("-depthmemguard", w.depth_mem_guard),
+    |w| {
+        refused(
+            w.depth_mem_guard_end.is_nan()
+                || w.depth_mem_guard_end < 0.0
+                || (w.depth_mem_guard_end > 0.0 && w.depth_mem_guard_end <= w.depth_mem_guard)
+                || (w.depth_mem_guard_end == 0.0 && w.depth_mem_guard > 0.0),
+            "-depthmemguardend wants 0 (no guard, with -depthmemguard 0) or a log gap above -depthmemguard",
+        )
+    },
+    |w| {
+        refused(
+            w.depth_mem_norm.is_nan() || w.depth_mem_norm < 0.0 || w.depth_mem_norm > 1.0,
+            "-depthmemnorm wants a number from 0 to 1",
+        )
+    },
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1620,6 +1658,13 @@ pub fn default_world() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1843,6 +1888,13 @@ fn v0_19_2() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2009,6 +2061,13 @@ fn v0_24_1() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3124,6 +3183,13 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4035,6 +4101,13 @@ fn v0_23_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4239,6 +4312,13 @@ fn v0_22_1() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4445,6 +4525,13 @@ fn v0_22_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4651,6 +4738,13 @@ fn v0_21_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4857,6 +4951,13 @@ fn v0_20_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        depth_mem: 0.0,
+        depth_mem_half: 0.5,
+        depth_mem_power: 1.0,
+        depth_mem_std: 0.0,
+        depth_mem_guard: 0.0,
+        depth_mem_guard_end: 0.0,
+        depth_mem_norm: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5968,6 +6069,28 @@ pub struct World {
     /// stream is drawn as before. On while above 0 and `noise_skew` is (0 is bit-identical); the
     /// bear state then runs whether or not its own dials are on.
     pub skew_bear_cut: f64,
+    /// THE DEPTH MEMORY: the linear vol answer's factor multiplied by
+    /// (1 + depth_mem * S) / (1 + depth_mem * M)^depth_mem_norm. S is an EWMA, half-life
+    /// `depth_mem_half` years, of the remembered depth g * (g / DEPTH_MEM_REF)^(depth_mem_power - 1),
+    /// g the gap `drawdown_vol` reads (attacked and capped) times
+    /// (the path's mean daily sd so far / a 21-session EWMA sd of the printed close)^depth_mem_std;
+    /// S is then scaled by the guard, 1 while the close's raw log gap under its 250-session high is
+    /// under `depth_mem_guard` and falling linearly to 0 at `depth_mem_guard_end`; M is the mean of
+    /// S over the path so far. Volatility then follows how deep and how long the price has been
+    /// under water, not the depth of the session alone: the drawdown-volatility correlation and
+    /// the persistence of volatility at a year both rise. The power makes the memory convex (a 10%
+    /// correction leaves little, a deep bust a lot); the standardising power takes the path's own
+    /// volatility out of the depth; the guard takes the memory out of the deepest busts, where it
+    /// would feed itself; the norm's power sets how far the average level is held by lowering the
+    /// factor everywhere (1) or left to the world's other dials (0). On while `depth_mem` and
+    /// `drawdown_vol` are above 0 (0 is bit-identical); no draw is consumed.
+    pub depth_mem: f64,
+    pub depth_mem_half: f64,
+    pub depth_mem_power: f64,
+    pub depth_mem_std: f64,
+    pub depth_mem_guard: f64,
+    pub depth_mem_guard_end: f64,
+    pub depth_mem_norm: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -6763,6 +6886,13 @@ fn recession_macro_onset(w: &World, lev_on: bool, borrow: f64, lev_slow: f64, in
     };
     credit + inflation
 }
+
+/// THE DEPTH MEMORY's frozen constants (see `depth_mem`): the depth at which the convex memory
+/// equals the depth itself, the half-life in sessions of the sd the depth is standardised by, and
+/// that sd's floor as a share of the path's mean sd.
+const DEPTH_MEM_REF: f64 = 0.20;
+const DEPTH_MEM_SD_HALF: f64 = 21.0;
+const DEPTH_MEM_SD_FLOOR: f64 = 0.25;
 
 /// `x^k` for x >= 0 through `exp_det` and `ln_det`, so both twins agree to the bit where a
 /// platform `pow` need not; 0 at 0.
@@ -9849,6 +9979,18 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     let mut dd_high: std::collections::VecDeque<(usize, f64)> = std::collections::VecDeque::new();
     let mut last_close = 0.0f64;
     let lin_on = w.decline_vol > 0.0 || w.drawdown_vol > 0.0;
+    // THE DEPTH MEMORY's state (see `depth_mem`): the last close and its 21-session EWMA variance,
+    // the mean sd so far, the memory, its mean and the sessions counted
+    let depth_mem_on = w.depth_mem > 0.0 && w.drawdown_vol > 0.0;
+    let dm_fast = 1.0 - pow_det(0.5, 1.0 / DEPTH_MEM_SD_HALF);
+    let dm_slow = if depth_mem_on {
+        1.0 - pow_det(0.5, 1.0 / (w.depth_mem_half * DAYS_PER_YEAR as f64))
+    } else {
+        0.0
+    };
+    let dm_guard = w.depth_mem_guard_end > w.depth_mem_guard;
+    let (mut dm_prev, mut dm_var, mut dm_ref) = (0.0f64, 0.0f64, 0.0f64);
+    let (mut dm_z, mut dm_m, mut dm_n) = (0.0f64, 0.0f64, 0.0f64);
     // THE BUST SWING's state (see `bust_amp`): the gap's slow mean, the level at the running
     // peak, the armed state, the episode's low and the sessions since it, the swing and its own
     // stream. Draw-free at 0: the stream is only drawn while the dial is on.
@@ -10392,7 +10534,43 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         } else {
             gap_in
         };
-        let lin_m = 1.0 + w.decline_vol * decline_s + w.drawdown_vol * gap_in;
+        let lin_m = {
+            let base = 1.0 + w.decline_vol * decline_s + w.drawdown_vol * gap_in;
+            if depth_mem_on {
+                let r_last = last_close - dm_prev;
+                dm_prev = last_close;
+                dm_var += dm_fast * (r_last * r_last - dm_var);
+                let sig = dm_var.sqrt();
+                dm_n += 1.0;
+                dm_ref += (sig - dm_ref) / dm_n;
+                let g = if w.depth_mem_std > 0.0 && dm_ref > 0.0 {
+                    gap_in
+                        * pow_det(
+                            dm_ref / sig.max(DEPTH_MEM_SD_FLOOR * dm_ref),
+                            w.depth_mem_std,
+                        )
+                } else {
+                    gap_in
+                };
+                let g = if w.depth_mem_power == 1.0 {
+                    g
+                } else {
+                    g * pow_det(g / DEPTH_MEM_REF, w.depth_mem_power - 1.0)
+                };
+                dm_z += dm_slow * (g - dm_z);
+                let s = if dm_guard {
+                    dm_z * ((w.depth_mem_guard_end - gap_s)
+                        / (w.depth_mem_guard_end - w.depth_mem_guard))
+                        .clamp(0.0, 1.0)
+                } else {
+                    dm_z
+                };
+                dm_m += (s - dm_m) / dm_n;
+                base * (1.0 + w.depth_mem * s) / pow_det(1.0 + w.depth_mem * dm_m, w.depth_mem_norm)
+            } else {
+                base
+            }
+        };
         // FAIR-VALUE NEWS JUMP (prototype): a permanent markdown repriced the SAME session — the
         // fundamental and the price take the full drop together, so the price/fair gap, and with
         // it the value channel, the belief EWMA and `mispricing_pre`, are untouched: a pure
@@ -34291,6 +34469,19 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     } else {
         (0.0, 5.0, 12.0)
     };
+    // the depth memory's six companions, inert while its strength is 0
+    let depth_mem = if w.depth_mem > 0.0 {
+        (
+            w.depth_mem_half,
+            w.depth_mem_power,
+            w.depth_mem_std,
+            w.depth_mem_guard,
+            w.depth_mem_guard_end,
+            w.depth_mem_norm,
+        )
+    } else {
+        (0.5, 1.0, 0.0, 0.0, 0.0, 0.0)
+    };
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -34383,6 +34574,65 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             ][..],
             "skewBearCut",
             w.skew_bear_cut,
+            0.0,
+        ),
+        (
+            &[
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "depthMem",
+            w.depth_mem,
+            0.0,
+        ),
+        (&["depthMem"][..], "depthMemHalf", depth_mem.0, 0.5),
+        (
+            &["depthMemHalf", "depthMem"][..],
+            "depthMemPower",
+            depth_mem.1,
+            1.0,
+        ),
+        (
+            &["depthMemPower", "depthMemHalf", "depthMem"][..],
+            "depthMemStd",
+            depth_mem.2,
+            0.0,
+        ),
+        (
+            &["depthMemStd", "depthMemPower", "depthMemHalf", "depthMem"][..],
+            "depthMemGuard",
+            depth_mem.3,
+            0.0,
+        ),
+        (
+            &[
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+            ][..],
+            "depthMemGuardEnd",
+            depth_mem.4,
+            0.0,
+        ),
+        (
+            &[
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+            ][..],
+            "depthMemNorm",
+            depth_mem.5,
             0.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
@@ -35711,6 +35961,13 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("earlyBreakDays", "5"),
     ("earlyBreakBack", "12"),
     ("skewBearCut", "0"),
+    ("depthMem", "0"),
+    ("depthMemHalf", "0.5"),
+    ("depthMemPower", "1"),
+    ("depthMemStd", "0"),
+    ("depthMemGuard", "0"),
+    ("depthMemGuardEnd", "0"),
+    ("depthMemNorm", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -36909,6 +37166,13 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut early_break_days = dw.early_break_days;
     let mut early_break_back = dw.early_break_back;
     let mut skew_bear_cut = dw.skew_bear_cut;
+    let mut depth_mem = dw.depth_mem;
+    let mut depth_mem_half = dw.depth_mem_half;
+    let mut depth_mem_power = dw.depth_mem_power;
+    let mut depth_mem_std = dw.depth_mem_std;
+    let mut depth_mem_guard = dw.depth_mem_guard;
+    let mut depth_mem_guard_end = dw.depth_mem_guard_end;
+    let mut depth_mem_norm = dw.depth_mem_norm;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -37200,6 +37464,13 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-earlybreakdays" => early_break_days = req_f64(&mut it, "-earlybreakdays"),
             "-earlybreakback" => early_break_back = req_f64(&mut it, "-earlybreakback"),
             "-skewbearcut" => skew_bear_cut = req_f64(&mut it, "-skewbearcut"),
+            "-depthmem" => depth_mem = req_f64(&mut it, "-depthmem"),
+            "-depthmemhalf" => depth_mem_half = req_f64(&mut it, "-depthmemhalf"),
+            "-depthmempower" => depth_mem_power = req_f64(&mut it, "-depthmempower"),
+            "-depthmemstd" => depth_mem_std = req_f64(&mut it, "-depthmemstd"),
+            "-depthmemguard" => depth_mem_guard = req_f64(&mut it, "-depthmemguard"),
+            "-depthmemguardend" => depth_mem_guard_end = req_f64(&mut it, "-depthmemguardend"),
+            "-depthmemnorm" => depth_mem_norm = req_f64(&mut it, "-depthmemnorm"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -37525,6 +37796,13 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         early_break_days,
         early_break_back,
         skew_bear_cut,
+        depth_mem,
+        depth_mem_half,
+        depth_mem_power,
+        depth_mem_std,
+        depth_mem_guard,
+        depth_mem_guard_end,
+        depth_mem_norm,
         belief_leak,
         slow_share,
         slow_vol,
@@ -42218,6 +42496,42 @@ mod contract_tests {
             pair(&got, "-skewbearcut").as_deref(),
             Some(ef(2.0).as_str())
         );
+        assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
+    }
+
+    /// The depth memory's keys are optional: a member without them loads them off, a member with
+    /// them loads them as written, nothing else injected.
+    #[test]
+    fn the_depth_memory_keys_load_either_way() {
+        let d = default_world();
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let off = world_set_flags(&member_file(&world_json_body(&d)), "f.json", 0).expect("loads");
+        let mut on = d;
+        on.depth_mem = 1.5;
+        on.depth_mem_half = 0.4;
+        on.depth_mem_power = 1.5;
+        on.depth_mem_std = 0.3;
+        on.depth_mem_guard = 0.9;
+        on.depth_mem_guard_end = 1.5;
+        on.depth_mem_norm = 0.1;
+        let b = world_json_body(&on);
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        for (flag, dflt, want) in [
+            ("-depthmem", "0", 1.5),
+            ("-depthmemhalf", "0.5", 0.4),
+            ("-depthmempower", "1", 1.5),
+            ("-depthmemstd", "0", 0.3),
+            ("-depthmemguard", "0", 0.9),
+            ("-depthmemguardend", "0", 1.5),
+            ("-depthmemnorm", "0", 0.1),
+        ] {
+            assert_eq!(pair(&off, flag).as_deref(), Some(dflt), "{flag}");
+            assert_eq!(
+                pair(&got, flag).as_deref(),
+                Some(ef(want).as_str()),
+                "{flag}"
+            );
+        }
         assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
     }
 
@@ -50770,6 +51084,58 @@ mod valuation_cycle_tests {
         let mut bad = skewed;
         bad.skew_bear_cut = -0.1;
         assert!(world_domain_refusal(&bad).is_some());
+    }
+
+    /// The depth memory: off in every recipe and its keys unwritten then; its companions inert
+    /// while its strength is 0; on it moves the path and the digest and consumes no draw; values
+    /// outside its domain are refused.
+    #[test]
+    fn the_depth_memory_ties_volatility_to_the_remembered_depth() {
+        for (n, w, _) in recipes() {
+            assert!(w.depth_mem == 0.0, "{n}");
+        }
+        let (_, w, _) = recipes()
+            .into_iter()
+            .find(|(n, _, _)| *n == "0.25.2-nasdaq")
+            .expect("the Nasdaq recipe");
+        assert!(w.drawdown_vol > 0.0);
+        let base = simulate(&w, 3, DEFAULT_SEED).price;
+        let mut inert = w;
+        inert.depth_mem_half = 2.0;
+        inert.depth_mem_power = 2.0;
+        inert.depth_mem_std = 0.5;
+        inert.depth_mem_guard = 0.9;
+        inert.depth_mem_guard_end = 1.5;
+        inert.depth_mem_norm = 1.0;
+        assert!(world_domain_refusal(&inert).is_none());
+        assert!(
+            base == simulate(&inert, 3, DEFAULT_SEED).price,
+            "inert while the strength is 0"
+        );
+        assert_eq!(world_json_body(&w), world_json_body(&inert));
+        assert_eq!(world_digest(&w), world_digest(&inert));
+        let mut on = inert;
+        on.depth_mem = 1.5;
+        assert!(world_domain_refusal(&on).is_none());
+        let p = simulate(&on, 3, DEFAULT_SEED).price;
+        assert!(p.iter().all(|x| x.is_finite() && *x > 0.0));
+        assert!(p != base);
+        assert_ne!(world_digest(&on), world_digest(&w));
+        let mut plain = w;
+        plain.depth_mem = 1.5;
+        assert!(simulate(&plain, 3, DEFAULT_SEED).price != base);
+        for bad in [
+            |v: &mut World| v.depth_mem = -0.1,
+            |v: &mut World| v.depth_mem_half = 0.0,
+            |v: &mut World| v.depth_mem_power = 0.5,
+            |v: &mut World| v.depth_mem_std = 1.5,
+            |v: &mut World| v.depth_mem_guard_end = 0.5,
+            |v: &mut World| v.depth_mem_norm = -0.5,
+        ] {
+            let mut b = on;
+            bad(&mut b);
+            assert!(world_domain_refusal(&b).is_some());
+        }
     }
 
     /// The early break: off in every published recipe, inert while its depth is 0 and its keys
