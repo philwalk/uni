@@ -1,3 +1,5 @@
+## v0.26.0 — unreleased
+
 ## v0.25.2 — 2026-11-28
 
 **The set is what to pin.** `docs/MarketSimWorlds.md` opens with it: a release's product is its set of judged
