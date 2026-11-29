@@ -1,7 +1,7 @@
 //#!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 package uni.apps
 
-//> using scala 3.7.2
+//> using scala 3.8.4
 //> using dep org.vastblue:uni_3:0.25.2
 
 // MARKET SIMULATOR — a testbed for COMPARING exposure strategies over long horizons.

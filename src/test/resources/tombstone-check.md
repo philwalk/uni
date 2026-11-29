@@ -23,7 +23,7 @@ object Tomb:
     println(m.rows)
 EOF
 
-scala-cli compile --classpath target/scala-3.7.0/classes /tmp/tomb.scala
+scala-cli compile --classpath target/scala-3.8.4/classes /tmp/tomb.scala
 ```
 
 Expected — compilation fails with:

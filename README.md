@@ -29,7 +29,7 @@ work and the scripting around it:
   bash everywhere; `.py`, `.sc`, `.bat`, `.ps1` through their interpreters on Windows), so
   a script line runs unchanged on every OS — in both languages.
 
-Scala 3.7.0+ on the JVM; the Rust crate is `vastblue-uni` (`use uni::…`), no JNI in either
+Scala 3.8.4+ on the JVM; the Rust crate is `vastblue-uni` (`use uni::…`), no JNI in either
 direction.
 
 ## The same line in three languages
