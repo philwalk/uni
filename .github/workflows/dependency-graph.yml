@@ -28,4 +28,4 @@ jobs:
       - uses: scalacenter/sbt-dependency-submission@v3
         with:
           working-directory: './'
-          configs-ignore: scala-doc-tool scala-tool
+          configs-ignore: scala-doc-tool scala-tool scala-repl-tool
