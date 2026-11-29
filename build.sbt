@@ -162,7 +162,9 @@ Test / testOptions += Tests.Argument(TestFrameworks.MUnit, "-q")
 libraryDependencies ++= Seq(
   "dev.ludovic.netlib"       % "blas"                       % "3.2.0",
   "dev.ludovic.netlib"       % "lapack"                     % "3.2.0",
-  "org.bytedeco"             % "openblas-platform"          % "0.3.34-1.5.14",
+  // pinned: 0.3.34-1.5.14 crashes the JVM on GitHub's windows-latest runners (access
+  // violation at the return of libopenblas.dll's dgemm kernel, Haswell and Zen variants)
+  "org.bytedeco"             % "openblas-platform"          % "0.3.31-1.5.13",
   "org.scala-lang.modules"  %% "scala-parallel-collections" % "1.3.0",
   "org.knowm.xchart"         % "xchart"                     % "4.0.4",
   "org.scalameta"           %% "munit"                      % "1.3.6" % Test,
