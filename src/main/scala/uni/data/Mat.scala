@@ -1636,12 +1636,14 @@ object Mat {
      * m(-1, -1) accesses last element
      */
     inline def apply(row: Int, col: Int): T = {
-      val r = if row < 0 then m.rows + row else row
-      val c = if col < 0 then m.cols + col else col
-      require(r >= 0 && r < m.rows && c >= 0 && c < m.cols,
-        s"Index ($r, $c) out of bounds for ${m.rows}x${m.cols} matrix")
+      // a cast, not an ascription: Scala 3.8 rejects a CVec or RVec receiver's inline proxy as a Mat
+      val mm = m.asInstanceOf[Mat[T]]
+      val r = if row < 0 then mm.rows + row else row
+      val c = if col < 0 then mm.cols + col else col
+      require(r >= 0 && r < mm.rows && c >= 0 && c < mm.cols,
+        s"Index ($r, $c) out of bounds for ${mm.rows}x${mm.cols} matrix")
       // Unified stride equation
-      m.tdata(m.offset + r * m.rs + c * m.cs)
+      mm.tdata(mm.offset + r * mm.rs + c * mm.cs)
     }
 
     /**
@@ -2813,25 +2815,28 @@ object Mat {
 
     // ---- Matrix multiply -----------------------------------------------
     inline def matmul(other: Mat[T]): Mat[T] = {
-      if m.cols != other.rows then
-        throw IllegalArgumentException(s"m.cols[${m.cols}] != other.rows[${other.rows}]")
+      // receiver and argument cast as in `apply`; every helper is called on `mm`, never on `m`
+      val mm = m.asInstanceOf[Mat[T]]
+      val oo = other.asInstanceOf[Mat[T]]
+      if mm.cols != oo.rows then
+        throw IllegalArgumentException(s"m.cols[${mm.cols}] != other.rows[${oo.rows}]")
       summonFrom {
         case _: (T =:= Big) =>
-          multiplyBig(other.asInstanceOf[Mat[Big]]).asInstanceOf[Mat[T]]
+          mm.multiplyBig(oo.asInstanceOf[Mat[Big]]).asInstanceOf[Mat[T]]
         case _ =>
           inline erasedValue[T] match
             case _: Double =>
-              val a = m.asInstanceOf[Mat[Double]]; val b = other.asInstanceOf[Mat[Double]]
-              (if shouldUseBLAS(a, b) then multiplyDoubleBLAS(b) else multiplyDouble(b)).asInstanceOf[Mat[T]]
+              val a = mm.asInstanceOf[Mat[Double]]; val b = oo.asInstanceOf[Mat[Double]]
+              (if mm.shouldUseBLAS(a, b) then mm.multiplyDoubleBLAS(b) else mm.multiplyDouble(b)).asInstanceOf[Mat[T]]
             case _: Float =>
-              val a = m.asInstanceOf[Mat[Float]]; val b = other.asInstanceOf[Mat[Float]]
-              (if shouldUseBLAS(a, b) then multiplyFloatBLAS(b) else multiplyFloat(b)).asInstanceOf[Mat[T]]
+              val a = mm.asInstanceOf[Mat[Float]]; val b = oo.asInstanceOf[Mat[Float]]
+              (if mm.shouldUseBLAS(a, b) then mm.multiplyFloatBLAS(b) else mm.multiplyFloat(b)).asInstanceOf[Mat[T]]
             case _: BigDecimal =>
-              multiplyBig(other.asInstanceOf[Mat[Big]]).asInstanceOf[Mat[T]]
+              mm.multiplyBig(oo.asInstanceOf[Mat[Big]]).asInstanceOf[Mat[T]]
       }
     }
 
-    inline def dot(other: Mat[T]): Mat[T] = m.matmul(other)
+    inline def dot(other: Mat[T]): Mat[T] = m.asInstanceOf[Mat[T]].matmul(other.asInstanceOf[Mat[T]])
 
     // Non-inline matmul via ClassTag runtime dispatch.  Used from VecExts.scala
     // where `inline def *@` are NOT found in Scala 3 package-level extension
