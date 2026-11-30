@@ -7,6 +7,15 @@ a client reads VIX beside the Nasdaq's realised volatility, and on that pair the
 forward 21-session realised volatility, 1999-03-10..2026-09-04), not 1.32. The Nasdaq row `macro vol premium` is now
 graded against that record (-0.0521 in logs). Rust only.
 
+**The Nasdaq set `0.26.0-nasdaq`.** The 80 members of `0.25.2-nasdaq`, each with `ivolPremium` 0.9492; the recipe of
+the same name is its member 0. Every price path is the 0.25.2 member's to the bit, so a study that reads prices
+alone reads the same worlds; the implied-vol member now sits where VIX sits against the Nasdaq's realised
+volatility (`macro vol premium`: the record at the 65th percentile of the pooled histories, no member outside;
+the 0.25.2 worlds read 0.26 against the record's -0.05). The verdict table has 158 rows: the 154 of `0.25.2-nasdaq`
+with their verdicts unchanged, the premium, and the volatility's three response rows, all four passing. All 80
+members are admitted, none over 0.72 of the collapse allowance. Carried in the binary with its verdict and member
+tables (`-worldset`, `-worldsetverdict`, `-worldsetrun`); `0.25.2-nasdaq` stays carried. Rust only.
+
 **The volatility's response is three ledger rows.** `vol loading on falls` and `vol loading on rises` are the
 coefficients of the recent falls and the recent rises (exponential averages of the daily log return's two halves,
 half-life 21 sessions, over the mean absolute return) in a least-squares fit of the next five sessions' log mean

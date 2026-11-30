@@ -2378,6 +2378,7 @@ pub fn recipes() -> Vec<(&'static str, World, &'static str)> {
     rows.extend(rows_0250(nq_0244));
     rows.extend(rows_0251(nq_0244));
     rows.extend(rows_0252(nq_0244));
+    rows.extend(rows_0260(nq_0244));
     rows
 }
 
@@ -2948,6 +2949,26 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w.depth_mem_guard_end = 1.5;
     w.depth_mem_norm = 0.084;
     w
+}
+
+/// `0.26.0-nasdaq` (2026-11-29), member 0 of `0.26.0-nasdaq.json`: the `0.25.2-nasdaq` recipe with
+/// the implied vol's own premium (`ivol_premium` 0.9492, VIX against QQQ's forward 21-session
+/// realised volatility), as every member of its set carries it. Its price path is the 0.25.2
+/// recipe's to the bit; the implied-vol member alone differs.
+fn recipe_0260_nasdaq(mut w: World) -> World {
+    w.ivol_premium = 0.9492;
+    w
+}
+
+/// The 0.26.0 recipe.
+fn rows_0260(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
+    vec![(
+        "0.26.0-nasdaq",
+        recipe_0260_nasdaq(recipe_0252_nasdaq(recipe_0251_nasdaq(recipe_0250_nasdaq(
+            v0_24_6_nasdaq(nq_0244),
+        )))),
+        "nasdaq",
+    )]
 }
 
 /// The 0.25.2 recipes.
@@ -36196,7 +36217,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
 /// against and its file's text. `-worldset NAME` reads one as `-atrelease` reads a recipe, so a
 /// client that installs the published crate can name the set its pin was released with. The
 /// texts are the files under `test-data/worlds/`, byte for byte (`release_sets_are_the_files`).
-const RELEASE_SETS: [(&str, &str, &str); 2] = [
+const RELEASE_SETS: [(&str, &str, &str); 3] = [
     (
         "0.25.2-sp500",
         "sp500",
@@ -36207,6 +36228,11 @@ const RELEASE_SETS: [(&str, &str, &str); 2] = [
         "nasdaq",
         include_str!("market_sim_sets/0.25.2-nasdaq.json"),
     ),
+    (
+        "0.26.0-nasdaq",
+        "nasdaq",
+        include_str!("market_sim_sets/0.26.0-nasdaq.json"),
+    ),
 ];
 
 /// THE CARRIED SETS' VERDICTS, a table a set: one line a graded row, the record against the set's
@@ -36214,7 +36240,7 @@ const RELEASE_SETS: [(&str, &str, &str); 2] = [
 /// band, the pool's width over one member's), written at release from the set's judge reads. The
 /// texts are the files under `test-data/worlds/`, byte for byte
 /// (`release_set_verdicts_are_the_files`).
-const RELEASE_SET_VERDICTS: [(&str, &str); 2] = [
+const RELEASE_SET_VERDICTS: [(&str, &str); 3] = [
     (
         "0.25.2-sp500",
         include_str!("market_sim_sets/0.25.2-sp500.verdict.tsv"),
@@ -36223,11 +36249,15 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 2] = [
         "0.25.2-nasdaq",
         include_str!("market_sim_sets/0.25.2-nasdaq.verdict.tsv"),
     ),
+    (
+        "0.26.0-nasdaq",
+        include_str!("market_sim_sets/0.26.0-nasdaq.verdict.tsv"),
+    ),
 ];
 
 /// Each carried set's per-member collapse table: the member's pooled reading of the realism
 /// band `no collapse` against its edge and the share of the bound's allowance it uses.
-const RELEASE_SET_MEMBERS: [(&str, &str); 2] = [
+const RELEASE_SET_MEMBERS: [(&str, &str); 3] = [
     (
         "0.25.2-sp500",
         include_str!("market_sim_sets/0.25.2-sp500.members.tsv"),
@@ -36235,6 +36265,10 @@ const RELEASE_SET_MEMBERS: [(&str, &str); 2] = [
     (
         "0.25.2-nasdaq",
         include_str!("market_sim_sets/0.25.2-nasdaq.members.tsv"),
+    ),
+    (
+        "0.26.0-nasdaq",
+        include_str!("market_sim_sets/0.26.0-nasdaq.members.tsv"),
     ),
 ];
 
@@ -51290,7 +51324,13 @@ mod valuation_cycle_tests {
     #[test]
     fn the_leg_break_completes_declines_on_their_first_leg() {
         for (n, w, _) in recipes() {
-            let on = ["0.25.1-nasdaq", "0.25.2-sp500", "0.25.2-nasdaq"].contains(&n);
+            let on = [
+                "0.25.1-nasdaq",
+                "0.25.2-sp500",
+                "0.25.2-nasdaq",
+                "0.26.0-nasdaq",
+            ]
+            .contains(&n);
             assert!((w.leg_break_depth > 0.0) == on, "{n}");
         }
         let (_, recipe, _) = recipes()
@@ -51372,13 +51412,13 @@ mod valuation_cycle_tests {
         assert!(world_domain_refusal(&bad).is_some());
     }
 
-    /// The implied vol's own premium: off in every recipe, its key unwritten then; on, it scales
+    /// The implied vol's own premium: off in every recipe but `0.26.0-nasdaq`, its key unwritten then; on, it scales
     /// the implied-vol member by its ratio to the broad market's premium wherever the floor does
     /// not bind, and moves the digest and nothing else; a negative value is refused.
     #[test]
     fn the_ivol_premium_levels_the_implied_vol_member_alone() {
         for (n, w, _) in recipes() {
-            assert!(w.ivol_premium == 0.0, "{n}");
+            assert!((w.ivol_premium > 0.0) == (n == "0.26.0-nasdaq"), "{n}");
         }
         let mut off = default_world();
         off.macro_panel = 1;
@@ -51428,7 +51468,8 @@ mod valuation_cycle_tests {
     #[test]
     fn the_depth_memory_ties_volatility_to_the_remembered_depth() {
         for (n, w, _) in recipes() {
-            assert!((w.depth_mem > 0.0) == (n == "0.25.2-nasdaq"), "{n}");
+            let on = ["0.25.2-nasdaq", "0.26.0-nasdaq"].contains(&n);
+            assert!((w.depth_mem > 0.0) == on, "{n}");
         }
         let (_, w, _) = recipes()
             .into_iter()
@@ -52639,7 +52680,8 @@ mod lin_vol_tests {
                     "0.25.1-sp500",
                     "0.25.1-nasdaq",
                     "0.25.2-sp500",
-                    "0.25.2-nasdaq"
+                    "0.25.2-nasdaq",
+                    "0.26.0-nasdaq"
                 ]
                 .contains(&n),
                 "recipe {n}"
@@ -53001,7 +53043,8 @@ mod collapse_tests {
         let w = recipe("0.25.1-nasdaq");
         assert!(w.boom_vol == 0.0, "the frozen world carries none of it");
         for (n, r, _) in recipes() {
-            assert_eq!(r.boom_vol > 0.0, n.starts_with("0.25.2-"), "recipe {n}");
+            let on = n.starts_with("0.25.2-") || n == "0.26.0-nasdaq";
+            assert_eq!(r.boom_vol > 0.0, on, "recipe {n}");
         }
         let base = simulate(&w, 20, 7).price;
         let with = |f: &dyn Fn(&mut World)| {
@@ -53032,12 +53075,12 @@ mod collapse_tests {
         );
     }
 
-    /// THE BEAR STATE'S NEWS AND DAY FLIP are off to the bit at 0, in the 0.25.2 recipes alone, and
+    /// THE BEAR STATE'S NEWS AND DAY FLIP are off to the bit at 0, in the recipes from 0.25.2 on alone, and
     /// each one on moves the path.
     #[test]
     fn the_bear_states_dials_are_inert_off_and_move_the_path() {
         for (n, r, _) in recipes() {
-            let on = n.starts_with("0.25.2-");
+            let on = n.starts_with("0.25.2-") || n == "0.26.0-nasdaq";
             assert!(
                 (r.bear_news > 0.0) == on && (r.bear_flip > 0.0) == on,
                 "recipe {n}"
