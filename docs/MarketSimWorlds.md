@@ -2001,6 +2001,11 @@ How it is read:
   way: down days larger than up days over the whole record without more up days inside a bear market. The
   shock stays mean zero and unit variance; the skew's stream is drawn as before. 0 is off and bit-identical;
   inert while `-noiseskew` is 0; the key is written only when on, after the early break's. Not searched | 0 | |
+  `-ivolpremium` | THE IMPLIED VOL'S OWN PREMIUM: `macroIvol` over the world's own forward realized vol, as a
+  multiple. The record's implied vol is the broad market's, so against a more volatile index it stands lower:
+  e^0.271 against the broad market, e^-0.0521 against QQQ. 0 is the broad market's (1.32) and bit-identical;
+  moves the member's level only, no draw and no price; the key `ivolPremium` is written only when on, after
+  `yieldAnchor`. Not searched | 0 | |
   `-depthmem` | THE DEPTH MEMORY: the linear vol answer's factor times (1 + K S) / (1 + K M)^norm, S a
   slow average of the remembered depth under the 250-session high (the gap `-drawdownvol` reads), M the mean of S
   over the path so far: volatility follows how deep and how long the price has been under water, which raises the

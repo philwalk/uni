@@ -295,6 +295,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE DEPTH MEMORY. `world` holds `depthMem`, `depthMemHalf`, `depthMemPower`,
 // `depthMemStd`, `depthMemGuard`, `depthMemGuardEnd` and `depthMemNorm` only while it is on, after
 // the skew's bear cut. A file with it off is byte-identical to the file before it.
+// Within 32: THE IMPLIED VOL'S OWN PREMIUM. `world` holds `ivolPremium` only while it is on, after
+// `yieldAnchor`; `macroIvol` is then levelled by it. A file with it off is byte-identical to the
+// file before it.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -809,7 +812,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 200] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 201] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -908,6 +911,7 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 200] = [
         )
     },
     |w| non_neg_refusal("-skewbearcut", w.skew_bear_cut),
+    |w| non_neg_refusal("-ivolpremium", w.ivol_premium),
     |w| non_neg_refusal("-depthmem", w.depth_mem),
     |w| {
         refused(
@@ -1658,6 +1662,7 @@ pub fn default_world() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -1888,6 +1893,7 @@ fn v0_19_2() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -2061,6 +2067,7 @@ fn v0_24_1() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -3193,6 +3200,7 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -4111,6 +4119,7 @@ fn v0_23_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -4322,6 +4331,7 @@ fn v0_22_1() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -4535,6 +4545,7 @@ fn v0_22_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -4748,6 +4759,7 @@ fn v0_21_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -4961,6 +4973,7 @@ fn v0_20_0() -> World {
         early_break_days: 5.0,
         early_break_back: 12.0,
         skew_bear_cut: 0.0,
+        ivol_premium: 0.0,
         depth_mem: 0.0,
         depth_mem_half: 0.5,
         depth_mem_power: 1.0,
@@ -6079,6 +6092,12 @@ pub struct World {
     /// stream is drawn as before. On while above 0 and `noise_skew` is (0 is bit-identical); the
     /// bear state then runs whether or not its own dials are on.
     pub skew_bear_cut: f64,
+    /// THE IMPLIED VOL'S OWN PREMIUM: the implied-vol member over the world's own forward realized
+    /// vol, as a multiple; 0 = the broad market's (`macro_k::VRP_MULT`), bit-identical. The record's
+    /// implied vol is the broad market's, so against a more volatile index it stands lower: the
+    /// Nasdaq's reads e^-0.0521 against QQQ where the broad market's reads e^0.271. Moves the
+    /// member's level only; no draw, no price.
+    pub ivol_premium: f64,
     /// THE DEPTH MEMORY: the linear vol answer's factor multiplied by
     /// (1 + depth_mem * S) / (1 + depth_mem * M)^depth_mem_norm. S is an EWMA, half-life
     /// `depth_mem_half` years, of the remembered depth g * (g / DEPTH_MEM_REF)^(depth_mem_power - 1),
@@ -8690,7 +8709,11 @@ fn derive_macro(
     // R^2 and persistence read the world. Re-levelling the DIFFUSIVE sd instead counted the slow
     // channel's variance twice — a world with the channel at half share read 0.55 against the
     // record's 0.29, and the shipped default with the panel on read 0.44.
-    let k_ivol = k * macro_k::VRP_MULT;
+    let k_ivol = k * if w.ivol_premium > 0.0 {
+        w.ivol_premium
+    } else {
+        macro_k::VRP_MULT
+    };
     let mut spread = vec![0.0f64; n];
     let mut slope = vec![0.0f64; n];
     let mut cond = vec![0.0f64; n];
@@ -26081,7 +26104,8 @@ pub fn macro_history_read(p: &Path, years: usize) -> [f64; 10] {
 
 /// The macro panel's rows as the placement reads them: name, index into `macro_history_read`,
 /// record horizon in years, record. The panel's own series are FRED 1990-2026 (37 years); the vol
-/// premium is VIX against CRSP (36 years); the index-relative rows read the set's index window
+/// premium is VIX against the set's index (CRSP, 36 years; QQQ, 27, where the broad market's
+/// implied vol stands under the Nasdaq's forward realized vol); the index-relative rows read the set's index window
 /// (CRSP 1990-2026, 36 years; QQQ 1999-2026, 27 years). Records from macro-2026-09-06.tsv, CRSP for
 /// the S&P set and QQQ for the Nasdaq set; `macro_tests` re-derives every one from the fixture.
 /// The Nasdaq set's conditions lag reads NDX 1990-2026 (37 years, five episodes): QQQ's is a
@@ -26093,7 +26117,12 @@ pub fn macro_placement_rows(a: Anchors) -> [(&'static str, usize, usize, f64); 1
     let rel_h = if nasdaq { 27 } else { 36 };
     [
         ("macro inversion share", 0, 37, 0.1146),
-        ("macro vol premium", 1, 36, 0.2710),
+        (
+            "macro vol premium",
+            1,
+            rel_h,
+            if nasdaq { -0.0521 } else { 0.2710 },
+        ),
         ("macro spread persistence", 2, 37, 0.9617),
         ("macro cond persistence", 3, 37, 0.9848),
         ("macro ivol persistence", 4, 37, 0.7707),
@@ -26351,7 +26380,6 @@ fn macro_row_histories(
     {
         return;
     }
-    let nasdaq = a.name == NASDAQ_ANCHORS.name;
     let macro_rows = macro_placement_rows(a);
     let mut reads: std::collections::BTreeMap<usize, Vec<[f64; 10]>> =
         std::collections::BTreeMap::new();
@@ -26364,8 +26392,7 @@ fn macro_row_histories(
         let xs: Vec<f64> = reads[&h].iter().map(|v| v[j]).collect();
         if xs.iter().any(|x| x.is_finite()) {
             lines.insert(name, (h, xs));
-            let ungraded = nasdaq && name == "macro vol premium";
-            records.insert(name, (!ungraded).then_some(rec));
+            records.insert(name, Some(rec));
         }
     }
 }
@@ -34520,6 +34547,12 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
         ),
         (&["jumpResp"][..], "declineVol", w.decline_vol, 0.0),
         (&["expAnchor"][..], "yieldAnchor", w.yield_anchor, 0.0),
+        (
+            &["yieldAnchor", "expAnchor"][..],
+            "ivolPremium",
+            w.ivol_premium,
+            0.0,
+        ),
         (&["cycleYears"][..], "cycleVol", w.cycle_vol, 0.0),
         (&["overshoot"][..], "burstBack", w.burst_back, 0.0),
         (
@@ -35959,6 +35992,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("drawdownVol", "0"),
     ("declineVolAttack", "0"),
     ("yieldAnchor", "0"),
+    ("ivolPremium", "0"),
     ("termPress", "0"),
     ("cycleVol", "0"),
     ("burstBack", "0"),
@@ -37193,6 +37227,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut early_break_days = dw.early_break_days;
     let mut early_break_back = dw.early_break_back;
     let mut skew_bear_cut = dw.skew_bear_cut;
+    let mut ivol_premium = dw.ivol_premium;
     let mut depth_mem = dw.depth_mem;
     let mut depth_mem_half = dw.depth_mem_half;
     let mut depth_mem_power = dw.depth_mem_power;
@@ -37491,6 +37526,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-earlybreakdays" => early_break_days = req_f64(&mut it, "-earlybreakdays"),
             "-earlybreakback" => early_break_back = req_f64(&mut it, "-earlybreakback"),
             "-skewbearcut" => skew_bear_cut = req_f64(&mut it, "-skewbearcut"),
+            "-ivolpremium" => ivol_premium = req_f64(&mut it, "-ivolpremium"),
             "-depthmem" => depth_mem = req_f64(&mut it, "-depthmem"),
             "-depthmemhalf" => depth_mem_half = req_f64(&mut it, "-depthmemhalf"),
             "-depthmempower" => depth_mem_power = req_f64(&mut it, "-depthmempower"),
@@ -37823,6 +37859,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         early_break_days,
         early_break_back,
         skew_bear_cut,
+        ivol_premium,
         depth_mem,
         depth_mem_half,
         depth_mem_power,
@@ -48616,7 +48653,11 @@ mod macro_panel_tests {
             .fold(f64::NEG_INFINITY, f64::max);
             let want = [
                 value(&rs, "shared", "T10Y2Y", "slope", "invShare"),
-                value(&rs, "shared", "VIXCLS/CRSP", "ivol", "vrp"),
+                if set == "nasdaq" {
+                    rel("VIXCLS", "ivol", "vrp")
+                } else {
+                    value(&rs, "shared", "VIXCLS/CRSP", "ivol", "vrp")
+                },
                 value(&rs, "shared", "BAA10Y", "spread", "ac20"),
                 value(&rs, "shared", "NFCILEVERAGE", "cond", "ac4"),
                 value(&rs, "shared", "VIXCLS", "ivol", "ac20"),
@@ -51148,6 +51189,56 @@ mod valuation_cycle_tests {
         }
         let mut bad = skewed;
         bad.skew_bear_cut = -0.1;
+        assert!(world_domain_refusal(&bad).is_some());
+    }
+
+    /// The implied vol's own premium: off in every recipe, its key unwritten then; on, it scales
+    /// the implied-vol member by its ratio to the broad market's premium wherever the floor does
+    /// not bind, and moves the digest and nothing else; a negative value is refused.
+    #[test]
+    fn the_ivol_premium_levels_the_implied_vol_member_alone() {
+        for (n, w, _) in recipes() {
+            assert!(w.ivol_premium == 0.0, "{n}");
+        }
+        let mut off = default_world();
+        off.macro_panel = 1;
+        assert!(
+            !world_json_body(&off)
+                .iter()
+                .any(|l| l.contains("ivolPremium"))
+        );
+        let mut on = off;
+        on.ivol_premium = 0.9492;
+        assert!(world_domain_refusal(&on).is_none());
+        assert!(
+            world_json_body(&on)
+                .iter()
+                .any(|l| l.contains("ivolPremium"))
+        );
+        assert_ne!(world_digest(&on), world_digest(&off));
+        let (p, q) = (
+            simulate(&off, 30, DEFAULT_SEED),
+            simulate(&on, 30, DEFAULT_SEED),
+        );
+        assert!(p.price == q.price, "the price path is untouched");
+        let (m, n) = (
+            p.macro_panel.as_ref().expect("a panel"),
+            q.macro_panel.as_ref().expect("a panel"),
+        );
+        assert!(m.spread == n.spread && m.cond == n.cond && m.slope == n.slope);
+        let ratio = 0.9492 / macro_k::VRP_MULT;
+        let mut scaled = 0;
+        for (a, b) in m.ivol.iter().zip(&n.ivol) {
+            if *b > macro_k::IVOL_FLOOR {
+                assert!((b / a - ratio).abs() < 1e-12, "{a} {b}");
+                scaled += 1;
+            } else {
+                assert!(a * ratio <= macro_k::IVOL_FLOOR * (1.0 + 1e-12));
+            }
+        }
+        assert!(scaled > m.ivol.len() / 2);
+        let mut bad = on;
+        bad.ivol_premium = -0.1;
         assert!(world_domain_refusal(&bad).is_some());
     }
 
