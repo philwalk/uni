@@ -293,7 +293,7 @@ object pathExts {
     def eachLine(charset: String)(f: String => Unit): Unit =
       if isFile then withLines(charset)(_.foreach(f))
 
-    def firstLine: String = withLines(_.nextOption.getOrElse(""))
+    def firstLine: String = withLines(_.nextOption().getOrElse(""))
 
     def lines: Seq[String] = withLines(_.toSeq)
 

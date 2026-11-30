@@ -32,6 +32,15 @@ class MatMultiplyTest extends munit.FunSuite {
     val p2 = m1 *@ m2
     assertEquals(p1(0, 0), p2(0, 0))
   }
+
+  test("matmul and dot take CVec and RVec receivers and arguments") {
+    val c = Array(1.0, 2.0, 3.0).toCVec
+    val r = Array(1.0, 2.0, 3.0).toRVec
+    assertEquals(r.matmul(c)(0, 0), 14.0)
+    assertEquals(r.dot(c)(0, 0), 14.0)
+    assertEquals(c.matmul(r).shape, (3, 3))
+    assertEquals(c.dot(r)(2, 1), 6.0)
+  }
   
   test("Mat[Double] *@ Mat[Double] matrix multiply promotes to Mat[Double]") {
     val m1 = Mat[Double]((1, 2), (3, 4))  // Mat[Double], 2x2

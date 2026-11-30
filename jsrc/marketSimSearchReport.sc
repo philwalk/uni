@@ -1,6 +1,6 @@
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation -q
 
-//> using scala 3.7.0
+//> using scala 3.8.4
 //> using dep org.vastblue:uni_3:0.26.0
 
 // IS THE SEARCH STILL BUYING ANYTHING?  A read-only report on a running or finished calibration

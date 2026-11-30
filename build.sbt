@@ -1,4 +1,4 @@
-lazy val scala3 = "3.7.0"
+lazy val scala3 = "3.8.4"
 lazy val scalaVer = scala3
 
 lazy val supportedScalaVersions = List(scala3)
@@ -162,11 +162,13 @@ Test / testOptions += Tests.Argument(TestFrameworks.MUnit, "-q")
 libraryDependencies ++= Seq(
   "dev.ludovic.netlib"       % "blas"                       % "3.2.0",
   "dev.ludovic.netlib"       % "lapack"                     % "3.2.0",
+  // pinned: 0.3.34-1.5.14 crashes the JVM on GitHub's windows-latest runners (access
+  // violation at the return of libopenblas.dll's dgemm kernel, Haswell and Zen variants)
   "org.bytedeco"             % "openblas-platform"          % "0.3.31-1.5.13",
-  "org.scala-lang.modules"  %% "scala-parallel-collections" % "1.2.0",
-  "org.knowm.xchart"         % "xchart"                     % "4.0.1",
-  "org.scalameta"           %% "munit"                      % "1.3.3" % Test,
-  "org.scalameta"           %% "munit-scalacheck"           % "1.3.0" % Test,
+  "org.scala-lang.modules"  %% "scala-parallel-collections" % "1.3.0",
+  "org.knowm.xchart"         % "xchart"                     % "4.0.4",
+  "org.scalameta"           %% "munit"                      % "1.3.6" % Test,
+  "org.scalameta"           %% "munit-scalacheck"           % "1.3.1" % Test,
 )
 
 /*

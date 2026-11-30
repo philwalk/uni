@@ -1,6 +1,6 @@
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using scala 3.7.0
+//> using scala 3.8.4
 //> using dep org.vastblue:uni_3:0.26.0
 
 // A CALIBRATION SEARCH for the market simulator, built to run for days and to be killed at any

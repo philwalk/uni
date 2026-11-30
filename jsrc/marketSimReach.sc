@@ -1,6 +1,6 @@
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using scala 3.7.0
+//> using scala 3.8.4
 //> using dep org.vastblue:uni_3:0.26.0
 
 // THE REACHABILITY CHECK for the market simulator: can one small step of the searched dials move

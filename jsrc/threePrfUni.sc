@@ -1,6 +1,6 @@
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -deprecation
 
-//> using scala 3.7.0
+//> using scala 3.8.4
 //> using javaOpt "--add-modules=jdk.incubator.vector"
 //> using dep org.vastblue:uni_3:0.26.0
 

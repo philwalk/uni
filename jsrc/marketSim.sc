@@ -1,6 +1,6 @@
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using scala 3.7.2
+//> using scala 3.8.4
 //> using dep org.vastblue:uni_3:0.26.0
 
 // THIN BY DESIGN — do not restore the full source here.

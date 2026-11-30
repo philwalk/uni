@@ -11,3 +11,9 @@
 # under test, and no rule at all let autocrlf=true CI runners mangle them (the
 # Windows-CI CsvParitySuite failures).
 test-data/** -text
+
+# The carried world sets are compared byte-for-byte with their test-data/worlds
+# twins (MarketSimContractSuite), so they too must check out as committed:
+# without this, autocrlf=true Windows runners gave them CRLF against LF twins.
+src/main/resources/uni/worlds/** -text
+rust/src/market_sim_sets/** -text

@@ -42,7 +42,7 @@ class SmartParseTests extends FunSuite {
     }
   }
   
-  @annotation.nowarn("msg=unused private member")
+  @annotation.nowarn("msg=mutated but not read")
   private var hook = 0 // it's not actually unused ...
 
   test("mdy-with-time") {
