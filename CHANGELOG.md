@@ -7,13 +7,25 @@ a client reads VIX beside the Nasdaq's realised volatility, and on that pair the
 forward 21-session realised volatility, 1999-03-10..2026-09-04), not 1.32. The Nasdaq row `macro vol premium` is now
 graded against that record (-0.0521 in logs). Rust only.
 
-**The Nasdaq set `0.26.0-nasdaq`.** The 80 members of `0.25.2-nasdaq`, each with `ivolPremium` 0.9492; the recipe of
-the same name is its member 0. Every price path is the 0.25.2 member's to the bit, so a study that reads prices
-alone reads the same worlds; the implied-vol member now sits where VIX sits against the Nasdaq's realised
+**The margin on both spreads, and a member's mechanism verdict in the set's member table.** A member of a set must
+now clear each bound's margin twice: by its own reads' spread, as before, and by the spread pooled over every
+member of the set. One member's 40 reads estimate a spread poorly: a member of `0.25.2-nasdaq` admitted on a low
+estimate fails `macro cond concentrates the big peaks` on 2.6% of single reads, where the margin promises 0.5%. The
+member table `-worldsetverdict 0.26.0-nasdaq` prints carries seven more columns after the nine of the collapse
+reading: `mechanismReads`, `mechanismClosest`, `mechanismSds`, `mechanismNeed`, `mechanismPooledSds`,
+`mechanismPooledNeed` and `mechanismVerdict`. A client that draws one world a member can read mechanism by member,
+as it reads realism. Every member passes; the least room is 2.81 own sds against a need of 2.74 and 2.70 pooled
+against 2.61. The basket's pair-correlation check reads a client's ruler and stays with the client's read. Earlier
+sets' tables are unchanged. `-validate -seeds ... -clauserows FILE` writes every bound's clause on every read, which
+the pooled spread is taken from. Rust only.
+
+**The Nasdaq set `0.26.0-nasdaq`.** The 78 members of `0.25.2-nasdaq` that clear the margin on both spreads (its
+members 31 and 78 do not), each with `ivolPremium` 0.9492 and the weights re-derived over the 78; the recipe of the
+same name is its member 0. A member's price path is the 0.25.2 member's to the bit; the implied-vol member now sits where VIX sits against the Nasdaq's realised
 volatility (`macro vol premium`: the record at the 65th percentile of the pooled histories, no member outside;
 the 0.25.2 worlds read 0.26 against the record's -0.05). The verdict table has 158 rows: the 154 of `0.25.2-nasdaq`
-with their verdicts unchanged, the premium, and the volatility's three response rows, all four passing. All 80
-members are admitted, none over 0.72 of the collapse allowance. Carried in the binary with its verdict and member
+with their verdicts unchanged, the premium, and the volatility's three response rows, all four passing. No
+member is over 0.72 of the collapse allowance. Carried in the binary with its verdict and member
 tables (`-worldset`, `-worldsetverdict`, `-worldsetrun`); `0.25.2-nasdaq` stays carried. Rust only.
 
 **The volatility's response is three ledger rows.** `vol loading on falls` and `vol loading on rises` are the

@@ -36255,8 +36255,9 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 3] = [
     ),
 ];
 
-/// Each carried set's per-member collapse table: the member's pooled reading of the realism
-/// band `no collapse` against its edge and the share of the bound's allowance it uses.
+/// Each carried set's per-member table: the member's pooled reading of the realism band `no
+/// collapse` against its edge and the share of the bound's allowance it uses and, from
+/// `0.26.0-nasdaq` on, its mechanism margin over its own margin reads (`MEMBER_MECHANISM_COLUMNS`).
 const RELEASE_SET_MEMBERS: [(&str, &str); 3] = [
     (
         "0.25.2-sp500",
@@ -36272,8 +36273,23 @@ const RELEASE_SET_MEMBERS: [(&str, &str); 3] = [
     ),
 ];
 
-/// `-worldsetverdict NAME` prints a carried set's verdict table, then its per-member collapse
-/// table, and nothing else.
+/// The member table's mechanism columns, after the nine of the collapse reading: the margin reads,
+/// the mechanism clause with the least room, its mean clearance in the member's own sds beside
+/// the sds the margin asks at that many reads (`margin_need`), the same clearance in the sds
+/// pooled over the set's members beside the sds asked of it, and the verdict over every mechanism
+/// clause. A member's own reads estimate a clause's spread poorly, so it must clear both.
+pub const MEMBER_MECHANISM_COLUMNS: [&str; 7] = [
+    "mechanismReads",
+    "mechanismClosest",
+    "mechanismSds",
+    "mechanismNeed",
+    "mechanismPooledSds",
+    "mechanismPooledNeed",
+    "mechanismVerdict",
+];
+
+/// `-worldsetverdict NAME` prints a carried set's verdict table, then its per-member table, and
+/// nothing else.
 fn verdict_world_set(args: &[String]) -> bool {
     let Some(i) = args.iter().position(|a| a == "-worldsetverdict") else {
         return false;
@@ -36585,7 +36601,7 @@ pub fn main() {
     }
     let args = with_world_set(args);
     match seeds_of(&args) {
-        Some((seeds, rest, rows_file, look)) => run_seeds(&rest, &seeds, &rows_file, look),
+        Some(r) => run_seeds(&r.rest, &r.seeds, &r.rows_file, &r.clause_file, r.look),
         None => {
             run_main(&args, false);
         }
@@ -36617,8 +36633,18 @@ struct SeedRead {
 /// `-historyrows` taken out) and the file the pooled rows go to (`-historyrows`, empty without
 /// it); `None` without `-seeds`. Seeds whose reads share a path are refused: path k of a read at
 /// seed s runs at s + 7919 k, so the pool would count that history twice. The last is
-/// `-marginlook` (0 without it), taken out of the arguments too.
-fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String, f64)> {
+/// `-marginlook` (0 without it), taken out of the arguments too. The second file is
+/// `-clauserows`'s (`with_clause_rows`), taken out as well.
+struct SeedsRun {
+    seeds: Vec<u64>,
+    rest: Vec<String>,
+    rows_file: String,
+    clause_file: String,
+    look: f64,
+}
+
+/// The `-validate -seeds` run `args` ask for; `None` without `-seeds`.
+fn seeds_of(args: &[String]) -> Option<SeedsRun> {
     let i = args.iter().position(|a| a == "-seeds")?;
     if args[i + 1..].iter().any(|a| a == "-seeds") {
         cli_die("-seeds given twice");
@@ -36664,6 +36690,7 @@ fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String, f64)> {
     }
     let mut rest = Vec::with_capacity(args.len());
     let mut rows_file = String::new();
+    let mut clause_file = String::new();
     let mut look = 0.0_f64;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -36684,10 +36711,55 @@ fn seeds_of(args: &[String]) -> Option<(Vec<u64>, Vec<String>, String, f64)> {
                     .unwrap_or_else(|| cli_die("-historyrows wants a file"))
                     .clone();
             }
+            "-clauserows" => {
+                clause_file = it
+                    .next()
+                    .unwrap_or_else(|| cli_die("-clauserows wants a file"))
+                    .clone();
+            }
             _ => rest.push(a.clone()),
         }
     }
-    Some((seeds, rest, rows_file, look))
+    Some(SeedsRun {
+        seeds,
+        rest,
+        rows_file,
+        clause_file,
+        look,
+    })
+}
+
+/// THE CLAUSE ROWS (`-clauserows FILE`, a dev tool): every bound's clause on every read of a
+/// `-seeds` run, a line each -- the read's seed, the class, the gate, the clause inside it, its
+/// reading, its interval and its clearance -- under a header. A set's assembly pools a clause's
+/// spread over its members from these: one member's reads estimate it poorly. The reads are
+/// handed back, written or not (`file` empty).
+fn with_clause_rows(file: &str, reads: Vec<SeedRead>) -> Vec<SeedRead> {
+    if file.is_empty() {
+        return reads;
+    }
+    let mut out = String::from("seed\tclass\tgate\tclause\treading\tlo\thi\tclearance\n");
+    for r in &reads {
+        for c in &r.clauses {
+            out.push_str(&clause_row(r.seed, c));
+        }
+    }
+    write_or_die(file, &out);
+    reads
+}
+
+/// One line of the clause rows: `c` on the read at `seed`.
+fn clause_row(seed: u64, c: &GateClause) -> String {
+    format!(
+        "{seed}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        c.class.label(),
+        c.gate,
+        c.clause.label,
+        history_cell(c.clause.reading),
+        history_cell(c.clause.lo),
+        history_cell(c.clause.hi),
+        history_cell(c.clause.clearance())
+    )
 }
 
 /// The membership over a `-seeds` run's reads: the record placed once among their histories
@@ -36987,12 +37059,13 @@ fn reads_settle(reads: &[SeedRead], look: f64) -> bool {
 /// placed once among every read's histories pooled. The exit code follows `-gate` as a single
 /// read's does, a class failing where any read fails its bounds (under `MARGIN_MIN_READS` reads)
 /// or a clause its margin (from there), and fidelity where the pooled placement fails or is
-/// undecided. With `-historyrows` the pooled rows are written. With `-marginlook SDS` (`look`
+/// undecided. With `-historyrows` the pooled rows are written, with `-clauserows` every read's
+/// clauses (`clause_file`; each file empty without its flag). With `-marginlook SDS` (`look`
 /// above 0) and more than `MARGIN_MIN_READS` seeds, the reads stop at `MARGIN_MIN_READS` where
 /// those settle the member (`first_look_settles`) and the membership is over them.
-fn run_seeds(args: &[String], seeds: &[u64], rows_file: &str, look: f64) {
+fn run_seeds(args: &[String], seeds: &[u64], rows_file: &str, clause_file: &str, look: f64) {
     let asked = seeds.len();
-    let reads = read_seeds(args, seeds, look);
+    let reads = with_clause_rows(clause_file, read_seeds(args, seeds, look));
     let seeds = &seeds[..reads.len()];
     let t0 = std::time::Instant::now();
     let m = membership(&reads);
@@ -40152,6 +40225,21 @@ mod seeds_tests {
             r.reads.push(c[4].parse().expect("a reading"));
         }
         out
+    }
+
+    /// A clause row is the read's seed, the class, the gate, the clause, its reading, its interval
+    /// and its clearance, an absent bound as `inf`.
+    #[test]
+    fn a_clause_row_is_the_clause_and_its_clearance() {
+        let c = GateClause {
+            gate: "a gate".to_string(),
+            clause: Clause::open("part", 1.25, 1.0, f64::INFINITY),
+            class: GateClass::Mechanism,
+        };
+        assert_eq!(
+            clause_row(7, &c),
+            "7\tmechanism\ta gate\tpart\t1.25\t1\tinf\t0.25\n"
+        );
     }
 
     /// THE `-seeds` MEMBERSHIP IS THE PLACEMENT OVER THE READS' DUMPS POOLED: two `-validate` reads'
@@ -49744,8 +49832,25 @@ mod basket_ruler_tests {
         }
     }
 
-    /// Every carried set has its per-member collapse table, the repository's file byte for byte:
-    /// a line a member in the set's order, every member under three quarters of the allowance.
+    /// A member row's mechanism columns: at least the margin's fewest reads, the need
+    /// `margin_need` asks at that many, the pooled need under it and over the normal tail's, and
+    /// the closest clause clear of both.
+    fn mechanism_margin_clears(r: &[&str]) -> bool {
+        let reads: usize = r[9].parse().expect("the margin's reads");
+        let cell = |i: usize| r[i].parse::<f64>().expect("sds");
+        let (sds, need, pooled, pooled_need) = (cell(11), cell(12), cell(13), cell(14));
+        reads >= MARGIN_MIN_READS
+            && (need - margin_need(reads)).abs() < 0.005
+            && pooled_need < need
+            && pooled_need > 2.575
+            && sds >= need
+            && pooled >= pooled_need
+            && r[15] == "PASS"
+    }
+
+    /// Every carried set has its per-member table, the repository's file byte for byte: a line a
+    /// member in the set's order, every member under three quarters of the collapse allowance and,
+    /// where the table carries the mechanism margin, every member clear of its need.
     #[test]
     fn release_set_member_tables_are_the_files() {
         for (name, _, set) in RELEASE_SETS {
@@ -49758,7 +49863,19 @@ mod basket_ruler_tests {
                 .filter(|l| !l.starts_with('#'))
                 .map(|l| l.split('\t').collect())
                 .collect();
-            assert!(rows[0][0] == "member" && rows[0].len() == 9, "{name}");
+            let mechanism = rows[0].len() > 9;
+            let cols = if mechanism {
+                9 + MEMBER_MECHANISM_COLUMNS.len()
+            } else {
+                9
+            };
+            assert!(rows[0][0] == "member" && rows[0].len() == cols, "{name}");
+            assert!(rows[0][8] == "verdict", "{name}");
+            assert!(
+                !mechanism || rows[0][9..] == MEMBER_MECHANISM_COLUMNS,
+                "{name}"
+            );
+            assert_eq!(mechanism, name == "0.26.0-nasdaq", "{name}");
             assert_eq!(
                 rows.len() - 1,
                 set.matches("\"world\": {").count(),
@@ -49766,11 +49883,12 @@ mod basket_ruler_tests {
             );
             for (k, r) in rows[1..].iter().enumerate() {
                 assert!(
-                    r.len() == 9 && r[0] == k.to_string() && r[8] == "PASS",
+                    r.len() == cols && r[0] == k.to_string() && r[8] == "PASS",
                     "{name} {k}"
                 );
                 let share: f64 = r[7].parse().expect("a share");
                 assert!(share < 0.75, "{name} {k}");
+                assert!(!mechanism || mechanism_margin_clears(r), "{name} {k}");
             }
             let Some(file) = read(&format!("../test-data/worlds/{name}.members.tsv")) else {
                 continue;

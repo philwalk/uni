@@ -9,84 +9,96 @@
 #   allowed    the histories the bound allows beyond the edge in that pool
 #   beyond     the histories known to be beyond it (a floor: a read prints one history's value)
 #   share      beyond / allowed; a set's members are admitted under 0.75
-member	coverageWeight	edge	reads	worstYear	allowed	beyond	share	verdict
-0	0.45847	-2.40	40	-2.10	40	10	0.25	PASS
-1	0.357049	-2.40	40	-2.16	40	9	0.23	PASS
-2	0.407026	-2.40	40	-2.29	40	20	0.50	PASS
-3	0.408496	-2.40	40	-2.14	40	9	0.23	PASS
-4	0.341617	-2.40	40	-2.16	40	9	0.23	PASS
-5	0.437404	-2.40	40	-2.34	40	24	0.60	PASS
-6	0.415177	-2.40	40	-2.11	40	13	0.33	PASS
-7	3.86331	-2.40	40	-2.33	40	26	0.65	PASS
-8	0.662031	-2.40	16	-1.84	16	0	0.00	PASS
-9	2.94626	-2.40	40	-2.28	40	26	0.65	PASS
-10	1.95536	-2.40	40	-1.67	40	0	0.00	PASS
-11	3.80528	-2.40	16	-1.80	16	1	0.06	PASS
-12	1.00493	-2.40	40	-2.15	40	7	0.17	PASS
-13	0.629192	-2.40	40	-2.27	40	22	0.55	PASS
-14	2.51237	-2.40	16	-1.73	16	0	0.00	PASS
-15	0.970771	-2.40	40	-2.26	40	21	0.53	PASS
-16	0.573484	-2.40	40	-1.98	40	3	0.07	PASS
-17	3.49776	-2.40	40	-2.26	40	20	0.50	PASS
-18	0.708691	-2.40	16	-1.95	16	2	0.12	PASS
-19	0.780995	-2.40	40	-2.21	40	16	0.40	PASS
-20	0.839461	-2.40	40	-2.07	40	8	0.20	PASS
-21	1.22625	-2.40	16	-1.96	16	2	0.12	PASS
-22	0.740929	-2.40	40	-2.26	40	15	0.38	PASS
-23	0.761445	-2.40	40	-2.19	40	21	0.53	PASS
-24	2.50607	-2.40	40	-2.30	40	21	0.53	PASS
-25	0.733307	-2.40	16	-1.82	16	0	0.00	PASS
-26	3.13014	-2.40	16	-1.97	16	0	0.00	PASS
-27	1.24561	-2.40	40	-1.84	40	4	0.10	PASS
-28	1.90589	-2.40	16	-2.02	16	3	0.19	PASS
-29	0.513675	-2.40	40	-2.16	40	11	0.28	PASS
-30	2.18802	-2.40	16	-1.78	16	2	0.12	PASS
-31	0.972018	-2.40	40	-2.09	40	6	0.15	PASS
-32	0.359555	-2.40	40	-2.30	40	20	0.50	PASS
-33	0.4025	-2.40	40	-2.20	40	9	0.23	PASS
-34	1.09447	-2.40	40	-2.09	40	12	0.30	PASS
-35	0.445282	-2.40	40	-2.21	40	13	0.33	PASS
-36	0.480938	-2.40	40	-2.08	40	7	0.17	PASS
-37	0.361685	-2.40	40	-2.15	40	6	0.15	PASS
-38	0.457059	-2.40	40	-2.08	40	7	0.17	PASS
-39	0.527657	-2.40	16	-1.99	16	1	0.06	PASS
-40	0.480371	-2.40	40	-2.25	40	21	0.53	PASS
-41	0.462447	-2.40	16	-2.00	16	1	0.06	PASS
-42	0.391709	-2.40	40	-2.18	40	15	0.38	PASS
-43	0.662524	-2.40	40	-2.21	40	15	0.38	PASS
-44	0.70917	-2.40	40	-2.17	40	12	0.30	PASS
-45	0.90424	-2.40	40	-2.24	40	17	0.42	PASS
-46	0.38369	-2.40	40	-1.95	40	3	0.07	PASS
-47	1.36379	-2.40	40	-2.15	40	9	0.23	PASS
-48	0.38244	-2.40	40	-2.28	40	18	0.45	PASS
-49	0.373456	-2.40	40	-2.08	40	3	0.07	PASS
-50	0.817286	-2.40	40	-2.21	40	11	0.28	PASS
-51	0.308561	-2.40	16	-1.99	16	0	0.00	PASS
-52	0.924845	-2.40	40	-2.13	40	5	0.12	PASS
-53	0.460452	-2.40	40	-2.23	40	10	0.25	PASS
-54	0.371665	-2.40	40	-2.20	40	19	0.47	PASS
-55	0.405596	-2.40	40	-2.22	40	18	0.45	PASS
-56	0.477085	-2.40	16	-2.04	16	2	0.12	PASS
-57	0.943893	-2.40	40	-2.17	40	10	0.25	PASS
-58	0.661379	-2.40	40	-2.10	40	8	0.20	PASS
-59	3.0073	-2.40	16	-2.02	16	3	0.19	PASS
-60	0.55033	-2.40	40	-2.24	40	16	0.40	PASS
-61	0.764664	-2.40	40	-2.10	40	9	0.23	PASS
-62	0.495393	-2.40	40	-2.17	40	11	0.28	PASS
-63	0.421119	-2.40	16	-1.99	16	1	0.06	PASS
-64	0.792685	-2.40	40	-2.13	40	5	0.12	PASS
-65	0.579909	-2.40	40	-2.35	40	27	0.68	PASS
-66	0.938938	-2.40	40	-2.08	40	3	0.07	PASS
-67	0.693668	-2.40	40	-2.28	40	25	0.62	PASS
-68	1.3961	-2.40	16	-1.97	16	1	0.06	PASS
-69	0.988191	-2.40	40	-2.05	40	6	0.15	PASS
-70	2.86726	-2.40	40	-1.93	40	2	0.05	PASS
-71	0.638492	-2.40	40	-2.22	40	10	0.25	PASS
-72	0.296054	-2.40	16	-1.93	16	2	0.12	PASS
-73	0.47536	-2.40	16	-2.01	16	0	0.00	PASS
-74	0.667091	-2.40	40	-2.26	40	14	0.35	PASS
-75	0.347585	-2.40	40	-2.38	40	29	0.72	PASS
-76	0.385832	-2.40	40	-2.28	40	20	0.50	PASS
-77	0.40957	-2.40	40	-2.29	40	27	0.68	PASS
-78	3.09098	-2.40	40	-2.24	40	23	0.57	PASS
-79	1.08126	-2.40	40	-2.19	40	13	0.33	PASS
+#
+# 0.26.0-nasdaq: each member's mechanism reading, from its own margin reads. Every clause of the mechanism class is read
+# on each of them, and its clearance is the reading's distance inside its bound. The margin asks the clause's mean
+# clearance to stand a need of sds clear (Student's t prediction: the next read outside the bound 0.5% of the time)
+# twice: by the member's own reads' sd and by the sd pooled over every member of the set, since one member's reads
+# estimate a spread poorly. A member passes on its reads together, not on any one of them.
+#   mechanismReads       the margin reads, 200 histories each
+#   mechanismClosest     the mechanism clause with the least room over either need
+#   mechanismSds         that clause's mean clearance in the member's own sds
+#   mechanismNeed        the sds the margin asks at that many reads
+#   mechanismPooledSds   the same mean clearance in the set's pooled sds
+#   mechanismPooledNeed  the sds the margin asks of it
+#   mechanismVerdict     PASS when every mechanism clause clears both needs
+# A check that reads a client's own ruler (the basket's pair correlation) is not in these reads.
+member	coverageWeight	edge	reads	worstYear	allowed	beyond	share	verdict	mechanismReads	mechanismClosest	mechanismSds	mechanismNeed	mechanismPooledSds	mechanismPooledNeed	mechanismVerdict
+0	0.46213	-2.40	40	-2.10	40	10	0.25	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	4.02	3.04	4.50	2.66	PASS
+1	0.363616	-2.40	40	-2.16	40	9	0.23	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.35	2.74	3.46	2.61	PASS
+2	0.408566	-2.40	40	-2.29	40	20	0.50	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.34	2.74	3.70	2.61	PASS
+3	0.411983	-2.40	40	-2.14	40	9	0.23	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.12	2.74	3.34	2.61	PASS
+4	0.345522	-2.40	40	-2.16	40	9	0.23	PASS	40	macro cond builds before the peak: rank above a decoupled series' 0.51-0.54	3.58	2.74	4.15	2.61	PASS
+5	0.444311	-2.40	40	-2.34	40	24	0.60	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.14	3.04	4.45	2.66	PASS
+6	0.425803	-2.40	40	-2.11	40	13	0.33	PASS	16	valuation spread stationary from the first session	4.55	3.04	5.67	2.66	PASS
+7	3.87274	-2.40	40	-2.33	40	26	0.65	PASS	16	macro cond builds before the peak: rank above a decoupled series' 0.51-0.54	5.18	3.04	6.85	2.66	PASS
+8	0.680465	-2.40	16	-1.84	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.80	3.04	6.02	2.66	PASS
+9	2.99292	-2.40	40	-2.28	40	26	0.65	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.34	2.74	3.32	2.61	PASS
+10	2.14581	-2.40	40	-1.67	40	0	0.00	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.06	2.74	3.59	2.61	PASS
+11	3.83384	-2.40	16	-1.80	16	1	0.06	PASS	16	valuation spread stationary from the first session	5.45	3.04	5.76	2.66	PASS
+12	1.0909	-2.40	40	-2.15	40	7	0.17	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.49	3.04	5.09	2.66	PASS
+13	0.647979	-2.40	40	-2.27	40	22	0.55	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.61	2.74	2.70	2.61	PASS
+14	2.61264	-2.40	16	-1.73	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.44	3.04	5.73	2.66	PASS
+15	1.03474	-2.40	40	-2.26	40	21	0.53	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.86	2.74	3.17	2.61	PASS
+16	0.605827	-2.40	40	-1.98	40	3	0.07	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.94	2.74	3.54	2.61	PASS
+17	3.50253	-2.40	40	-2.26	40	20	0.50	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.47	2.74	3.17	2.61	PASS
+18	0.753694	-2.40	16	-1.95	16	2	0.12	PASS	16	valuation spread stationary from the first session	7.92	3.04	5.76	2.66	PASS
+19	0.789177	-2.40	40	-2.21	40	16	0.40	PASS	16	valuation spread stationary from the first session	3.48	3.04	5.13	2.66	PASS
+20	0.92206	-2.40	40	-2.07	40	8	0.20	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	4.61	2.74	4.39	2.61	PASS
+21	1.29155	-2.40	16	-1.96	16	2	0.12	PASS	16	valuation spread stationary from the first session	4.23	3.04	5.05	2.66	PASS
+22	0.795105	-2.40	40	-2.26	40	15	0.38	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.02	2.74	3.95	2.61	PASS
+23	0.822837	-2.40	40	-2.19	40	21	0.53	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.78	2.74	3.90	2.61	PASS
+24	2.5869	-2.40	40	-2.30	40	21	0.53	PASS	16	valuation spread stationary from the first session	7.70	3.04	5.48	2.66	PASS
+25	0.755165	-2.40	16	-1.82	16	0	0.00	PASS	16	valuation spread stationary from the first session	6.19	3.04	5.66	2.66	PASS
+26	3.25033	-2.40	16	-1.97	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.16	3.04	5.83	2.66	PASS
+27	1.30009	-2.40	40	-1.84	40	4	0.10	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	2.92	2.74	2.85	2.61	PASS
+28	2.05493	-2.40	16	-2.02	16	3	0.19	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	4.59	2.74	4.19	2.61	PASS
+29	0.53905	-2.40	40	-2.16	40	11	0.28	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.73	2.74	3.49	2.61	PASS
+30	2.23942	-2.40	16	-1.78	16	2	0.12	PASS	40	bonds rally in growth shocks	3.65	2.74	3.87	2.61	PASS
+31	0.361392	-2.40	40	-2.30	40	20	0.50	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.78	2.74	3.87	2.61	PASS
+32	0.405349	-2.40	40	-2.20	40	9	0.23	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.24	2.74	3.48	2.61	PASS
+33	1.13902	-2.40	40	-2.09	40	12	0.30	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.30	3.04	6.00	2.66	PASS
+34	0.451908	-2.40	40	-2.21	40	13	0.33	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.83	3.04	5.09	2.66	PASS
+35	0.49825	-2.40	40	-2.08	40	7	0.17	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.75	2.74	3.39	2.61	PASS
+36	0.366106	-2.40	40	-2.15	40	6	0.15	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.40	2.74	3.43	2.61	PASS
+37	0.467507	-2.40	40	-2.08	40	7	0.17	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.55	3.04	4.53	2.66	PASS
+38	0.537996	-2.40	16	-1.99	16	1	0.06	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.50	2.74	3.11	2.61	PASS
+39	0.489554	-2.40	40	-2.25	40	21	0.53	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.21	2.74	3.31	2.61	PASS
+40	0.467595	-2.40	16	-2.00	16	1	0.06	PASS	16	valuation spread stationary from the first session	4.58	3.04	5.55	2.66	PASS
+41	0.396345	-2.40	40	-2.18	40	15	0.38	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.46	2.74	3.87	2.61	PASS
+42	0.687076	-2.40	40	-2.21	40	15	0.38	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.31	2.74	3.21	2.61	PASS
+43	0.719561	-2.40	40	-2.17	40	12	0.30	PASS	16	valuation spread stationary from the first session	4.19	3.04	5.45	2.66	PASS
+44	0.924616	-2.40	40	-2.24	40	17	0.42	PASS	16	valuation spread stationary from the first session	5.34	3.04	5.83	2.66	PASS
+45	0.389414	-2.40	40	-1.95	40	3	0.07	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.65	2.74	4.27	2.61	PASS
+46	1.40933	-2.40	40	-2.15	40	9	0.23	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	6.13	3.04	7.17	2.66	PASS
+47	0.386324	-2.40	40	-2.28	40	18	0.45	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	4.08	3.04	4.55	2.66	PASS
+48	0.378004	-2.40	40	-2.08	40	3	0.07	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.97	3.04	4.56	2.66	PASS
+49	0.826361	-2.40	40	-2.21	40	11	0.28	PASS	16	valuation spread stationary from the first session	3.54	3.04	5.30	2.66	PASS
+50	0.311768	-2.40	16	-1.99	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.95	3.04	5.85	2.66	PASS
+51	0.942977	-2.40	40	-2.13	40	5	0.12	PASS	16	valuation spread stationary from the first session	7.12	3.04	5.74	2.66	PASS
+52	0.469595	-2.40	40	-2.23	40	10	0.25	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	7.20	3.04	5.16	2.66	PASS
+53	0.376455	-2.40	40	-2.20	40	19	0.47	PASS	16	valuation spread stationary from the first session	4.52	3.04	5.45	2.66	PASS
+54	0.412438	-2.40	40	-2.22	40	18	0.45	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.31	3.04	4.75	2.66	PASS
+55	0.490205	-2.40	16	-2.04	16	2	0.12	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	7.43	3.04	5.24	2.66	PASS
+56	0.961071	-2.40	40	-2.17	40	10	0.25	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.39	3.04	4.42	2.66	PASS
+57	0.674792	-2.40	40	-2.10	40	8	0.20	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	7.79	3.04	5.96	2.66	PASS
+58	3.06224	-2.40	16	-2.02	16	3	0.19	PASS	16	valuation spread stationary from the first session	6.35	3.04	5.81	2.66	PASS
+59	0.558722	-2.40	40	-2.24	40	16	0.40	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	4.47	3.04	4.46	2.66	PASS
+60	0.778131	-2.40	40	-2.10	40	9	0.23	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	4.11	3.04	4.60	2.66	PASS
+61	0.500306	-2.40	40	-2.17	40	11	0.28	PASS	16	valuation spread stationary from the first session	3.41	3.04	5.56	2.66	PASS
+62	0.42517	-2.40	16	-1.99	16	1	0.06	PASS	16	valuation spread stationary from the first session	7.38	3.04	5.46	2.66	PASS
+63	0.801142	-2.40	40	-2.13	40	5	0.12	PASS	16	valuation spread stationary from the first session	5.01	3.04	5.54	2.66	PASS
+64	0.586729	-2.40	40	-2.35	40	27	0.68	PASS	16	overnight gap share rises on the worst sessions	7.07	3.04	4.98	2.66	PASS
+65	0.950071	-2.40	40	-2.08	40	3	0.07	PASS	16	valuation spread stationary from the first session	5.04	3.04	5.35	2.66	PASS
+66	0.706168	-2.40	40	-2.28	40	25	0.62	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	2.99	2.74	3.29	2.61	PASS
+67	1.42156	-2.40	16	-1.97	16	1	0.06	PASS	16	valuation spread stationary from the first session	5.34	3.04	5.42	2.66	PASS
+68	0.996701	-2.40	40	-2.05	40	6	0.15	PASS	16	valuation spread stationary from the first session	5.08	3.04	5.25	2.66	PASS
+69	2.90962	-2.40	40	-1.93	40	2	0.05	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	2.81	2.74	2.87	2.61	PASS
+70	0.66135	-2.40	40	-2.22	40	10	0.25	PASS	16	valuation spread stationary from the first session	5.47	3.04	5.38	2.66	PASS
+71	0.29926	-2.40	16	-1.93	16	2	0.12	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	6.43	3.04	4.89	2.66	PASS
+72	0.477497	-2.40	16	-2.01	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.95	3.04	5.50	2.66	PASS
+73	0.682847	-2.40	40	-2.26	40	14	0.35	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	5.18	3.04	5.33	2.66	PASS
+74	0.351203	-2.40	40	-2.38	40	29	0.72	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.13	2.74	3.38	2.61	PASS
+75	0.392218	-2.40	40	-2.28	40	20	0.50	PASS	40	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	3.18	2.74	3.55	2.61	PASS
+76	0.415594	-2.40	40	-2.29	40	27	0.68	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	6.78	3.04	5.23	2.66	PASS
+77	1.09982	-2.40	40	-2.19	40	13	0.33	PASS	16	macro cond concentrates the big peaks: a 20% peak within a quarter likelier than a decoupled series' 1.0x	6.15	3.04	6.01	2.66	PASS
