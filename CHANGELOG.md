@@ -1,5 +1,24 @@
 ## v0.26.0 — unreleased
 
+**The implied vol's own premium.** A world's implied-vol member (`macroIvol`) is its index's conditional volatility
+times a premium. The world key `ivolPremium` (`-ivolpremium`) sets that premium for the world; 0, the default, keeps
+the broad market's 1.32 (VIX against CRSP) and every earlier recipe's output to the bit. A Nasdaq world needs its own:
+a client reads VIX beside the Nasdaq's realised volatility, and on that pair the premium is 0.95 (VIX against QQQ's
+forward 21-session realised volatility, 1999-03-10..2026-09-04), not 1.32. The Nasdaq row `macro vol premium` is now
+graded against that record (-0.0521 in logs). Rust only.
+
+**The volatility's response is three ledger rows.** `vol loading on falls` and `vol loading on rises` are the
+coefficients of the recent falls and the recent rises (exponential averages of the daily log return's two halves,
+half-life 21 sessions, over the mean absolute return) in a least-squares fit of the next five sessions' log mean
+absolute return on its own last 1, 5, 21 and 63 sessions' and those two: how far volatility rises after falls and
+eases after rises beyond what its own past says. `drawdown-vol corr` is the correlation of the close's shortfall
+under its 252-session high with the mean absolute return of the last 63 sessions. They are read on each set's
+volatility-state window (0.572, -0.291 and 0.698 on the long tech record, 0.679, -0.703 and 0.719 on CRSP, both
+1954-2026) and on each history, and judged by where the record falls among the world's histories. The rows print
+with the ledger rows and in `-historyrows`, and the search's ledger grades them: a row table (`-ledger`) has to name
+them. Fixture `ledgerrows-2026-11-29.tsv`, the 41 earlier rows reproduced. Rust only (`market_sim`,
+`market_sim_search`, `record_bands -ledgerrows`).
+
 ## v0.25.2 — 2026-11-28
 
 **The set is what to pin.** `docs/MarketSimWorlds.md` opens with it: a release's product is its set of judged

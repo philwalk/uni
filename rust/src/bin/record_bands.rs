@@ -2312,7 +2312,34 @@ fn ledger_rows_mode(args: &[String]) -> bool {
         }
     }
     print_lag1_row(&set, &series, &in_window, resamples, seed, joint);
+    let r: Vec<f64> = days.iter().map(|d| d.log_ret).collect();
+    print_response_rows(
+        &format!("{set}\t{{}}\t{series}\t{window}"),
+        &r,
+        resamples,
+        seed,
+        joint,
+    );
     true
+}
+
+/// The volatility's response rows (`-ledgerrows`): `ledger_response_of` on the window's daily log
+/// returns, its resamples and joint band; `lead` the line's first columns, `{}` the row's name.
+fn print_response_rows(lead: &str, r: &[f64], resamples: usize, seed: u64, joint: f64) {
+    let response = ms::ledger_response_of(r);
+    let reads = ms::ledger_response_resamples(r, resamples, seed, block_years());
+    let (c, edges) = ms::record_band_joint(&reads, &[0, 1, 2], joint);
+    for (k, (lo, hi)) in edges.iter().enumerate() {
+        let col: Vec<f64> = reads.iter().map(|x| x[k]).collect();
+        let qs = band_quantiles(response[k], &col);
+        println!(
+            "{}\t{}\t{resamples}\t{:.6}\t{}\t{c:.6}\t{lo:.6}\t{hi:.6}",
+            lead.replace("{}", ms::LEDGER_ROWS[ms::LEDGER_RESPONSE_ROWS + k]),
+            r.len(),
+            response[k],
+            qs.join("\t")
+        );
+    }
 }
 
 /// The one-day reversion's row (`-ledgerrows`): the window's sessions after `UNLAG_CUT` alone,
