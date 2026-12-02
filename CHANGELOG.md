@@ -10,6 +10,19 @@ large move is calmer, so the absolute return's autocorrelation at one session fa
 the record's does (0.27 against 0.32, CRSP). Flags are the keys in lower case; the dials' table in
 `docs/MarketSimWorlds.md` gives each formula. Rust only.
 
+**Six more ledger rows: the absolute return's autocorrelation by lag, and the response on the modern stretch.**
+`abs return autocorr lag 2`, `abs return autocorr lag 5` and `abs return autocorr lag 1 less lag 2` are Pearson's
+correlations of the absolute daily log return with itself, read on each set's volatility-state window. The record
+reads lower at one session than at two (-0.048 on CRSP, -0.027 on the long tech record, both 1954-2026): the
+session after a large move is calmer than the one after it, which a volatility state that only decays cannot show.
+`vol loading on falls, modern`, `vol loading on rises, modern` and `drawdown-vol corr, modern` are the three
+response rows read on the sessions after 1999-03-10 alone, where the response is stronger than over the whole window
+(1.142, -1.212 and 0.781 on CRSP against 0.679, -0.703 and 0.719; 0.868, -0.629 and 0.841 on the long tech record
+against 0.572, -0.291 and 0.698). All six are judged by where the record falls among the world's histories, print
+with the ledger rows and in `-historyrows`, and are graded by the search's ledger where a row table (`-ledger`)
+names them. Fixture `ledgerrows-2026-12-02.tsv`, the 44 earlier rows reproduced. Rust only (`market_sim`,
+`record_bands -ledgerrows`).
+
 **The implied vol's own premium.** A world's implied-vol member (`macroIvol`) is its index's conditional volatility
 times a premium. The world key `ivolPremium` (`-ivolpremium`) sets that premium for the world; 0, the default, keeps
 the broad market's 1.32 (VIX against CRSP) and every earlier recipe's output to the bit. A Nasdaq world needs its own:

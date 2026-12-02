@@ -154,7 +154,10 @@ const USAGE: &str =
                 (default 0.05); then the one-day
                 reversion (`ledger_lag1_of`) on the window's sessions after the lag cut
                 (`UNLAG_CUT`) alone, its own resamples and band, and the downside gap
-                (`ledger_gap_of`) on the same sessions, likewise
+                (`ledger_gap_of`) on the same sessions, likewise; then the volatility's response
+                (`ledger_response_of`) and the absolute return's autocorrelation by lag
+                (`ledger_shape_of`) on the window, and the response again on the sessions after
+                the lag cut
   -basket       THE BASKET RULER for `-basketruler` (`basket_ruler_tsv`): -closes WIDE.csv is one row a
                 session, `date`, the index's column named by its ticker, then one column per name,
                 a name's cell empty before its listing (adjusted closes, dividends reinvested);
@@ -2313,31 +2316,85 @@ fn ledger_rows_mode(args: &[String]) -> bool {
     }
     print_lag1_row(&set, &series, &in_window, resamples, seed, joint);
     let r: Vec<f64> = days.iter().map(|d| d.log_ret).collect();
-    print_response_rows(
-        &format!("{set}\t{{}}\t{series}\t{window}"),
-        &r,
-        resamples,
-        seed,
-        joint,
-    );
+    let lead = format!("{set}\t{{}}\t{series}");
+    print_response_families(&lead, &window, &r, &in_window, (resamples, seed), joint);
     true
 }
 
-/// The volatility's response rows (`-ledgerrows`): `ledger_response_of` on the window's daily log
-/// returns, its resamples and joint band; `lead` the line's first columns, `{}` the row's name.
-fn print_response_rows(lead: &str, r: &[f64], resamples: usize, seed: u64, joint: f64) {
-    let response = ms::ledger_response_of(r);
+/// The response's and the autocorrelation's rows (`-ledgerrows`): `ledger_response_of` and
+/// `ledger_shape_of` on the window's daily log returns `r`, then `ledger_response_of` on the
+/// window's sessions after `UNLAG_CUT`; `prefix` the line's first columns up to the series, `{}`
+/// the row's name.
+fn print_response_families(
+    prefix: &str,
+    window: &str,
+    r: &[f64],
+    in_window: &[&StateSession],
+    (resamples, seed): (usize, u64),
+    joint: f64,
+) {
+    let lead = format!("{prefix}\t{window}");
     let reads = ms::ledger_response_resamples(r, resamples, seed, block_years());
-    let (c, edges) = ms::record_band_joint(&reads, &[0, 1, 2], joint);
+    print_three_rows(
+        &lead,
+        ms::LEDGER_RESPONSE_ROWS,
+        r.len(),
+        ms::ledger_response_of(r),
+        &reads,
+        joint,
+    );
+    let reads = ms::ledger_shape_resamples(r, resamples, seed, block_years());
+    print_three_rows(
+        &lead,
+        ms::LEDGER_SHAPE_ROWS,
+        r.len(),
+        ms::ledger_shape_of(r),
+        &reads,
+        joint,
+    );
+    let after: Vec<f64> = in_window
+        .iter()
+        .filter(|s| s.date.as_str() > ms::UNLAG_CUT)
+        .map(|s| s.log_ret)
+        .collect();
+    let dates: Vec<&str> = in_window
+        .iter()
+        .filter(|s| s.date.as_str() > ms::UNLAG_CUT)
+        .map(|s| s.date.as_str())
+        .collect();
+    let lead = format!("{prefix}\t{}..{}", dates[0], dates[dates.len() - 1]);
+    let reads = ms::ledger_response_resamples(&after, resamples, seed, block_years());
+    print_three_rows(
+        &lead,
+        ms::LEDGER_MODERN_ROWS,
+        after.len(),
+        ms::ledger_response_of(&after),
+        &reads,
+        joint,
+    );
+}
+
+/// Three rows of one family (`-ledgerrows`), `LEDGER_ROWS[first..first + 3]`: the record's readings,
+/// their resamples and joint band over `n` sessions; `lead` the line's first columns, `{}` the
+/// row's name.
+fn print_three_rows(
+    lead: &str,
+    first: usize,
+    n: usize,
+    record: [f64; 3],
+    reads: &[[f64; 3]],
+    joint: f64,
+) {
+    let (c, edges) = ms::record_band_joint(reads, &[0, 1, 2], joint);
     for (k, (lo, hi)) in edges.iter().enumerate() {
         let col: Vec<f64> = reads.iter().map(|x| x[k]).collect();
-        let qs = band_quantiles(response[k], &col);
+        let qs = band_quantiles(record[k], &col);
         println!(
-            "{}\t{}\t{resamples}\t{:.6}\t{}\t{c:.6}\t{lo:.6}\t{hi:.6}",
-            lead.replace("{}", ms::LEDGER_ROWS[ms::LEDGER_RESPONSE_ROWS + k]),
-            r.len(),
-            response[k],
-            qs.join("\t")
+            "{}\t{n}\t{resamples}\t{:.6}\t{}\t{c:.6}\t{lo:.6}\t{hi:.6}",
+            lead.replace("{}", ms::LEDGER_ROWS[first + k]),
+            record[k],
+            qs.join("\t"),
+            resamples = reads.len()
         );
     }
 }
