@@ -2035,6 +2035,26 @@ How it is read:
   nothing at this log gap, so it cannot feed itself in the deepest busts; 0 with a start of 0 is no guard,
   otherwise above the start | 0 | | `-depthmemnorm` | the power of the divisor (1 + K M): 1 holds the average
   level by lowering the factor in every session, 0 leaves the level to the world's other dials; 0 to 1 | 0 | |
+  `-voltrack` | THE VOLATILITY'S RESPONSE, five mechanisms on the diffusive vol state, each off at 0 and
+  bit-identical then, its keys written only when on, after the depth memory's. THE TRACK: the log vol is its
+  own state plus L clamp(K X, -1.5, F), held at most F; X is the decayed sum of minus the diffusive return, L
+  the inflation link times the era state's. Volatility falls through a run of rises. No draw consumed. Not
+  searched | 0 | | `-voltrackhalf` | X's half-life in sessions, above 0 while on | 21 | | `-voltrackfall` | F,
+  the track's ceiling in logs: 0 shuts the fall side, above 0 volatility also rises through a run of falls | 0
+  | | `-volrho` | THE CORRELATION: the vol state's shock is sqrt(1 - r^2) z - r u, u the previous session's
+  diffusive return in units of its sd and r = min(this x L, 0.95), so a fall raises the next session's
+  volatility and a rise lowers it; 0 to 0.95; no draw consumed | 0 | | `-infllink` | THE INFLATION LINK: L =
+  clamp(1 - (I - low) / this, 0, 1.2), I a slow average of the absolute yearly change of the price level in
+  percent: the response is whole in quiet inflation and fades as inflation rises this many points above
+  `-infllinklow`; inert while the track and the correlation are off | 0 | | `-infllinklow` | the inflation, in
+  percent a year, at which L is 1 | 1.5 | | `-erasd` | THE ERA STATE: a stationary state S of this sd on its
+  own stream, read clamped at two sds; L is multiplied by min(exp(S - sd^2 / 2), 3), so eras differ in how
+  strongly volatility answers the price | 0 | | `-erahalf` | S's half-life in years, above 0 while on | 15 | |
+  `-erareact` | the vol of vol and the gap `-drawdownvol` reads (beneath `-drawdowncap`) are multiplied by
+  min(exp(A S - A^2 sd^2 / 2), cap), A this | 0 | | `-erareactcap` | that multiplier's ceiling: at 1 the era
+  state only quietens; above 0 | 1 | | `-dayafter` | THE DAY AFTER: the session's diffusive noise times
+  exp(-K (\|u\| - 0.7979)): the session after a large move is calmer, so the absolute return's
+  autocorrelation at one session falls under its value at two, as the record's does; no draw consumed | 0 | |
   `-recesslen` | the recession's length in years; the
   recovery leg regains `-recessrecover` of the fall over twice this | 1.5 | | `-recessrecover` | the share
   of the recession's fall regained; the rest is permanent | 0.5 | | `-recessnews` | the news channel's event

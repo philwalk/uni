@@ -298,6 +298,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE IMPLIED VOL'S OWN PREMIUM. `world` holds `ivolPremium` only while it is on, after
 // `yieldAnchor`; `macroIvol` is then levelled by it. A file with it off is byte-identical to the
 // file before it.
+// Within 32: THE VOLATILITY'S RESPONSE. `world` holds `volTrack`, `volTrackHalf`, `volTrackFall`,
+// `volRho`, `inflLink`, `inflLinkLow`, `eraSd`, `eraHalf`, `eraReact`, `eraReactCap` and `dayAfter`
+// each only while its mechanism is on, after the depth memory's keys. A file with them off is
+// byte-identical to the file before them.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -379,6 +383,18 @@ const F32_SIDECAR_KEYS: [&str; 16] = [
 ];
 
 const DAYS_PER_YEAR: usize = 252;
+/// The volatility's response (see `vol_track`): the track's floor in logs, the correlation's
+/// ceiling, a unit normal's mean absolute value as the day-after term centres on it, the inflation
+/// link's smoothing in sessions, its starting level in percent and its ceiling, the era state's
+/// clamp in sds and its ceiling on the link.
+const VOL_TRACK_FLOOR: f64 = 1.5;
+const VOL_RHO_MAX: f64 = 0.95;
+const DAY_AFTER_MEAN: f64 = 0.7979;
+const INFL_LINK_SMOOTH: f64 = 630.0;
+const INFL_LINK_START: f64 = 3.0;
+const INFL_LINK_MAX: f64 = 1.2;
+const ERA_CLAMP: f64 = 2.0;
+const ERA_LINK_MAX: f64 = 3.0;
 
 /// Sessions discarded so paths start from the stationary distribution. The slowest state is the
 /// valuation gap: every path starts at the fundamental, and the gap takes about 20 years to reach
@@ -812,7 +828,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 201] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 212] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -947,6 +963,37 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 201] = [
             "-depthmemnorm wants a number from 0 to 1",
         )
     },
+    |w| non_neg_refusal("-voltrack", w.vol_track),
+    |w| {
+        refused(
+            w.vol_track > 0.0 && (w.vol_track_half.is_nan() || w.vol_track_half <= 0.0),
+            "-voltrack requires -voltrackhalf above 0 sessions",
+        )
+    },
+    |w| non_neg_refusal("-voltrackfall", w.vol_track_fall),
+    |w| {
+        refused(
+            w.vol_rho.is_nan() || w.vol_rho < 0.0 || w.vol_rho > VOL_RHO_MAX,
+            "-volrho wants a number from 0 to 0.95",
+        )
+    },
+    |w| non_neg_refusal("-infllink", w.infl_link),
+    |w| non_neg_refusal("-infllinklow", w.infl_link_low),
+    |w| non_neg_refusal("-erasd", w.era_sd),
+    |w| {
+        refused(
+            w.era_sd > 0.0 && (w.era_half.is_nan() || w.era_half <= 0.0),
+            "-erasd requires -erahalf above 0 years",
+        )
+    },
+    |w| non_neg_refusal("-erareact", w.era_react),
+    |w| {
+        refused(
+            w.era_react_cap.is_nan() || w.era_react_cap <= 0.0,
+            "-erareactcap wants a number above 0",
+        )
+    },
+    |w| non_neg_refusal("-dayafter", w.day_after),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1670,6 +1717,17 @@ pub fn default_world() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1901,6 +1959,17 @@ fn v0_19_2() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2075,6 +2144,17 @@ fn v0_24_1() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3229,6 +3309,17 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4148,6 +4239,17 @@ fn v0_23_0() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4360,6 +4462,17 @@ fn v0_22_1() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4574,6 +4687,17 @@ fn v0_22_0() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4788,6 +4912,17 @@ fn v0_21_0() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5002,6 +5137,17 @@ fn v0_20_0() -> World {
         depth_mem_guard: 0.0,
         depth_mem_guard_end: 0.0,
         depth_mem_norm: 0.0,
+        vol_track: 0.0,
+        vol_track_half: 21.0,
+        vol_track_fall: 0.0,
+        vol_rho: 0.0,
+        infl_link: 0.0,
+        infl_link_low: 1.5,
+        era_sd: 0.0,
+        era_half: 15.0,
+        era_react: 0.0,
+        era_react_cap: 1.0,
+        day_after: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -6141,6 +6287,43 @@ pub struct World {
     pub depth_mem_guard: f64,
     pub depth_mem_guard_end: f64,
     pub depth_mem_norm: f64,
+    /// THE VOLATILITY'S RESPONSE, five mechanisms on the diffusive vol state, each off at 0 and
+    /// bit-identical then.
+    /// THE TRACK (`vol_track`): the log vol is its own autoregressive state plus
+    /// L * clamp(vol_track * X, -VOL_TRACK_FLOOR, vol_track_fall), held at most `vol_track_fall`. X is
+    /// the decayed sum (half-life `vol_track_half` sessions) of minus the diffusive return, L the link
+    /// below. Volatility then falls through a run of rises and, with the fall side open, rises through
+    /// a run of falls; at `vol_track_fall` 0 the fall side is shut.
+    /// THE CORRELATION (`vol_rho`): the vol state's own shock is
+    /// sqrt(1 - r^2) z - r u, u the previous session's diffusive return in units of its sd (clamped at
+    /// 4) and r = min(vol_rho * L, VOL_RHO_MAX): a fall raises the next session's volatility and a rise
+    /// lowers it, the shock's variance unchanged.
+    /// THE INFLATION LINK (`infl_link`): L = clamp(1 - (I - infl_link_low) / infl_link, 0, 1.2), I a
+    /// slow average of the absolute yearly change of the price level in percent, so the response is
+    /// whole in quiet inflation and fades as inflation rises `infl_link` points above
+    /// `infl_link_low`. L is 1 while the link is off.
+    /// THE ERA STATE (`era_sd`): a stationary state S of sd `era_sd` and half-life `era_half` years on
+    /// its own stream, read clamped at two sds. L is multiplied by min(exp(S - era_sd^2 / 2), 3); the
+    /// vol of vol and the gap `drawdown_vol` reads, beneath its ceiling, by
+    /// min(exp(era_react * S - era_react^2 era_sd^2 / 2), era_react_cap). Eras then differ in how
+    /// strongly volatility answers the price; at `era_react_cap` 1 the state only quietens.
+    /// THE DAY AFTER (`day_after`): the session's diffusive noise is multiplied by
+    /// exp(-day_after * (|u| - DAY_AFTER_MEAN)), so the session after a large move is calmer and the
+    /// one after a small move livelier: the absolute return's autocorrelation at one session falls
+    /// under its value at two, as the record's does.
+    /// The track, the correlation and the day after consume no draw; the era state draws its own
+    /// stream only.
+    pub vol_track: f64,
+    pub vol_track_half: f64,
+    pub vol_track_fall: f64,
+    pub vol_rho: f64,
+    pub infl_link: f64,
+    pub infl_link_low: f64,
+    pub era_sd: f64,
+    pub era_half: f64,
+    pub era_react: f64,
+    pub era_react_cap: f64,
+    pub day_after: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -10008,6 +10191,30 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     let k_adapt = 0.010f64;
     let k_home = 0.020f64;
     let mut log_vol = 0.0f64;
+    // THE VOLATILITY'S RESPONSE's states (see `vol_track`): the vol's own state and the track's
+    // sum, the previous session's standardized diffusive return, the inflation link with its ring
+    // of the price level, and the era state on its own stream with its two multipliers
+    let resp_on = w.vol_track > 0.0 || w.vol_rho > 0.0 || (w.era_sd > 0.0 && w.era_react > 0.0);
+    let (mut log_vol_own, mut track_x, mut z_prev) = (0.0f64, 0.0f64, 0.0f64);
+    let track_keep = if w.vol_track > 0.0 {
+        pow_det(0.5, 1.0 / w.vol_track_half)
+    } else {
+        0.0
+    };
+    let (mut infl_i, mut link_m, mut infl_n) = (INFL_LINK_START, 1.0f64, 0usize);
+    let mut infl_ring = vec![0.0f64; if w.infl_link > 0.0 { DAYS_PER_YEAR } else { 0 }];
+    let mut era_rng = NumPyRng::new(seed ^ 0x510e_57a7u64);
+    let era_keep = if w.era_sd > 0.0 {
+        pow_det(0.5, 1.0 / (w.era_half * DAYS_PER_YEAR as f64))
+    } else {
+        0.0
+    };
+    let mut era_s = if w.era_sd > 0.0 {
+        w.era_sd * era_rng.randn()
+    } else {
+        0.0
+    };
+    let mut era_react = 1.0f64;
     // The leverage term's signal from the PREVIOUS session: max(-ret,0)/scale - 0.399, the same
     // decline reading `stress_idx` consumes, centred so the vol level does not drift with the
     // dial. Draw-free; both its update and its use sit behind `leverage > 0`, so 0 is
@@ -10582,6 +10789,12 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         } else {
             gap_s
         };
+        // the era state's reactivity (see `era_sd`), beneath the ceiling
+        let gap_in = if w.era_sd > 0.0 {
+            gap_in * era_react
+        } else {
+            gap_in
+        };
         // the gap under its ceiling (`drawdown_cap`); off, the gap
         let gap_in = if w.drawdown_cap > 0.0 {
             w.drawdown_cap * tanh_p(gap_in / w.drawdown_cap)
@@ -11147,7 +11360,17 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         // long is not buying, and a market it is not buying does not rise because of it.
         let eq_flow = w.crowd_impact * w_trend * (crowd_e - crowd_prev);
         crowd_prev = crowd_e;
-        log_vol = w.vol_persist * log_vol + w.vol_of_vol * rng.randn();
+        if resp_on {
+            let rho = (w.vol_rho * link_m).min(VOL_RHO_MAX);
+            log_vol_own = w.vol_persist * log_vol_own
+                + w.vol_of_vol
+                    * era_react
+                    * ((1.0 - rho * rho).sqrt() * rng.randn() - rho * z_prev);
+            let track = (w.vol_track * track_x).clamp(-VOL_TRACK_FLOOR, w.vol_track_fall);
+            log_vol = log_vol_own + (link_m * track).min(w.vol_track_fall);
+        } else {
+            log_vol = w.vol_persist * log_vol + w.vol_of_vol * rng.randn();
+        }
         // TRANSIENT, deliberately: the kick multiplies THIS session's diffusive noise and never
         // enters `log_vol` — fed into the 0.99-persistent state it self-excites (log-vol responds
         // per session while the normalising `scale` EWMA lags ~140, so every expansion reads as
@@ -11182,6 +11405,11 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             exp_det(asym_g - asym_norm)
         };
         let d_noise = news_damp * sigma_n * exp_det(log_vol - vol_norm) * z_body * asym_m * mix;
+        let d_noise = if w.day_after > 0.0 {
+            d_noise * exp_det(-w.day_after * (z_prev.abs() - DAY_AFTER_MEAN))
+        } else {
+            d_noise
+        };
         // read BEFORE this session's update, like the kick: the response is to PAST declines
         let vol_resp_m = if w.vol_resp > 0.0 {
             exp_det(w.vol_resp * vol_resp_s)
@@ -11757,6 +11985,16 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
                     0.0f64.max(eq_m.fast_phi * eq_m.fast_pre + (1.0 - eq_m.fast_phi) * signal);
             }
         }
+        if w.vol_track > 0.0 {
+            track_x = track_keep * (track_x - (ret_e - news_j));
+        }
+        if w.vol_rho > 0.0 || w.day_after > 0.0 {
+            z_prev = if sess_sigma > 0.0 {
+                ((ret_e - news_j) / sess_sigma).clamp(-4.0, 4.0)
+            } else {
+                0.0
+            };
+        }
         if w.vol_resp > 0.0 || w.jump_resp > 0.0 {
             // The REALIZED decline, in units of the sd that generated it, saturated at four like
             // the kick's and centred at a normal's E[max(-z,0)] so the state has mean zero and the
@@ -11979,6 +12217,26 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         // the price level: the pressure's drift, and the level's own noise on its own stream
         log_cpi += d_cpi;
         cp[i] = exp_det(log_cpi);
+        // the inflation link and the era state (see `vol_track`), read by the next session
+        if w.infl_link > 0.0 {
+            let slot = infl_n % DAYS_PER_YEAR;
+            if infl_n >= DAYS_PER_YEAR {
+                infl_i += (100.0 * (log_cpi - infl_ring[slot]).abs() - infl_i) / INFL_LINK_SMOOTH;
+            }
+            infl_ring[slot] = log_cpi;
+            infl_n += 1;
+            link_m = (1.0 - (infl_i - w.infl_link_low) / w.infl_link).clamp(0.0, INFL_LINK_MAX);
+        }
+        if w.era_sd > 0.0 {
+            era_s =
+                era_keep * era_s + w.era_sd * (1.0 - era_keep * era_keep).sqrt() * era_rng.randn();
+            let u = era_s.clamp(-ERA_CLAMP * w.era_sd, ERA_CLAMP * w.era_sd);
+            let var = w.era_sd * w.era_sd;
+            let base = if w.infl_link > 0.0 { link_m } else { 1.0 };
+            link_m = base * exp_det(u - 0.5 * var).min(ERA_LINK_MAX);
+            era_react = exp_det(w.era_react * u - 0.5 * w.era_react * w.era_react * var)
+                .min(w.era_react_cap);
+        }
         if ch_on {
             ch.px[i] = eq_m.log_p - markdown;
             ch.d[i] = sess_sigma * eq_m.last_liq;
@@ -34697,6 +34955,22 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     } else {
         (0.5, 1.0, 0.0, 0.0, 0.0, 0.0)
     };
+    // the response's companions, each inert while its mechanism is off
+    let vol_track = if w.vol_track > 0.0 {
+        (w.vol_track_half, w.vol_track_fall)
+    } else {
+        (21.0, 0.0)
+    };
+    let infl_link_low = if w.infl_link > 0.0 {
+        w.infl_link_low
+    } else {
+        1.5
+    };
+    let era = if w.era_sd > 0.0 {
+        (w.era_half, w.era_react, w.era_react_cap)
+    } else {
+        (15.0, 0.0, 1.0)
+    };
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -34854,6 +35128,303 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             ][..],
             "depthMemNorm",
             depth_mem.5,
+            0.0,
+        ),
+        (
+            &[
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "volTrack",
+            w.vol_track,
+            0.0,
+        ),
+        (
+            &[
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "volTrackHalf",
+            vol_track.0,
+            21.0,
+        ),
+        (
+            &[
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "volTrackFall",
+            vol_track.1,
+            0.0,
+        ),
+        (
+            &[
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "volRho",
+            w.vol_rho,
+            0.0,
+        ),
+        (
+            &[
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "inflLink",
+            w.infl_link,
+            0.0,
+        ),
+        (
+            &[
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "inflLinkLow",
+            infl_link_low,
+            1.5,
+        ),
+        (
+            &[
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "eraSd",
+            w.era_sd,
+            0.0,
+        ),
+        (
+            &[
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "eraHalf",
+            era.0,
+            15.0,
+        ),
+        (
+            &[
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "eraReact",
+            era.1,
+            0.0,
+        ),
+        (
+            &[
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "eraReactCap",
+            era.2,
+            1.0,
+        ),
+        (
+            &[
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "dayAfter",
+            w.day_after,
             0.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
@@ -36190,6 +36761,17 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("depthMemGuard", "0"),
     ("depthMemGuardEnd", "0"),
     ("depthMemNorm", "0"),
+    ("volTrack", "0"),
+    ("volTrackHalf", "21"),
+    ("volTrackFall", "0"),
+    ("volRho", "0"),
+    ("inflLink", "0"),
+    ("inflLinkLow", "1.5"),
+    ("eraSd", "0"),
+    ("eraHalf", "15"),
+    ("eraReact", "0"),
+    ("eraReactCap", "1"),
+    ("dayAfter", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -37499,6 +38081,17 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut depth_mem_guard = dw.depth_mem_guard;
     let mut depth_mem_guard_end = dw.depth_mem_guard_end;
     let mut depth_mem_norm = dw.depth_mem_norm;
+    let mut vol_track = dw.vol_track;
+    let mut vol_track_half = dw.vol_track_half;
+    let mut vol_track_fall = dw.vol_track_fall;
+    let mut vol_rho = dw.vol_rho;
+    let mut infl_link = dw.infl_link;
+    let mut infl_link_low = dw.infl_link_low;
+    let mut era_sd = dw.era_sd;
+    let mut era_half = dw.era_half;
+    let mut era_react = dw.era_react;
+    let mut era_react_cap = dw.era_react_cap;
+    let mut day_after = dw.day_after;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -37798,6 +38391,17 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-depthmemguard" => depth_mem_guard = req_f64(&mut it, "-depthmemguard"),
             "-depthmemguardend" => depth_mem_guard_end = req_f64(&mut it, "-depthmemguardend"),
             "-depthmemnorm" => depth_mem_norm = req_f64(&mut it, "-depthmemnorm"),
+            "-voltrack" => vol_track = req_f64(&mut it, "-voltrack"),
+            "-voltrackhalf" => vol_track_half = req_f64(&mut it, "-voltrackhalf"),
+            "-voltrackfall" => vol_track_fall = req_f64(&mut it, "-voltrackfall"),
+            "-volrho" => vol_rho = req_f64(&mut it, "-volrho"),
+            "-infllink" => infl_link = req_f64(&mut it, "-infllink"),
+            "-infllinklow" => infl_link_low = req_f64(&mut it, "-infllinklow"),
+            "-erasd" => era_sd = req_f64(&mut it, "-erasd"),
+            "-erahalf" => era_half = req_f64(&mut it, "-erahalf"),
+            "-erareact" => era_react = req_f64(&mut it, "-erareact"),
+            "-erareactcap" => era_react_cap = req_f64(&mut it, "-erareactcap"),
+            "-dayafter" => day_after = req_f64(&mut it, "-dayafter"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -38131,6 +38735,17 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         depth_mem_guard,
         depth_mem_guard_end,
         depth_mem_norm,
+        vol_track,
+        vol_track_half,
+        vol_track_fall,
+        vol_rho,
+        infl_link,
+        infl_link_low,
+        era_sd,
+        era_half,
+        era_react,
+        era_react_cap,
+        day_after,
         belief_leak,
         slow_share,
         slow_vol,
@@ -42899,6 +43514,115 @@ mod contract_tests {
             );
         }
         assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
+    }
+
+    /// a response mechanism's switch: its setter, its flag and the value set
+    type Switch = (fn(&mut World), &'static str, f64);
+
+    /// the S&P recipe, the same with every response companion moved, and the five switches
+    fn response_worlds() -> (World, World, [Switch; 5]) {
+        let (_, w, _) = recipes()
+            .into_iter()
+            .find(|(n, _, _)| *n == "0.25.2-sp500")
+            .expect("the S&P recipe");
+        let mut inert = w;
+        inert.vol_track_half = 10.0;
+        inert.vol_track_fall = 0.5;
+        inert.infl_link_low = 2.0;
+        inert.era_half = 5.0;
+        inert.era_react = 1.2;
+        inert.era_react_cap = 1.5;
+        let on: [Switch; 5] = [
+            (|v| v.vol_track = 12.0, "-voltrack", 12.0),
+            (|v| v.vol_rho = 0.9, "-volrho", 0.9),
+            (|v| v.infl_link = 3.9, "-infllink", 3.9),
+            (|v| v.era_sd = 0.33, "-erasd", 0.33),
+            (|v| v.day_after = 0.19, "-dayafter", 0.19),
+        ];
+        (w, inert, on)
+    }
+
+    /// The volatility's response: off in every recipe; companions inert while their mechanism
+    /// is off; each mechanism on moves the path and the digest and leaves the price level's own
+    /// path alone, the inflation link alone moving nothing.
+    #[test]
+    fn the_volatility_response_is_five_optional_mechanisms() {
+        for (n, w, _) in recipes() {
+            let off = [w.vol_track, w.vol_rho, w.infl_link, w.era_sd, w.day_after];
+            assert!(off.iter().all(|x| *x == 0.0), "{n}");
+        }
+        let (w, inert, switches) = response_worlds();
+        let base = simulate(&w, 3, DEFAULT_SEED);
+        assert!(world_domain_refusal(&inert).is_none());
+        assert!(base.price == simulate(&inert, 3, DEFAULT_SEED).price);
+        assert_eq!(world_json_body(&w), world_json_body(&inert));
+        assert_eq!(world_digest(&w), world_digest(&inert));
+        let mut all = inert;
+        for (set, flag, _) in switches {
+            let mut on = inert;
+            set(&mut on);
+            set(&mut all);
+            assert!(world_domain_refusal(&on).is_none(), "{flag}");
+            assert_ne!(world_digest(&on), world_digest(&w), "{flag}");
+            let q = simulate(&on, 3, DEFAULT_SEED);
+            assert!(q.price.iter().all(|x| x.is_finite() && *x > 0.0), "{flag}");
+            assert!((q.price == base.price) == (flag == "-infllink"), "{flag}");
+            assert!(q.cpi == base.cpi, "{flag}");
+        }
+        let q = simulate(&all, 30, DEFAULT_SEED);
+        assert!(q.price.iter().all(|x| x.is_finite() && *x > 0.0));
+        let mut unlinked = all;
+        unlinked.infl_link = 0.0;
+        assert!(simulate(&unlinked, 30, DEFAULT_SEED).price != q.price);
+    }
+
+    /// The response's keys are optional: a member without them loads them off, a member with
+    /// them loads them as written; values outside the domain are refused.
+    #[test]
+    fn the_volatility_response_keys_load_either_way() {
+        let (w, inert, switches) = response_worlds();
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let off = world_set_flags(&member_file(&world_json_body(&w)), "f.json", 0).expect("loads");
+        let mut all = inert;
+        for (set, flag, _) in switches {
+            set(&mut all);
+            assert_eq!(pair(&off, flag).as_deref(), Some("0"), "{flag}");
+        }
+        let b = world_json_body(&all);
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
+        let companions = [
+            ("-voltrackhalf", 10.0),
+            ("-voltrackfall", 0.5),
+            ("-infllinklow", 2.0),
+            ("-erahalf", 5.0),
+            ("-erareact", 1.2),
+            ("-erareactcap", 1.5),
+        ];
+        for (flag, want) in switches.iter().map(|s| (s.1, s.2)).chain(companions) {
+            assert_eq!(
+                pair(&got, flag).as_deref(),
+                Some(ef(want).as_str()),
+                "{flag}"
+            );
+        }
+        for bad in [
+            |v: &mut World| v.vol_track = -0.1,
+            |v: &mut World| v.vol_track_half = 0.0,
+            |v: &mut World| v.vol_track_fall = -0.1,
+            |v: &mut World| v.vol_rho = 0.96,
+            |v: &mut World| v.infl_link = -1.0,
+            |v: &mut World| v.infl_link_low = f64::NAN,
+            |v: &mut World| v.era_sd = -0.1,
+            |v: &mut World| v.era_half = 0.0,
+            |v: &mut World| v.era_react = -0.1,
+            |v: &mut World| v.era_react_cap = 0.0,
+            |v: &mut World| v.day_after = -0.1,
+        ] {
+            let mut x = all;
+            bad(&mut x);
+            assert!(world_domain_refusal(&x).is_some());
+        }
     }
 
     /// The early break's keys are optional: a member without them loads them off (0, 0, 5, 12),

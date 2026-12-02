@@ -1,5 +1,15 @@
 ## v0.26.0 — unreleased
 
+**The volatility's response, five optional mechanisms.** New world keys shape how a world's volatility answers
+its own price; each is off at 0, bit-identical then, and off in every carried recipe and set. `volTrack` (with
+`volTrackHalf`, `volTrackFall`): volatility falls through a run of rises and, with the fall side open, rises through
+a run of falls. `volRho`: a fall raises the next session's volatility and a rise lowers it. `inflLink` (with
+`inflLinkLow`): both fade as inflation rises. `eraSd` (with `eraHalf`, `eraReact`, `eraReactCap`): a slow state on
+its own stream makes eras differ in how strongly volatility answers the price. `dayAfter`: the session after a
+large move is calmer, so the absolute return's autocorrelation at one session falls under its value at two, as
+the record's does (0.27 against 0.32, CRSP). Flags are the keys in lower case; the dials' table in
+`docs/MarketSimWorlds.md` gives each formula. Rust only.
+
 **The implied vol's own premium.** A world's implied-vol member (`macroIvol`) is its index's conditional volatility
 times a premium. The world key `ivolPremium` (`-ivolpremium`) sets that premium for the world; 0, the default, keeps
 the broad market's 1.32 (VIX against CRSP) and every earlier recipe's output to the bit. A Nasdaq world needs its own:
