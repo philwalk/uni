@@ -37224,7 +37224,8 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 4] = [
 
 /// Each carried set's per-member table: the member's pooled reading of the realism band `no
 /// collapse` against its edge and the share of the bound's allowance it uses and, from
-/// `0.26.0-nasdaq` on, its mechanism margin over its own margin reads (`MEMBER_MECHANISM_COLUMNS`).
+/// `0.26.0-nasdaq` on, its mechanism margin over its own margin reads (`MEMBER_MECHANISM_COLUMNS`)
+/// and, in the 0.26.0 sets, its placement over its own judge reads (`MEMBER_PLACEMENT_COLUMNS`).
 const RELEASE_SET_MEMBERS: [(&str, &str); 4] = [
     (
         "0.25.2-sp500",
@@ -37259,8 +37260,44 @@ pub const MEMBER_MECHANISM_COLUMNS: [&str; 7] = [
     "mechanismVerdict",
 ];
 
-/// `-worldsetverdict NAME` prints a carried set's verdict table, then its per-member table, and
-/// nothing else.
+/// The member table's placement columns, after the mechanism columns: the judge reads pooled (200
+/// histories each), the share of the member's pooled histories at least as far out as the record,
+/// and the verdict, `PASS` at 0.10 or more. A member near 0.10 fails single reads often while its
+/// pooled reading stands, so a client that draws one world a member can judge placement by member.
+pub const MEMBER_PLACEMENT_COLUMNS: [&str; 3] =
+    ["placementReads", "placementP", "placementVerdict"];
+
+/// A SET FILE'S DIGEST: a 64-bit FNV-1a over the file's text as UTF-8 bytes, sixteen lowercase hex
+/// digits. A name does not fix a set until it is released: an unreleased set can be re-solved under
+/// its name, and the digest tells a client which text it drew from.
+pub fn set_file_digest(text: &str) -> String {
+    format!("{:016x}", fnv1a64(text.as_bytes()))
+}
+
+/// The digest of the carried set of that name (`set_file_digest` of its file's text).
+pub fn release_set_digest(name: &str) -> Option<String> {
+    release_set(name).map(|(_, text)| set_file_digest(text))
+}
+
+/// What `-worldsetdigest NAME` prints: the name, a tab, the set file's digest.
+fn world_set_digest_line(name: &str) -> Option<String> {
+    release_set_digest(name).map(|d| format!("{name}\t{d}\n"))
+}
+
+/// What `-worldsetverdict NAME` prints: the set file's digest as a comment line, the verdict
+/// table, then the per-member table.
+fn world_set_verdict_text(name: &str) -> Option<String> {
+    let (_, verdict) = RELEASE_SET_VERDICTS.iter().find(|(n, _)| *n == name)?;
+    let digest = release_set_digest(name)?;
+    let members = RELEASE_SET_MEMBERS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or("", |(_, m)| *m);
+    Some(format!("# set file digest: {digest}\n{verdict}{members}"))
+}
+
+/// `-worldsetverdict NAME` prints a carried set's file digest, its verdict table, then its
+/// per-member table, and nothing else.
 fn verdict_world_set(args: &[String]) -> bool {
     let Some(i) = args.iter().position(|a| a == "-worldsetverdict") else {
         return false;
@@ -37268,19 +37305,32 @@ fn verdict_world_set(args: &[String]) -> bool {
     let name = args
         .get(i + 1)
         .unwrap_or_else(|| cli_die("-worldsetverdict wants a set's name"));
-    let (_, text) = RELEASE_SET_VERDICTS
-        .iter()
-        .find(|(n, _)| n == name)
-        .unwrap_or_else(|| {
-            cli_die(&format!(
-                "-worldsetverdict {name} names no set this binary carries; it has [{}]",
-                RELEASE_SET_VERDICTS.map(|(n, _)| n).join(", ")
-            ))
-        });
+    let text = world_set_verdict_text(name).unwrap_or_else(|| {
+        cli_die(&format!(
+            "-worldsetverdict {name} names no set this binary carries; it has [{}]",
+            RELEASE_SET_VERDICTS.map(|(n, _)| n).join(", ")
+        ))
+    });
     print!("{text}");
-    if let Some((_, members)) = RELEASE_SET_MEMBERS.iter().find(|(n, _)| n == name) {
-        print!("{members}");
-    }
+    true
+}
+
+/// `-worldsetdigest NAME` prints a carried set's name and its file's digest on one line, and
+/// nothing else.
+fn digest_world_set(args: &[String]) -> bool {
+    let Some(i) = args.iter().position(|a| a == "-worldsetdigest") else {
+        return false;
+    };
+    let name = args
+        .get(i + 1)
+        .unwrap_or_else(|| cli_die("-worldsetdigest wants a set's name"));
+    let line = world_set_digest_line(name).unwrap_or_else(|| {
+        cli_die(&format!(
+            "-worldsetdigest {name} names no set this binary carries; it has [{}]",
+            RELEASE_SETS.map(|(n, _, _)| n).join(", ")
+        ))
+    });
+    print!("{line}");
     true
 }
 
@@ -37566,6 +37616,7 @@ pub fn main() {
     if dump_world_set(&args)
         || draw_world_set(&args)
         || verdict_world_set(&args)
+        || digest_world_set(&args)
         || run_world_set(&args)
     {
         return;
@@ -51080,6 +51131,70 @@ mod basket_ruler_tests {
         }
     }
 
+    /// A carried set's digest is its file's text and nothing else: the same on every call, its
+    /// own for every set, moved by one byte; `-worldsetverdict` prints it as its first line, over
+    /// the verdict table and the member table as carried, and `-worldsetdigest` prints the same.
+    #[test]
+    fn release_set_digests_are_the_files_texts() {
+        let digests: Vec<String> = RELEASE_SETS
+            .iter()
+            .map(|(name, _, text)| {
+                let d = release_set_digest(name).expect("a carried set has a digest");
+                assert_eq!(Some(d.clone()), release_set_digest(name), "{name}");
+                assert_eq!(d, set_file_digest(text), "{name}");
+                assert!(
+                    d.len() == 16
+                        && d.bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                    "{name}"
+                );
+                assert_ne!(d, set_file_digest(&text.replacen('{', "[", 1)), "{name}");
+                assert_ne!(d, set_file_digest(&format!("{text} ")), "{name}");
+                let (verdict, members) = (
+                    carried(&RELEASE_SET_VERDICTS, name),
+                    carried(&RELEASE_SET_MEMBERS, name),
+                );
+                assert_eq!(
+                    world_set_verdict_text(name),
+                    Some(format!("# set file digest: {d}\n{verdict}{members}")),
+                    "{name}"
+                );
+                assert_eq!(
+                    world_set_digest_line(name),
+                    Some(format!("{name}\t{d}\n")),
+                    "{name}"
+                );
+                d
+            })
+            .collect();
+        for (i, a) in digests.iter().enumerate() {
+            assert!(digests[i + 1..].iter().all(|b| a != b), "{a}");
+        }
+        assert_eq!(set_file_digest(""), "cbf29ce484222325");
+        assert_eq!(set_file_digest("a"), "af63dc4c8601ec8c");
+        assert!(release_set_digest("no such set").is_none());
+        assert!(world_set_verdict_text("no such set").is_none());
+        assert!(world_set_digest_line("no such set").is_none());
+    }
+
+    /// The carried table of that name.
+    fn carried(tables: &[(&str, &'static str)], name: &str) -> &'static str {
+        tables
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, text)| *text)
+            .expect("a carried set has the table")
+    }
+
+    /// A member row's placement columns: reads pooled, the share at the admission level or over
+    /// it, and the verdict.
+    fn placement_stands(r: &[&str]) -> bool {
+        let at = 9 + MEMBER_MECHANISM_COLUMNS.len();
+        let reads = r[at].parse::<usize>().expect("the placement's reads");
+        let p = r[at + 1].parse::<f64>().expect("a share");
+        reads > 0 && (0.10..=1.0).contains(&p) && r[at + 2] == "PASS"
+    }
+
     /// A member row's mechanism columns: at least the margin's fewest reads, the need
     /// `margin_need` asks at that many, the pooled need under it and over the normal tail's, and
     /// the closest clause clear of both.
@@ -51098,7 +51213,8 @@ mod basket_ruler_tests {
 
     /// Every carried set has its per-member table, the repository's file byte for byte: a line a
     /// member in the set's order, every member under three quarters of the collapse allowance and,
-    /// where the table carries the mechanism margin, every member clear of its need.
+    /// where the table carries the mechanism margin and the placement, every member clear of its
+    /// need and placed.
     #[test]
     fn release_set_member_tables_are_the_files() {
         for (name, _, set) in RELEASE_SETS {
@@ -51112,15 +51228,18 @@ mod basket_ruler_tests {
                 .map(|l| l.split('\t').collect())
                 .collect();
             let mechanism = rows[0].len() > 9;
+            let placed = 9 + MEMBER_MECHANISM_COLUMNS.len();
             let cols = if mechanism {
-                9 + MEMBER_MECHANISM_COLUMNS.len()
+                placed + MEMBER_PLACEMENT_COLUMNS.len()
             } else {
                 9
             };
             assert!(rows[0][0] == "member" && rows[0].len() == cols, "{name}");
             assert!(rows[0][8] == "verdict", "{name}");
             assert!(
-                !mechanism || rows[0][9..] == MEMBER_MECHANISM_COLUMNS,
+                !mechanism
+                    || (rows[0][9..placed] == MEMBER_MECHANISM_COLUMNS
+                        && rows[0][placed..] == MEMBER_PLACEMENT_COLUMNS),
                 "{name}"
             );
             assert_eq!(mechanism, name.starts_with("0.26.0-"), "{name}");
@@ -51137,6 +51256,7 @@ mod basket_ruler_tests {
                 let share: f64 = r[7].parse().expect("a share");
                 assert!(share < 0.75, "{name} {k}");
                 assert!(!mechanism || mechanism_margin_clears(r), "{name} {k}");
+                assert!(!mechanism || placement_stands(r), "{name} {k}");
             }
             let Some(file) = read(&format!("../test-data/worlds/{name}.members.tsv")) else {
                 continue;

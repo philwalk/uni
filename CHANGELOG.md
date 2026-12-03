@@ -1,5 +1,17 @@
 ## v0.26.0 — unreleased
 
+**A member's placement in the set's member table.** The member table `-worldsetverdict` prints for a 0.26.0 set
+carries three more columns after the mechanism columns: `placementReads`, `placementP` and `placementVerdict`, the
+member's judge reads pooled (200 histories each), the share of its pooled histories at least as far out as the
+record, and `PASS` at 0.10 or more. A member near 0.10 fails single reads often while its pooled reading stands, so
+a client that draws one world a member can read placement by member, as it reads realism and mechanism. The earlier
+sixteen columns and the 0.25.2 sets' tables are unchanged. Rust only.
+
+**A carried set's digest.** `-worldsetdigest NAME` prints `NAME<TAB>DIGEST`, a 64-bit FNV-1a over the carried set
+file's bytes in sixteen hex digits, and `-worldsetverdict NAME` now begins with the line `# set file digest: DIGEST`.
+An unreleased name may be re-solved in place, which the name alone does not show; a released name's file never
+changes. `-worldsetdraw` and `-worldsetdump` print what they did. Rust only.
+
 **The satellite's beta state.** The world key `satBetaSd` (`-satbetasd`) gives the satellite leg's beta a slow
 state: the beta is `satBeta` times exp(b - sd^2 / 2), b stationary with this sd and a half-life of `satBetaHalf`
 (`-satbetahalf`, default 3) years, on its own stream. 0, the default, is off and bit-identical, and the half-life is

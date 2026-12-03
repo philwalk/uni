@@ -393,8 +393,8 @@ set's anchors (`-anchors` after it overrides); a file of that exact name is reac
 counts the members and reads their `coverageWeight`s. This release carries `0.25.2-sp500`,
 `0.25.2-nasdaq`, `0.26.0-sp500` and `0.26.0-nasdaq`; an earlier release's set is read from its file.
 
-**A set's verdict.** `-worldsetverdict NAME` prints the carried set's verdict table and nothing else: one line a
-graded row, the record against the set's histories three ways, under a header that states the rules. After it
+**A set's verdict.** `-worldsetverdict NAME` prints the carried set's verdict table after one comment line
+with the set file's digest (below), and nothing else: one line a graded row, the record against the set's histories three ways, under a header that states the rules. After it
 comes the set's member table under its own header, one line a member (`member`, `coverageWeight`, `edge`, `reads`,
 `worstYear`, `allowed`, `beyond`, `share`, `verdict`): the member's pooled reading of the realism band `no
 collapse` against the edge and the share of the bound's allowance it uses, under 0.75 for every member. Realism
@@ -413,6 +413,17 @@ set clears both, and `mechanismVerdict` is `PASS`. `mechanismClosest` names the 
 earlier nine columns keep their names and meaning; `verdict` is the collapse verdict. A check that reads a client's
 own ruler, the basket's pair correlation, is not in the member's reads and stays with the client's read. An earlier
 set's table has the nine columns only.
+
+The 0.26.0 sets' member table ends with the member's placement (`placementReads`, `placementP`,
+`placementVerdict`): over the member's judge reads pooled, 200 histories each, the share of its histories at least
+as far out as the record, `PASS` at 0.10 or more. One read estimates that share coarsely, and a member near 0.10
+fails single reads often while its pooled reading stands, so a client that draws one world a member reads placement
+here, by member.
+
+**A set's digest.** `-worldsetdigest NAME` prints one line, the name, a tab and a digest of the carried set's file
+(64-bit FNV-1a over the file's bytes, sixteen hex digits), and `-worldsetverdict NAME` prints the same digest as
+its first line, `# set file digest: DIGEST`. An unreleased name may be re-solved in place, and its digest changes
+when it is; a released name's file never changes. Record the digest beside the name of the set you drew from.
 
 ```
 market_sim.exe -worldsetverdict 0.25.2-nasdaq > verdict.tsv
