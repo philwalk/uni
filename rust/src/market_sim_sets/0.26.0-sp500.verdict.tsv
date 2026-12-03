@@ -17,9 +17,9 @@ dividend yield %	1.95	0.0997166	record resample	1.90492	1.11613	2.46666	54.4	+0.
 high-vol fifth return pts/yr	19.3521	8.93129	record resample	12.0845	-2.68827	23.8763	84.0	+0.81	pass	1	pass	1.08	ok
 market sign12 trend %/mo	0.656616	0.65888	record resample	0.132438	-0.692003	1.05746	83.4	+0.80	pass	0	pass	1.08	ok
 return per vol	0.642868	0.214926	record resample	0.511315	0.311399	0.728207	84.6	+0.61	pass	0	pass	1.12	ok
-satellite rel-trend 126d	0.1761	0.266135	record resample	0.040232	-0.186548	0.253137	84.9	+0.51	pass	0	pass	1.00	ok
-satellite rel-trend 252d	-0.2931	0.350301	record resample	-0.141498	-0.414339	0.144152	18.8	-0.43	pass	0	pass	1.00	ok
-satellite rel-trend 63d	0.0515	0.274001	record resample	0.186128	-0.0433336	0.369007	15.4	-0.49	pass	0	pass	1.01	ok
+satellite rel-trend 126d	0.1761	0.266135	record resample	0.0441009	-0.183907	0.261278	83.6	+0.50	pass	0	pass	1.00	ok
+satellite rel-trend 252d	-0.2931	0.350301	record resample	-0.125778	-0.408525	0.160862	16.9	-0.48	pass	0	pass	1.00	ok
+satellite rel-trend 63d	0.0515	0.274001	record resample	0.177397	-0.0495328	0.367796	16.4	-0.46	pass	0	pass	1.01	ok
 sma10 decline avoided %	64.829	14.3184	record resample	56.2363	37.9266	71.2462	81.9	+0.60	pass	0	pass	1.11	ok
 sma10 false-exit return %	5.99965	1.6853	record resample	5.54938	3.86151	7.40206	67.2	+0.27	pass	0	pass	1.08	ok
 vol-exit 1x edge 1.0/1.5 pts/yr	-1.38705	1.52826	record resample	-0.846076	-3.01257	1.94966	34.7	-0.35	pass	0	pass	1.05	ok
@@ -67,9 +67,9 @@ profit decline median %	19.9667	6.26829	record resample	19.5268	14.6003	26.3557	
 profit decline p75 %	24.0057	7.69535	record resample	25.2616	18.6752	36.0633	38.7	-0.16	pass	0	pass	1.21	ok
 profit decline regain months	12	10.5	record resample	15	12	24	14.2	-0.29	pass	0	pass	1.33	ok
 profit declines/century	13.8365	5.03145	record resample	15.1899	8.86076	21.519	32.0	-0.27	pass	0	pass	1.25	ok
-satellite crash ratio	1.167	0.600001	record resample	1.42857	0.888889	2.4	24.4	-0.44	pass	0	pass	1.05	ok
-satellite d10 ratio	1.597	0.510414	record resample	1.71281	1.21096	2.75287	38.6	-0.23	pass	0	pass	1.08	ok
-satellite d5 ratio	1.339	0.220203	record resample	1.43858	1.19552	1.82532	28.0	-0.45	pass	0	pass	1.06	ok
+satellite crash ratio	1.167	0.600001	record resample	1.42857	0.888889	2.4	24.7	-0.44	pass	0	pass	1.01	ok
+satellite d10 ratio	1.597	0.510414	record resample	1.72327	1.19433	2.79773	37.9	-0.25	pass	0	pass	1.11	ok
+satellite d5 ratio	1.339	0.220203	record resample	1.44311	1.18293	1.84714	27.8	-0.47	pass	0	pass	1.05	ok
 tips depth vs vol	1.83304	1.79286	record resample	1.52479	0.22021	4.24329	59.9	+0.17	pass	0	pass	1.06	ok
 under water 20% %	12.6446	12.2965	record resample	15.2998	5.05952	35.4167	37.8	-0.22	pass	0	pass	1.09	ok
 under water 20% % long	25.5195	17.4069	record resample	15.9206	6.15476	33.218	84.5	+0.55	pass	0	pass	1.13	ok
@@ -83,8 +83,8 @@ bond10 vol per duration	1.02862	0.18978	record resample	1.0354	0.883259	1.33913	
 downside vol excess %	2.06707	4.77509	record resample	2.6651	-1.39063	8.16786	41.1	-0.13	pass	0	pass	1.14	ok
 equity vol %	18.5012	3.23018	record resample	16.015	12.6671	22.5975	78.4	+0.77	pass	0	pass	1.08	ok
 kurtosis	20.5233	12.7388	record resample	15.1323	8.4785	47.5303	71.7	+0.42	pass	0	pass	1.09	ok
-satellite kurtosis ratio	0.6666	0.352589	record resample	0.690988	0.383041	1.55896	45.8	-0.07	pass	0	pass	1.06	ok
-satellite vol ratio	1.3986	0.249224	record resample	1.40868	1.27182	1.59421	45.1	-0.04	pass	0	pass	1.02	ok
+satellite kurtosis ratio	0.6666	0.352589	record resample	0.74146	0.372438	1.63008	38.0	-0.21	pass	0	pass	1.06	ok
+satellite vol ratio	1.3986	0.249224	record resample	1.42496	1.19144	1.69292	42.6	-0.11	pass	0	pass	1.01	ok
 sector momentum 12-1 / xs sd	0.1548	0.0359416	record resample	0.149459	0.119592	0.184523	61.1	+0.15	pass	0	pass	1.02	ok
 sector trend 12m / xs sd	0.1122	0.106427	record resample	0.0866218	-0.0484399	0.272506	60.2	+0.24	pass	0	pass	1.04	ok
 sector trend sma10 / xs sd	0.1114	0.117925	record resample	0.0720657	-0.102159	0.309354	61.5	+0.33	pass	0	pass	1.06	ok
@@ -136,11 +136,11 @@ real yield change vs inflation corr	0.108909	0.102748	record resample	0.0966201	
 real rate ex post share below 0 %	35.0528	14.2438	record resample	30.4762	13.4524	52.1429	64.3	+0.32	pass	0	pass	1.11	ok
 real rate ex post p10 %	-2.03477	0.77895	record resample	-1.92263	-3.02042	-0.428468	44.2	-0.14	pass	0	pass	1.13	ok
 return lag-1 autocorr	-0.078768	0.0552029	record resample	-0.0568906	-0.112303	-0.00624784	24.5	-0.40	pass	0	pass	1.19	ok
-satellite beta	1.1927	0.168456	record resample	1.2187	1.14425	1.26077	23.2	-0.15	pass	0	pass	1.01	ok
-satellite clustering-1 ratio	1.0236	0.31283	record resample	1.11359	0.919262	1.49664	27.7	-0.29	pass	0	pass	1.01	ok
-satellite clustering-20 ratio	1.1324	0.468269	record resample	1.06839	0.865284	1.48929	62.5	+0.14	pass	0	pass	1.05	ok
-satellite corr	0.8528	0.0461028	record resample	0.867409	0.760269	0.927955	38.7	-0.32	pass	0	pass	1.02	ok
-satellite |r| corr	0.773	0.0761092	record resample	0.802548	0.692294	0.891079	32.1	-0.39	pass	0	pass	1.02	ok
+satellite beta	1.1927	0.168456	record resample	1.20183	1.00267	1.44479	47.2	-0.05	pass	0	pass	1.01	ok
+satellite clustering-1 ratio	1.0236	0.31283	record resample	1.16482	0.913721	1.56777	20.3	-0.45	pass	0	pass	1.03	ok
+satellite clustering-20 ratio	1.1324	0.468269	record resample	1.14654	0.850646	1.61518	47.3	-0.03	pass	0	pass	1.06	ok
+satellite corr	0.8528	0.0461028	record resample	0.857044	0.738801	0.922413	46.8	-0.09	pass	0	pass	1.00	ok
+satellite |r| corr	0.773	0.0761092	record resample	0.786325	0.665553	0.880593	42.0	-0.18	pass	0	pass	1.02	ok
 sector pair corr	0.6186	0.0515378	record resample	0.636397	0.57161	0.69606	32.1	-0.35	pass	0	pass	1.11	ok
 sector pair corr middle decile	0.0519	0.0301216	record resample	0.0523006	0.0340994	0.0749535	48.7	-0.01	pass	0	pass	0.99	ok
 sector pair corr worst decile	0.489	0.0802398	record resample	0.510216	0.375277	0.643377	40.1	-0.26	pass	0	pass	1.07	ok

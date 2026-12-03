@@ -1,5 +1,15 @@
 ## v0.26.0 — unreleased
 
+**The satellite's beta state.** The world key `satBetaSd` (`-satbetasd`) gives the satellite leg's beta a slow
+state: the beta is `satBeta` times exp(b - sd^2 / 2), b stationary with this sd and a half-life of `satBetaHalf`
+(`-satbetahalf`, default 3) years, on its own stream. 0, the default, is off and bit-identical, and the half-life is
+inert then; the 0.26.0 sets carry it at the record's values (`satBetaSd` 0.195, half-life 3). On the record (QQQ on SPY, 1999-03-10 on) the beta over
+successive one-year windows ranges 0.88 to 2.16 with sd 0.278, where a constant-beta leg reads 0.065 from sampling
+alone; its year-to-year correlation is 0.79 (a half-life of 3.0 years) and the sd of its log 0.195. A constant beta
+makes `satellite beta` and `satellite vol ratio` read nearly the same on every history of a world: across one
+world's histories their spread was 0.3 to 0.4 and 0.6 of the record's own resampling spread, and with the state it is
+1.3 and 1.0. The price path and every row outside the satellite's thirteen are unchanged to the bit. Rust only.
+
 **The volatility's response, five optional mechanisms.** New world keys shape how a world's volatility answers
 its own price; each is off at 0 and bit-identical then; the 0.26.0 sets carry them (all five in `0.26.0-sp500`, `dayAfter` in
 `0.26.0-nasdaq`). `volTrack` (with
@@ -45,7 +55,8 @@ the pooled spread is taken from. Rust only.
 **The S&P set `0.26.0-sp500`.** 59 members: the members of `0.25.2-sp500` with the volatility's response in each (`volTrack` 11.23 with `volTrackFall` 0.033, `volRho` 0.908, `inflLink` 4.12 with `inflLinkLow` 1.39, `eraSd` 0.404
 with `eraHalf` 6.66, `eraReact` 1.40 and `eraReactCap` 1.02, `dayAfter` 0.199) and seven dials stepped together on the
 set's excess over the floor (`volOfVol` x0.82, `volResp` x0.59, `drawdownVol` x4.43, `declineVol` x0.09, `leverage`
-x0.04, `noiseScale` x1.06, `drawdownCap` x0.064), each re-judged at those values; the recipe of the same name is its
+x0.04, `noiseScale` x1.06, `drawdownCap` x0.064), each re-judged at those values, and the satellite's beta state
+(`satBetaSd` 0.195); the recipe of the same name is its
 member 0, a typical member. Against `0.25.2-sp500` under the release rule the excess over the floor falls from 13.94
 to 5.61 and the set misses from six to none: the volatility's response on the whole window and on the modern
 stretch, and the absolute return's autocorrelation at one session under its value at two, now hold the record
@@ -61,7 +72,7 @@ reach the members: `drawdownCap` to 0.15 (the tightest cap a member holds), `dra
 day-after response (`dayAfter` 0.182) and nine dials stepped together on the set's excess over the floor with the
 decline's length held (`volOfVol` x0.68, `noiseScale` x1.03, `leverage` x1.84, `volResp` x1.64, `legBreakDepth`
 x0.91, `legBreakSize`, `legBreakBack` and `earlyBreakSize` x1.14, `depthMem` x0.88), each re-judged at those values
-and clear of the margin on both spreads; the recipe of the same name is its member 0. The implied-vol member sits
+and clear of the margin on both spreads, and the satellite's beta state (`satBetaSd` 0.195); the recipe of the same name is its member 0. The implied-vol member sits
 where VIX sits against the Nasdaq's realised volatility (`macro vol premium`: the record at the 65th percentile of
 the pooled histories). The absolute return's autocorrelation at one session now reads under its value at two, as
 the record's does (`abs return autocorr lag 1 less lag 2`: the record at the pool's 23rd percentile, outside the

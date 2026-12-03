@@ -2,7 +2,7 @@
   {
     "member": 0,
     "seededFrom": "s0",
-    "score": 11.657641,
+    "score": 11.667477,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.453714,
     "world": {
@@ -78,6 +78,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -209,7 +210,7 @@
   {
     "member": 1,
     "seededFrom": "s1",
-    "score": 14.946039,
+    "score": 14.904472,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.581316,
     "world": {
@@ -285,6 +286,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.25334084,
     "recessRecMult": 1.5581940,
     "recessCredit": 13.374743,
@@ -416,7 +418,7 @@
   {
     "member": 2,
     "seededFrom": "s2",
-    "score": 10.212091,
+    "score": 10.253946,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.739975,
     "world": {
@@ -492,6 +494,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.22562627,
     "recessRecMult": 1.5887522,
     "recessCredit": 13.874082,
@@ -623,7 +626,7 @@
   {
     "member": 3,
     "seededFrom": "s3",
-    "score": 13.683523,
+    "score": 13.627144,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.471234,
     "world": {
@@ -699,6 +702,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.20066873,
     "recessRecMult": 1.5159290,
     "recessCredit": 15.826598,
@@ -830,7 +834,7 @@
   {
     "member": 4,
     "seededFrom": "s4",
-    "score": 19.336228,
+    "score": 19.387019,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.820822,
     "world": {
@@ -906,6 +910,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.15967592,
     "recessRecMult": 1.5496801,
     "recessCredit": 13.972593,
@@ -1037,7 +1042,7 @@
   {
     "member": 5,
     "seededFrom": "s5",
-    "score": 13.576070,
+    "score": 13.609631,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.856636,
     "world": {
@@ -1113,6 +1118,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.17627049,
     "recessRecMult": 1.7327862,
     "recessCredit": 13.590181,
@@ -1244,7 +1250,7 @@
   {
     "member": 6,
     "seededFrom": "s6",
-    "score": 17.800727,
+    "score": 17.941120,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.641879,
     "world": {
@@ -1320,6 +1326,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.22745172,
     "recessRecMult": 1.6062556,
     "recessCredit": 11.650611,
@@ -1451,7 +1458,7 @@
   {
     "member": 7,
     "seededFrom": "s7",
-    "score": 12.899728,
+    "score": 12.952515,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.390693,
     "world": {
@@ -1527,6 +1534,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.14896090,
     "recessRecMult": 1.8089786,
     "recessCredit": 13.033413,
@@ -1658,7 +1666,7 @@
   {
     "member": 8,
     "seededFrom": "s8",
-    "score": 16.234334,
+    "score": 16.245856,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 2.585206,
     "world": {
@@ -1734,6 +1742,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.19200053,
     "recessRecMult": 1.6561206,
     "recessCredit": 14.170957,
@@ -1865,7 +1874,7 @@
   {
     "member": 9,
     "seededFrom": "s9",
-    "score": 17.481127,
+    "score": 17.590585,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.664116,
     "world": {
@@ -1941,6 +1950,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 14.138221,
@@ -2072,7 +2082,7 @@
   {
     "member": 10,
     "seededFrom": "s10",
-    "score": 17.211647,
+    "score": 17.259763,
     "worstRow": "equity vol %",
     "coverageWeight": 0.666072,
     "world": {
@@ -2148,6 +2158,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 14.138221,
@@ -2279,7 +2290,7 @@
   {
     "member": 11,
     "seededFrom": "s11",
-    "score": 14.120991,
+    "score": 14.206174,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.720806,
     "world": {
@@ -2355,6 +2366,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21903548,
     "recessRecMult": 1.8035680,
     "recessCredit": 13.638769,
@@ -2486,7 +2498,7 @@
   {
     "member": 12,
     "seededFrom": "s12",
-    "score": 14.662408,
+    "score": 14.701043,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.134099,
     "world": {
@@ -2562,6 +2574,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.15967592,
     "recessRecMult": 1.5496801,
     "recessCredit": 13.072586,
@@ -2693,7 +2706,7 @@
   {
     "member": 13,
     "seededFrom": "s13",
-    "score": 19.524905,
+    "score": 19.589842,
     "worstRow": "equity vol %",
     "coverageWeight": 1.496673,
     "world": {
@@ -2769,6 +2782,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.6273281,
     "recessCredit": 14.138221,
@@ -2899,8 +2913,8 @@
   },
   {
     "member": 14,
-    "seededFrom": "s15",
-    "score": 10.904215,
+    "seededFrom": "s14",
+    "score": 10.944395,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 1.334600,
     "world": {
@@ -2976,6 +2990,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.17627049,
     "recessRecMult": 1.7327862,
     "recessCredit": 13.590181,
@@ -3106,8 +3121,8 @@
   },
   {
     "member": 15,
-    "seededFrom": "s16",
-    "score": 11.673431,
+    "seededFrom": "s15",
+    "score": 11.687279,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.456311,
     "world": {
@@ -3183,6 +3198,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -3313,8 +3329,8 @@
   },
   {
     "member": 16,
-    "seededFrom": "s17",
-    "score": 11.232473,
+    "seededFrom": "s16",
+    "score": 11.224311,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.520579,
     "world": {
@@ -3390,6 +3406,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -3520,8 +3537,8 @@
   },
   {
     "member": 17,
-    "seededFrom": "s18",
-    "score": 16.579819,
+    "seededFrom": "s17",
+    "score": 16.652321,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.089341,
     "world": {
@@ -3597,6 +3614,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21903548,
     "recessRecMult": 1.8035680,
     "recessCredit": 14.110776,
@@ -3727,8 +3745,8 @@
   },
   {
     "member": 18,
-    "seededFrom": "s19",
-    "score": 13.479210,
+    "seededFrom": "s18",
+    "score": 13.465720,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.577106,
     "world": {
@@ -3804,6 +3822,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.25334084,
     "recessRecMult": 1.5698755,
     "recessCredit": 13.374743,
@@ -3934,8 +3953,8 @@
   },
   {
     "member": 19,
-    "seededFrom": "s20",
-    "score": 14.901044,
+    "seededFrom": "s19",
+    "score": 14.868275,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.473199,
     "world": {
@@ -4011,6 +4030,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -4141,8 +4161,8 @@
   },
   {
     "member": 20,
-    "seededFrom": "s21",
-    "score": 14.523034,
+    "seededFrom": "s20",
+    "score": 14.433169,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.938630,
     "world": {
@@ -4218,6 +4238,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.25334084,
     "recessRecMult": 1.5581940,
     "recessCredit": 13.374743,
@@ -4348,8 +4369,8 @@
   },
   {
     "member": 21,
-    "seededFrom": "s22",
-    "score": 19.646391,
+    "seededFrom": "s21",
+    "score": 19.735047,
     "worstRow": "equity vol %",
     "coverageWeight": 0.898717,
     "world": {
@@ -4425,6 +4446,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 14.138221,
@@ -4555,8 +4577,8 @@
   },
   {
     "member": 22,
-    "seededFrom": "s23",
-    "score": 14.826063,
+    "seededFrom": "s22",
+    "score": 14.772480,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.624102,
     "world": {
@@ -4632,6 +4654,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.25334084,
     "recessRecMult": 1.5861655,
     "recessCredit": 13.374743,
@@ -4762,8 +4785,8 @@
   },
   {
     "member": 23,
-    "seededFrom": "s24",
-    "score": 18.064876,
+    "seededFrom": "s23",
+    "score": 18.026936,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.661377,
     "world": {
@@ -4839,6 +4862,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -4969,8 +4993,8 @@
   },
   {
     "member": 24,
-    "seededFrom": "s25",
-    "score": 12.367423,
+    "seededFrom": "s24",
+    "score": 12.428372,
     "worstRow": "return per vol",
     "coverageWeight": 1.859951,
     "world": {
@@ -5046,6 +5070,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.17627049,
     "recessRecMult": 1.7751955,
     "recessCredit": 13.590181,
@@ -5176,8 +5201,8 @@
   },
   {
     "member": 25,
-    "seededFrom": "s26",
-    "score": 18.293158,
+    "seededFrom": "s25",
+    "score": 18.458950,
     "worstRow": "clustering lag 1",
     "coverageWeight": 0.584582,
     "world": {
@@ -5253,6 +5278,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.6273281,
     "recessCredit": 13.142274,
@@ -5383,8 +5409,8 @@
   },
   {
     "member": 26,
-    "seededFrom": "s27",
-    "score": 14.241339,
+    "seededFrom": "s26",
+    "score": 14.190089,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.635147,
     "world": {
@@ -5460,6 +5486,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.17014447,
     "recessRecMult": 1.5159290,
     "recessCredit": 15.826598,
@@ -5590,8 +5617,8 @@
   },
   {
     "member": 27,
-    "seededFrom": "s28",
-    "score": 13.746364,
+    "seededFrom": "s27",
+    "score": 13.773288,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.462383,
     "world": {
@@ -5667,6 +5694,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.18987276,
     "recessRecMult": 1.5384357,
     "recessCredit": 13.327994,
@@ -5797,8 +5825,8 @@
   },
   {
     "member": 28,
-    "seededFrom": "s29",
-    "score": 15.100001,
+    "seededFrom": "s28",
+    "score": 15.018539,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 1.550604,
     "world": {
@@ -5870,6 +5898,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.18270053,
     "recessRecMult": 1.6149066,
     "recessCredit": 13.775189,
@@ -6000,8 +6029,8 @@
   },
   {
     "member": 29,
-    "seededFrom": "s30",
-    "score": 13.455747,
+    "seededFrom": "s29",
+    "score": 13.559620,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.860186,
     "world": {
@@ -6077,6 +6106,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.22562627,
     "recessRecMult": 1.5887522,
     "recessCredit": 13.874082,
@@ -6207,8 +6237,8 @@
   },
   {
     "member": 30,
-    "seededFrom": "s31",
-    "score": 12.063780,
+    "seededFrom": "s30",
+    "score": 12.095060,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 1.169532,
     "world": {
@@ -6284,6 +6314,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.14896090,
     "recessRecMult": 1.8089786,
     "recessCredit": 13.033413,
@@ -6414,8 +6445,8 @@
   },
   {
     "member": 31,
-    "seededFrom": "s33",
-    "score": 14.908356,
+    "seededFrom": "s31",
+    "score": 14.886274,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 3.569407,
     "world": {
@@ -6491,6 +6522,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.27490105,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -6621,8 +6653,8 @@
   },
   {
     "member": 32,
-    "seededFrom": "s34",
-    "score": 14.232279,
+    "seededFrom": "s32",
+    "score": 14.199033,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.478174,
     "world": {
@@ -6698,6 +6730,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6009556,
     "recessCredit": 13.172818,
@@ -6828,8 +6861,8 @@
   },
   {
     "member": 33,
-    "seededFrom": "s35",
-    "score": 18.441564,
+    "seededFrom": "s33",
+    "score": 18.407016,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 2.511182,
     "world": {
@@ -6905,6 +6938,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.14475734,
     "recessRecMult": 1.5165499,
     "recessCredit": 13.705916,
@@ -7035,8 +7069,8 @@
   },
   {
     "member": 34,
-    "seededFrom": "s36",
-    "score": 13.121431,
+    "seededFrom": "s34",
+    "score": 13.130173,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.655749,
     "world": {
@@ -7112,6 +7146,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.24606291,
     "recessRecMult": 1.6009556,
     "recessCredit": 13.172818,
@@ -7242,8 +7277,8 @@
   },
   {
     "member": 35,
-    "seededFrom": "s37",
-    "score": 13.762515,
+    "seededFrom": "s35",
+    "score": 13.831991,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.883018,
     "world": {
@@ -7319,6 +7354,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -7449,8 +7485,8 @@
   },
   {
     "member": 36,
-    "seededFrom": "s38",
-    "score": 15.564617,
+    "seededFrom": "s36",
+    "score": 15.583388,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.704627,
     "world": {
@@ -7526,6 +7562,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.14475734,
     "recessRecMult": 1.5487717,
     "recessCredit": 13.856450,
@@ -7656,8 +7693,8 @@
   },
   {
     "member": 37,
-    "seededFrom": "s39",
-    "score": 15.770551,
+    "seededFrom": "s37",
+    "score": 15.717577,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 1.092492,
     "world": {
@@ -7733,6 +7770,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.15967592,
     "recessRecMult": 1.5496801,
     "recessCredit": 13.072586,
@@ -7863,8 +7901,8 @@
   },
   {
     "member": 38,
-    "seededFrom": "s40",
-    "score": 13.125856,
+    "seededFrom": "s38",
+    "score": 13.067411,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.654527,
     "world": {
@@ -7940,6 +7978,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 14.181167,
@@ -8070,8 +8109,8 @@
   },
   {
     "member": 39,
-    "seededFrom": "s41",
-    "score": 15.088897,
+    "seededFrom": "s39",
+    "score": 15.063900,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.929433,
     "world": {
@@ -8147,6 +8186,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 14.146039,
@@ -8277,8 +8317,8 @@
   },
   {
     "member": 40,
-    "seededFrom": "s42",
-    "score": 16.197270,
+    "seededFrom": "s40",
+    "score": 16.283935,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.134358,
     "world": {
@@ -8354,6 +8394,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 13.197285,
@@ -8484,8 +8525,8 @@
   },
   {
     "member": 41,
-    "seededFrom": "s44",
-    "score": 21.075779,
+    "seededFrom": "s41",
+    "score": 21.165910,
     "worstRow": "equity vol %",
     "coverageWeight": 1.211539,
     "world": {
@@ -8561,6 +8602,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 14.138221,
@@ -8691,8 +8733,8 @@
   },
   {
     "member": 42,
-    "seededFrom": "s45",
-    "score": 11.993755,
+    "seededFrom": "s42",
+    "score": 12.051874,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.784568,
     "world": {
@@ -8768,6 +8810,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.18067369,
     "recessRecMult": 1.6757411,
     "recessCredit": 16.427812,
@@ -8898,8 +8941,8 @@
   },
   {
     "member": 43,
-    "seededFrom": "s46",
-    "score": 15.309853,
+    "seededFrom": "s43",
+    "score": 15.395991,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.730636,
     "world": {
@@ -8975,6 +9018,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.16670960,
     "recessRecMult": 1.5775805,
     "recessCredit": 14.667829,
@@ -9105,8 +9149,8 @@
   },
   {
     "member": 44,
-    "seededFrom": "s47",
-    "score": 12.910512,
+    "seededFrom": "s44",
+    "score": 12.938304,
     "worstRow": "equity vol %",
     "coverageWeight": 0.596504,
     "world": {
@@ -9182,6 +9226,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 14.138221,
@@ -9312,8 +9357,8 @@
   },
   {
     "member": 45,
-    "seededFrom": "s48",
-    "score": 11.311153,
+    "seededFrom": "s45",
+    "score": 11.241044,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.648986,
     "world": {
@@ -9389,6 +9434,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26833573,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -9519,8 +9565,8 @@
   },
   {
     "member": 46,
-    "seededFrom": "s49",
-    "score": 13.684490,
+    "seededFrom": "s46",
+    "score": 13.700935,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.545300,
     "world": {
@@ -9596,6 +9642,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6350082,
     "recessCredit": 13.374743,
@@ -9726,8 +9773,8 @@
   },
   {
     "member": 47,
-    "seededFrom": "s50",
-    "score": 11.345203,
+    "seededFrom": "s47",
+    "score": 11.333384,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.512250,
     "world": {
@@ -9803,6 +9850,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 13.374743,
@@ -9933,8 +9981,8 @@
   },
   {
     "member": 48,
-    "seededFrom": "s51",
-    "score": 14.792756,
+    "seededFrom": "s48",
+    "score": 14.785124,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.758075,
     "world": {
@@ -10010,6 +10058,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6094514,
     "recessCredit": 14.896141,
@@ -10140,8 +10189,8 @@
   },
   {
     "member": 49,
-    "seededFrom": "s52",
-    "score": 15.013151,
+    "seededFrom": "s49",
+    "score": 14.997818,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.549395,
     "world": {
@@ -10217,6 +10266,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.20066873,
     "recessRecMult": 1.4792834,
     "recessCredit": 15.826598,
@@ -10347,8 +10397,8 @@
   },
   {
     "member": 50,
-    "seededFrom": "s53",
-    "score": 20.507412,
+    "seededFrom": "s50",
+    "score": 20.557197,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.820476,
     "world": {
@@ -10424,6 +10474,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.23012166,
     "recessRecMult": 1.5384357,
     "recessCredit": 13.327994,
@@ -10554,7 +10605,7 @@
   },
   {
     "member": 51,
-    "seededFrom": "s54",
+    "seededFrom": "s51",
     "score": 12.607654,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.544811,
@@ -10631,6 +10682,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.26496470,
     "recessRecMult": 1.6035991,
     "recessCredit": 14.218748,
@@ -10761,8 +10813,8 @@
   },
   {
     "member": 52,
-    "seededFrom": "s55",
-    "score": 17.014902,
+    "seededFrom": "s52",
+    "score": 17.016487,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 1.100572,
     "world": {
@@ -10838,6 +10890,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.14888857,
     "recessRecMult": 1.6757411,
     "recessCredit": 16.885369,
@@ -10968,8 +11021,8 @@
   },
   {
     "member": 53,
-    "seededFrom": "s56",
-    "score": 12.187043,
+    "seededFrom": "s53",
+    "score": 12.234397,
     "worstRow": "return per vol",
     "coverageWeight": 1.881577,
     "world": {
@@ -11045,6 +11098,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.17627049,
     "recessRecMult": 1.7751955,
     "recessCredit": 14.095364,
@@ -11175,8 +11229,8 @@
   },
   {
     "member": 54,
-    "seededFrom": "s57",
-    "score": 19.016155,
+    "seededFrom": "s54",
+    "score": 19.092218,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.644409,
     "world": {
@@ -11252,6 +11306,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.14888857,
     "recessRecMult": 1.6757411,
     "recessCredit": 16.885369,
@@ -11382,8 +11437,8 @@
   },
   {
     "member": 55,
-    "seededFrom": "s59",
-    "score": 9.640036,
+    "seededFrom": "s55",
+    "score": 9.586984,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.543637,
     "world": {
@@ -11459,6 +11514,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5566649,
     "recessCredit": 14.407906,
@@ -11589,8 +11645,8 @@
   },
   {
     "member": 56,
-    "seededFrom": "s60",
-    "score": 20.470902,
+    "seededFrom": "s56",
+    "score": 20.644019,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.069153,
     "world": {
@@ -11666,6 +11722,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.21284678,
     "recessRecMult": 1.5139514,
     "recessCredit": 14.138221,
@@ -11796,8 +11853,8 @@
   },
   {
     "member": 57,
-    "seededFrom": "s61",
-    "score": 14.855764,
+    "seededFrom": "s57",
+    "score": 14.756465,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.577195,
     "world": {
@@ -11873,6 +11930,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.24682296,
     "recessRecMult": 1.5384357,
     "recessCredit": 13.327994,
@@ -12003,8 +12061,8 @@
   },
   {
     "member": 58,
-    "seededFrom": "s62",
-    "score": 12.314781,
+    "seededFrom": "s58",
+    "score": 12.447636,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.948358,
     "world": {
@@ -12076,6 +12134,7 @@
     "eraReact": 1.4005400,
     "eraReactCap": 1.0193000,
     "dayAfter": 0.19851000,
+    "satBetaSd": 0.19500000,
     "overshootRate": 0.18270053,
     "recessRecMult": 1.6149066,
     "recessCredit": 13.775189,
