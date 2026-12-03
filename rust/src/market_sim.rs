@@ -3031,24 +3031,175 @@ fn recipe_0252_nasdaq(mut w: World) -> World {
     w
 }
 
-/// `0.26.0-nasdaq` (2026-11-29), member 0 of `0.26.0-nasdaq.json`: the `0.25.2-nasdaq` recipe with
-/// the implied vol's own premium (`ivol_premium` 0.9492, VIX against QQQ's forward 21-session
-/// realised volatility), as every member of its set carries it. Its price path is the 0.25.2
-/// recipe's to the bit; the implied-vol member alone differs.
+/// `0.26.0-nasdaq` (2026-12-03), member 0 of `0.26.0-nasdaq.json`: the `0.25.2-nasdaq` recipe with the
+/// implied vol's own premium (`ivol_premium` 0.9492, VIX against QQQ's forward 21-session realised
+/// volatility), the day-after response (`day_after`) and nine dials stepped together on the set's excess
+/// over the floor with the decline's length held, as every member of its set carries them.
 fn recipe_0260_nasdaq(mut w: World) -> World {
+    w.vol_of_vol = 0.01610819;
+    w.leverage = 0.16555599;
+    w.leg_break_depth = 0.17679659;
+    w.leg_break_size = 0.062646745;
+    w.leg_break_back = 111.46469;
+    w.depth_mem = 1.450654;
+    w.early_break_size = 0.045607017;
     w.ivol_premium = 0.9492;
+    w.noise_scale = 1.4842902;
+    w.vol_resp = 0.01308134;
+    w.day_after = 0.18212;
     w
 }
 
-/// The 0.26.0 recipe.
+/// `0.26.0-sp500` (2026-12-03), member 0 of `0.26.0-sp500.json`: a typical member of the set, which is
+/// the `0.25.2-sp500` set's members with the volatility's response (`vol_track`, `vol_rho`, `infl_link`,
+/// `era_sd` and `day_after` with their companions, the same in every member) and seven dials stepped
+/// together on the set's excess over the floor. The set's numbers are the CHANGELOG's.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one recipe literal, every moved dial named"
+)]
+fn recipe_0260_sp500(mut w: World) -> World {
+    w.trend_share = 0.31150768;
+    w.depth = 17.682526;
+    w.stress = 3.405984;
+    w.amp_equity = 0.4836032;
+    w.amp_fast = 0.34382283;
+    w.amp_fast_half = 3.4129483;
+    w.amp_whole = 0.53431617;
+    w.boom_vol = 0.61456438;
+    w.boom_vol_lo = 0.087541556;
+    w.boom_vol_hi = 0.31138569;
+    w.bear_news = 0.77174978;
+    w.bear_flip = 0.45207115;
+    w.drift = 0.13537695;
+    w.rate_mean = 0.074605387;
+    w.vol_of_vol = 0.017207451;
+    w.leverage = 0.0025933443;
+    w.down_shock = 0.016658437;
+    w.jump_skew = 1.2408244;
+    w.jump_var = 0.11660149;
+    w.news_rate = 4.2376811;
+    w.news_size = 0.02013474;
+    w.news_lev = 7.9096247;
+    w.news_revert = 0.69070862;
+    w.news_scale = 0.42103687;
+    w.news_bond = 0.29238168;
+    w.news_bond_skip = 0.042318001;
+    w.credit_regime = 0.31148914;
+    w.credit_regime_rate = 0.7563595;
+    w.slow_bond_infl = 0.088261992;
+    w.noise_skew = 0.59712987;
+    w.news_flip = 0.45728132;
+    w.value_pull = 0.15915955;
+    w.recovery_drag = 0.0;
+    w.recovery_floor = 0.25606085;
+    w.boom_rate = 2.301195;
+    w.boom_size = 0.85414337;
+    w.boom_len = 15.103025;
+    w.recess_rate = 0.29504553;
+    w.recess_size = 0.28793657;
+    w.recess_len = 1.0740738;
+    w.recess_recover = 0.56988202;
+    w.recess_news = 1.2148563;
+    w.recess_reprice = 0.98232115;
+    w.recess_base = 0.33967382;
+    w.recess_shape = 2.0551735;
+    w.overshoot = 0.26544851;
+    w.leg_break_depth = 0.043596427;
+    w.leg_break_size = 0.060258616;
+    w.leg_break_days = 12.141282;
+    w.leg_break_back = 67.025157;
+    w.overshoot_rate = 0.2649647;
+    w.recess_rec_mult = 1.6035991;
+    w.recess_credit = 13.374743;
+    w.recess_infl = 0.20907914;
+    w.regime_drift = 0.0009854629;
+    w.drift_sd = 0.018562083;
+    w.boom_fade = 5.1136643;
+    w.delev_rate = 1.0137353;
+    w.delev_from = 3.1995998;
+    w.delev_size = 0.31625414;
+    w.delev_len = 0.091577214;
+    w.vol_pull = 2.4609587;
+    w.belief_share = 0.95029651;
+    w.belief_years = 3.2414588;
+    w.belief_leak = 0.36199293;
+    w.cap_years = 0.16013898;
+    w.cycle_sd = 0.12324846;
+    w.cycle_years = 19.677655;
+    w.crowd_impact = 0.052016852;
+    w.crowd_adjust = 1.3739784;
+    w.term_premium = 0.0041194011;
+    w.cpi_noise = 0.0060654626;
+    w.defl_prob = 0.046137525;
+    w.defl_size = 0.046202514;
+    w.spike_rate = 0.47555586;
+    w.spike_neg = 0.70600589;
+    w.spike_size = 0.035411751;
+    w.term_vol = 0.005058457;
+    w.term_press = 1.0438277;
+    w.cpi_noise_level = 0.86297637;
+    w.policy_growth = 0.26289178;
+    w.yield_beta = 0.0;
+    w.yield_lag = 36.575422;
+    w.exp_anchor = 0.46676954;
+    w.yield_anchor = 0.61238782;
+    w.value_cap = 0.0071710118;
+    w.value_cap_fall = 0.0047863767;
+    w.recess_spread = 0.13242622;
+    w.recess_transient = 0.21970004;
+    w.floorhold = 0.1103488;
+    w.refuge = 0.059836462;
+    w.refuge_days = 1.1682171;
+    w.lev_gain = 3.4053117;
+    w.noise_scale = 1.2136957;
+    w.vol_resp = 0.012478533;
+    w.decline_vol = 0.042234836;
+    w.decline_vol_half = 7.1400921;
+    w.drawdown_vol = 11.27006;
+    w.decline_vol_attack = 0.90984964;
+    w.drawdown_cap = 0.26075027;
+    w.bust_amp = 0.23909668;
+    w.slow_share = 0.69947158;
+    w.slow_cap = 2.7984703;
+    w.slow_vol = 1.0370164;
+    w.slow_lev = 1.1916594;
+    w.slow_beta = 0.71706909;
+    w.infl_size = 0.05131106;
+    w.discount = 5.9043786;
+    w.discount_ref = 2.981436;
+    w.margin = 0.007477355;
+    w.vol_track = 11.22914;
+    w.vol_track_fall = 0.03283;
+    w.vol_rho = 0.90824;
+    w.infl_link = 4.1203;
+    w.infl_link_low = 1.38724;
+    w.era_sd = 0.40436;
+    w.era_half = 6.65932;
+    w.era_react = 1.40054;
+    w.era_react_cap = 1.0193;
+    w.day_after = 0.19851;
+    w
+}
+
+/// The 0.26.0 recipes.
 fn rows_0260(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
-    vec![(
-        "0.26.0-nasdaq",
-        recipe_0260_nasdaq(recipe_0252_nasdaq(recipe_0251_nasdaq(recipe_0250_nasdaq(
-            v0_24_6_nasdaq(nq_0244),
-        )))),
-        "nasdaq",
-    )]
+    vec![
+        (
+            "0.26.0-sp500",
+            recipe_0260_sp500(recipe_0252_sp500(recipe_0251_sp500(recipe_0250_sp500(
+                v0_24_6_sp500(),
+            )))),
+            "sp500",
+        ),
+        (
+            "0.26.0-nasdaq",
+            recipe_0260_nasdaq(recipe_0252_nasdaq(recipe_0251_nasdaq(recipe_0250_nasdaq(
+                v0_24_6_nasdaq(nq_0244),
+            )))),
+            "nasdaq",
+        ),
+    ]
 }
 
 /// The 0.25.2 recipes.
@@ -30415,7 +30566,7 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
         (
             "drawdownCap",
             0.0,
-            0.3,
+            0.15,
             |w, x| w.drawdown_cap = x,
             |w| w.drawdown_cap,
         ),
@@ -30492,7 +30643,7 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
         // (0.10 / 0.015 / jumpVar 0.12 / drift 0.124) missed a four-seed gate PASS only on
         // `bond depth vs vol` — the search has the bond dials in its hands where a hand sweep
         // does not.
-        ("leverage", 0.0, 0.15, |w, x| w.leverage = x, |w| w.leverage),
+        ("leverage", 0.0, 0.22, |w, x| w.leverage = x, |w| w.leverage),
         (
             "downShock",
             0.0,
@@ -31095,7 +31246,7 @@ pub fn calibrate_ranges() -> Vec<(&'static str, f64, f64, Setter, Getter)> {
         (
             "drawdownVol",
             0.0,
-            6.0,
+            14.0,
             |w, x| w.drawdown_vol = x,
             |w| w.drawdown_vol,
         ),
@@ -36870,7 +37021,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
 /// against and its file's text. `-worldset NAME` reads one as `-atrelease` reads a recipe, so a
 /// client that installs the published crate can name the set its pin was released with. The
 /// texts are the files under `test-data/worlds/`, byte for byte (`release_sets_are_the_files`).
-const RELEASE_SETS: [(&str, &str, &str); 3] = [
+const RELEASE_SETS: [(&str, &str, &str); 4] = [
     (
         "0.25.2-sp500",
         "sp500",
@@ -36880,6 +37031,11 @@ const RELEASE_SETS: [(&str, &str, &str); 3] = [
         "0.25.2-nasdaq",
         "nasdaq",
         include_str!("market_sim_sets/0.25.2-nasdaq.json"),
+    ),
+    (
+        "0.26.0-sp500",
+        "sp500",
+        include_str!("market_sim_sets/0.26.0-sp500.json"),
     ),
     (
         "0.26.0-nasdaq",
@@ -36893,7 +37049,7 @@ const RELEASE_SETS: [(&str, &str, &str); 3] = [
 /// band, the pool's width over one member's), written at release from the set's judge reads. The
 /// texts are the files under `test-data/worlds/`, byte for byte
 /// (`release_set_verdicts_are_the_files`).
-const RELEASE_SET_VERDICTS: [(&str, &str); 3] = [
+const RELEASE_SET_VERDICTS: [(&str, &str); 4] = [
     (
         "0.25.2-sp500",
         include_str!("market_sim_sets/0.25.2-sp500.verdict.tsv"),
@@ -36901,6 +37057,10 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 3] = [
     (
         "0.25.2-nasdaq",
         include_str!("market_sim_sets/0.25.2-nasdaq.verdict.tsv"),
+    ),
+    (
+        "0.26.0-sp500",
+        include_str!("market_sim_sets/0.26.0-sp500.verdict.tsv"),
     ),
     (
         "0.26.0-nasdaq",
@@ -36911,7 +37071,7 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 3] = [
 /// Each carried set's per-member table: the member's pooled reading of the realism band `no
 /// collapse` against its edge and the share of the bound's allowance it uses and, from
 /// `0.26.0-nasdaq` on, its mechanism margin over its own margin reads (`MEMBER_MECHANISM_COLUMNS`).
-const RELEASE_SET_MEMBERS: [(&str, &str); 3] = [
+const RELEASE_SET_MEMBERS: [(&str, &str); 4] = [
     (
         "0.25.2-sp500",
         include_str!("market_sim_sets/0.25.2-sp500.members.tsv"),
@@ -36919,6 +37079,10 @@ const RELEASE_SET_MEMBERS: [(&str, &str); 3] = [
     (
         "0.25.2-nasdaq",
         include_str!("market_sim_sets/0.25.2-nasdaq.members.tsv"),
+    ),
+    (
+        "0.26.0-sp500",
+        include_str!("market_sim_sets/0.26.0-sp500.members.tsv"),
     ),
     (
         "0.26.0-nasdaq",
@@ -43634,7 +43798,7 @@ mod contract_tests {
         let (_, w, _) = recipes()
             .into_iter()
             .find(|(n, _, _)| *n == "0.25.2-sp500")
-            .expect("the S&P recipe");
+            .expect("the S&P recipe without the response");
         let mut inert = w;
         inert.vol_track_half = 10.0;
         inert.vol_track_fall = 0.5;
@@ -43652,15 +43816,25 @@ mod contract_tests {
         (w, inert, on)
     }
 
-    /// The volatility's response: off in every recipe; companions inert while their mechanism
-    /// is off; each mechanism on moves the path and the digest and leaves the price level's own
-    /// path alone, the inflation link alone moving nothing.
+    /// The volatility's response in the recipes: all five in `0.26.0-sp500`, the day-after response
+    /// alone in `0.26.0-nasdaq`, off in every other.
+    #[test]
+    fn the_volatility_response_is_in_the_0260_recipes_alone() {
+        for (n, w, _) in recipes() {
+            let four = [w.vol_track, w.vol_rho, w.infl_link, w.era_sd];
+            assert!(
+                four.iter().all(|x| (*x > 0.0) == (n == "0.26.0-sp500")),
+                "{n}"
+            );
+            assert!((w.day_after > 0.0) == n.starts_with("0.26.0-"), "{n}");
+        }
+    }
+
+    /// The volatility's response: companions inert while their mechanism is off; each mechanism
+    /// on moves the path and the digest and leaves the price level's own path alone, the
+    /// inflation link alone moving nothing.
     #[test]
     fn the_volatility_response_is_five_optional_mechanisms() {
-        for (n, w, _) in recipes() {
-            let off = [w.vol_track, w.vol_rho, w.infl_link, w.era_sd, w.day_after];
-            assert!(off.iter().all(|x| *x == 0.0), "{n}");
-        }
         let (w, inert, switches) = response_worlds();
         let base = simulate(&w, 3, DEFAULT_SEED);
         assert!(world_domain_refusal(&inert).is_none());
@@ -50709,7 +50883,7 @@ mod basket_ruler_tests {
                 !mechanism || rows[0][9..] == MEMBER_MECHANISM_COLUMNS,
                 "{name}"
             );
-            assert_eq!(mechanism, name == "0.26.0-nasdaq", "{name}");
+            assert_eq!(mechanism, name.starts_with("0.26.0-"), "{name}");
             assert_eq!(
                 rows.len() - 1,
                 set.matches("\"world\": {").count(),
@@ -51208,6 +51382,7 @@ mod basket_ruler_tests {
                     "0.25.0-sp500",
                     "0.25.1-sp500",
                     "0.25.2-sp500",
+                    "0.26.0-sp500",
                 ]
                 .contains(&n)
             {
@@ -51692,6 +51867,7 @@ mod sector_channel_tests {
                 "0.25.0-sp500",
                 "0.25.1-sp500",
                 "0.25.2-sp500",
+                "0.26.0-sp500",
             ]
             .contains(&n);
             assert_eq!(w.sectors > 0, carries, "recipe {n}");
@@ -51939,7 +52115,7 @@ mod sector_channel_tests {
         let mut worlds: Vec<(&str, World)> = releases();
         worlds.extend(recipes().into_iter().map(|(n, w, _)| (n, w)));
         for (n, w) in &worlds {
-            if ["0.25.1-sp500", "0.25.2-sp500"].contains(n) {
+            if ["0.25.1-sp500", "0.25.2-sp500", "0.26.0-sp500"].contains(n) {
                 assert!(
                     w.sector_beta_lift == 0.06
                         && w.sector_idio_spread == 0.25
@@ -52280,6 +52456,7 @@ mod valuation_cycle_tests {
                 "0.25.1-nasdaq",
                 "0.25.2-sp500",
                 "0.25.2-nasdaq",
+                "0.26.0-sp500",
                 "0.26.0-nasdaq",
             ]
             .contains(&n);
@@ -53633,6 +53810,7 @@ mod lin_vol_tests {
                     "0.25.1-nasdaq",
                     "0.25.2-sp500",
                     "0.25.2-nasdaq",
+                    "0.26.0-sp500",
                     "0.26.0-nasdaq"
                 ]
                 .contains(&n),
@@ -53995,7 +54173,7 @@ mod collapse_tests {
         let w = recipe("0.25.1-nasdaq");
         assert!(w.boom_vol == 0.0, "the frozen world carries none of it");
         for (n, r, _) in recipes() {
-            let on = n.starts_with("0.25.2-") || n == "0.26.0-nasdaq";
+            let on = n.starts_with("0.25.2-") || n.starts_with("0.26.0-");
             assert_eq!(r.boom_vol > 0.0, on, "recipe {n}");
         }
         let base = simulate(&w, 20, 7).price;
@@ -54032,7 +54210,7 @@ mod collapse_tests {
     #[test]
     fn the_bear_states_dials_are_inert_off_and_move_the_path() {
         for (n, r, _) in recipes() {
-            let on = n.starts_with("0.25.2-") || n == "0.26.0-nasdaq";
+            let on = n.starts_with("0.25.2-") || n.starts_with("0.26.0-");
             assert!(
                 (r.bear_news > 0.0) == on && (r.bear_flip > 0.0) == on,
                 "recipe {n}"
