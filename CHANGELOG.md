@@ -1,5 +1,15 @@
 ## v0.26.0 — unreleased
 
+**The satellite residual's tie to its beta.** The world key `satIdioBeta` (`-satidiobeta`) multiplies the satellite
+leg's residual volatility by exp(k b - k^2 sd^2), b the beta state, sd `satBetaSd` and k this key, so years of high
+beta are years of high residual volatility and the residual's variance keeps its mean; no draw is added. 0, the
+default, is off and bit-identical, and the key is inert while the beta state is off; the 0.26.0 sets carry it at the
+record's slope, 1.6. On the record (QQQ on SPY, 1999-03-10 on) the yearly log beta and the yearly log of residual
+over primary volatility move together, correlation 0.75 and slope 1.60; a world with the beta state alone reads
+0.20, with the tie 0.68. The pool's spread on `satellite vol ratio` widens by 26% in `0.26.0-nasdaq` and 30% in
+`0.26.0-sp500`. A member's price path and its rows outside the satellite's thirteen are unchanged to the bit. Rust
+only.
+
 **A member's placement in the set's member table.** The member table `-worldsetverdict` prints for a 0.26.0 set
 carries three more columns after the mechanism columns: `placementReads`, `placementP` and `placementVerdict`, the
 member's judge reads pooled (200 histories each), the share of its pooled histories at least as far out as the
@@ -68,7 +78,7 @@ the pooled spread is taken from. Rust only.
 with `eraHalf` 6.66, `eraReact` 1.40 and `eraReactCap` 1.02, `dayAfter` 0.199) and seven dials stepped together on the
 set's excess over the floor (`volOfVol` x0.82, `volResp` x0.59, `drawdownVol` x4.43, `declineVol` x0.09, `leverage`
 x0.04, `noiseScale` x1.06, `drawdownCap` x0.064), each re-judged at those values, and the satellite's beta state
-(`satBetaSd` 0.195); the recipe of the same name is its
+(`satBetaSd` 0.195) with the residual's tie to it (`satIdioBeta` 1.6); the recipe of the same name is its
 member 0, a typical member. Against `0.25.2-sp500` under the release rule the excess over the floor falls from 13.94
 to 5.61 and the set misses from six to none: the volatility's response on the whole window and on the modern
 stretch, and the absolute return's autocorrelation at one session under its value at two, now hold the record
@@ -80,19 +90,19 @@ margin on both spreads, the least room 4.61 own sds against a need of 3.04. The 
 reach the members: `drawdownCap` to 0.15 (the tightest cap a member holds), `drawdownVol` to 14 and `leverage` to 0.22. Carried in the binary with its verdict and member tables;
 `0.25.2-sp500` stays carried. Rust only.
 
-**The Nasdaq set `0.26.0-nasdaq`.** 67 members: the members of `0.25.2-nasdaq`, each with `ivolPremium` 0.9492, the
+**The Nasdaq set `0.26.0-nasdaq`.** 66 members: members of `0.25.2-nasdaq`, each with `ivolPremium` 0.9492, the
 day-after response (`dayAfter` 0.182) and nine dials stepped together on the set's excess over the floor with the
 decline's length held (`volOfVol` x0.68, `noiseScale` x1.03, `leverage` x1.84, `volResp` x1.64, `legBreakDepth`
 x0.91, `legBreakSize`, `legBreakBack` and `earlyBreakSize` x1.14, `depthMem` x0.88), each re-judged at those values
-and clear of the margin on both spreads, and the satellite's beta state (`satBetaSd` 0.195); the recipe of the same name is its member 0. The implied-vol member sits
+and clear of the margin on both spreads, and the satellite's beta state (`satBetaSd` 0.195) with the residual's tie to it (`satIdioBeta` 1.6); the recipe of the same name is its member 0. The implied-vol member sits
 where VIX sits against the Nasdaq's realised volatility (`macro vol premium`: the record at the 65th percentile of
 the pooled histories). The absolute return's autocorrelation at one session now reads under its value at two, as
 the record's does (`abs return autocorr lag 1 less lag 2`: the record at the pool's 23rd percentile, outside the
 pool without the response), and no row has the record outside the pool's central 95%. One row is given up, `vol
 doubling months %` (the record at the 84th percentile, 69th before). The verdict table has 164 rows: member `FAIL`
 on 5 (`decline length p50 y long`, `tips vol per duration`, `vol-exit spells a century`, `vol doubling months %`,
-`run-up vol ratio`), centre `OFF` on 5, `WIDE` on 3. No member is over 0.70 of the collapse allowance; the least
-mechanism room is 3.23 own sds against a need of 2.74 and 2.64 pooled against 2.61. Carried in the binary with its
+`run-up vol ratio`), centre `OFF` on 5, `WIDE` on 2. No member is over 0.70 of the collapse allowance; the least
+mechanism room is 3.23 own sds against a need of 2.74 and 2.65 pooled against 2.61. Carried in the binary with its
 verdict and member tables (`-worldset`, `-worldsetverdict`, `-worldsetrun`); `0.25.2-nasdaq` stays carried. Rust only.
 
 **The volatility's response is three ledger rows.** `vol loading on falls` and `vol loading on rises` are the

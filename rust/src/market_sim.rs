@@ -305,6 +305,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE SATELLITE'S BETA STATE. `world` holds `satBetaSd` and `satBetaHalf` each only
 // while the state is on, after `dayAfter`. A file with it off is byte-identical to the file before
 // it.
+// Within 32: THE RESIDUAL'S TIE TO THE BETA STATE. `world` holds `satIdioBeta` only while it and
+// the beta state are on, after the beta state's keys. A file with it off is byte-identical to the
+// file before it.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -831,7 +834,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 214] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 215] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1004,6 +1007,7 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 214] = [
             "-satbetasd requires -satbetahalf above 0 years",
         )
     },
+    |w| non_neg_refusal("-satidiobeta", w.sat_idio_beta),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1740,6 +1744,7 @@ pub fn default_world() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1984,6 +1989,7 @@ fn v0_19_2() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2171,6 +2177,7 @@ fn v0_24_1() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3065,6 +3072,7 @@ fn recipe_0260_nasdaq(mut w: World) -> World {
     w.vol_resp = 0.01308134;
     w.day_after = 0.18212;
     w.sat_beta_sd = 0.195;
+    w.sat_idio_beta = 1.6;
     w
 }
 
@@ -3199,6 +3207,7 @@ fn recipe_0260_sp500(mut w: World) -> World {
     w.era_react_cap = 1.0193;
     w.day_after = 0.19851;
     w.sat_beta_sd = 0.195;
+    w.sat_idio_beta = 1.6;
     w
 }
 
@@ -3493,6 +3502,7 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4425,6 +4435,7 @@ fn v0_23_0() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4650,6 +4661,7 @@ fn v0_22_1() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4877,6 +4889,7 @@ fn v0_22_0() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5104,6 +5117,7 @@ fn v0_21_0() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5331,6 +5345,7 @@ fn v0_20_0() -> World {
         day_after: 0.0,
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
+        sat_idio_beta: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -6519,6 +6534,14 @@ pub struct World {
     /// state is read only while the satellite is on.
     pub sat_beta_sd: f64,
     pub sat_beta_half: f64,
+    /// THE RESIDUAL'S TIE TO THE BETA STATE (`sat_idio_beta`): the satellite's residual volatility is
+    /// multiplied by exp(k b - k^2 sat_beta_sd^2), b the beta state and k this dial, so the residual's
+    /// variance keeps its mean and years of high beta are years of high residual volatility. No draw
+    /// is added. What it is for: on the record (QQQ on SPY, shared sessions 1999-03-10 on) the yearly
+    /// log beta and the yearly log of residual over primary volatility move together, correlation
+    /// 0.75 and slope 1.60; with the beta state alone a world reads 0.20, with the tie at 1.60 it
+    /// reads 0.68. 0 is off and bit-identical; inert while the beta state is off.
+    pub sat_idio_beta: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -8242,6 +8265,16 @@ impl SatBeta {
         }
     }
 
+    /// The residual's multiplier under the tie (see `sat_idio_beta`) at the present state: 1 with
+    /// the tie off.
+    fn idio_mult(&self, w: &World) -> f64 {
+        let k = w.sat_idio_beta;
+        if k == 0.0 {
+            return 1.0;
+        }
+        exp_det(k * self.b - k * k * w.sat_beta_sd * w.sat_beta_sd)
+    }
+
     /// One session: the state takes its innovation; returns the session's beta.
     fn step(&mut self, w: &World, rng: &mut NumPyRng) -> f64 {
         self.b = self.phi * self.b + self.inn * rng.randn();
@@ -8343,11 +8376,13 @@ fn derive_channels(w: &World, x: &ChannelInputs, level: ChannelLevel, seed: u64)
         // the anchored 3.1, and the missing state manufactured a +0.30 stress-correlation kick
         // the record does not have. Reads `srng` only.
         if sat_on {
-            let idio = w.sat_idio * (x.state[i] * k_s) * rngs.s.randn();
+            let idio_z = rngs.s.randn();
             let beta = match sat_beta.as_mut() {
                 Some(s) => s.step(w, &mut rngs.t),
                 None => w.sat_beta,
             };
+            let tie = sat_beta.as_ref().map_or(1.0, |s| s.idio_mult(w));
+            let idio = w.sat_idio * tie * (x.state[i] * k_s) * idio_z;
             sat_log_p += beta * sat_primary_move(log_px - sat_prev_px, w, level) + idio;
             if let Some(c) = sat_cycle.as_mut() {
                 sat_log_p += c.step(w.sat_cycle_sd, &mut rngs.c);
@@ -35278,6 +35313,7 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
         (15.0, 0.0, 1.0)
     };
     let sat_beta_half = written_companion(w.sat_beta_sd > 0.0, w.sat_beta_half, 3.0);
+    let sat_idio_beta = written_companion(w.sat_beta_sd > 0.0, w.sat_idio_beta, 0.0);
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -35800,6 +35836,41 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             "satBetaHalf",
             sat_beta_half,
             3.0,
+        ),
+        (
+            &[
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "satIdioBeta",
+            sat_idio_beta,
+            0.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
         (
@@ -37148,6 +37219,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("dayAfter", "0"),
     ("satBetaSd", "0"),
     ("satBetaHalf", "3"),
+    ("satIdioBeta", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -38534,6 +38606,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut day_after = dw.day_after;
     let mut sat_beta_sd = dw.sat_beta_sd;
     let mut sat_beta_half = dw.sat_beta_half;
+    let mut sat_idio_beta = dw.sat_idio_beta;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -38846,6 +38919,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-dayafter" => day_after = req_f64(&mut it, "-dayafter"),
             "-satbetasd" => sat_beta_sd = req_f64(&mut it, "-satbetasd"),
             "-satbetahalf" => sat_beta_half = req_f64(&mut it, "-satbetahalf"),
+            "-satidiobeta" => sat_idio_beta = req_f64(&mut it, "-satidiobeta"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -39192,6 +39266,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         day_after,
         sat_beta_sd,
         sat_beta_half,
+        sat_idio_beta,
         belief_leak,
         slow_share,
         slow_vol,
@@ -44128,6 +44203,7 @@ mod contract_tests {
             .expect("the Nasdaq recipe");
         assert!(w.sat_beta > 0.0);
         w.sat_beta_sd = 0.0;
+        w.sat_idio_beta = 0.0;
         w
     }
 
@@ -44158,6 +44234,62 @@ mod contract_tests {
         let mut slower = on;
         slower.sat_beta_half = 7.0;
         assert!(simulate(&slower, 3, DEFAULT_SEED).sat != q.sat);
+    }
+
+    /// The residual's tie to the beta state: in the 0.26.0 recipes alone, inert while the beta state is
+    /// off; on, the satellite's series moves and the primary's price does not, to the bit.
+    #[test]
+    fn the_satellite_residual_tie_is_optional_and_moves_the_satellite_alone() {
+        for (n, w, _) in recipes() {
+            assert!((w.sat_idio_beta > 0.0) == n.starts_with("0.26.0-"), "{n}");
+        }
+        let w = satellite_world();
+        let off = simulate(&w, 3, DEFAULT_SEED);
+        let mut inert = w;
+        inert.sat_idio_beta = 1.6;
+        let q = simulate(&inert, 3, DEFAULT_SEED);
+        assert!(q.price == off.price && q.sat == off.sat);
+        assert_eq!(world_json_body(&w), world_json_body(&inert));
+        assert_eq!(world_digest(&w), world_digest(&inert));
+        let mut state = w;
+        state.sat_beta_sd = 0.195;
+        let base = simulate(&state, 3, DEFAULT_SEED);
+        let mut on = state;
+        on.sat_idio_beta = 1.6;
+        assert!(world_domain_refusal(&on).is_none());
+        assert_ne!(world_digest(&on), world_digest(&state));
+        let q = simulate(&on, 3, DEFAULT_SEED);
+        assert!(q.price == base.price);
+        assert!(q.sat != base.sat);
+        assert!(q.sat.iter().all(|x| x.is_finite() && *x > 0.0));
+    }
+
+    /// The tie's key is optional: written only while it and the beta state are on, after the beta
+    /// state's keys; a member without it loads it off, a member with it as written; a negative or
+    /// NaN value is refused.
+    #[test]
+    fn the_satellite_residual_tie_key_loads_either_way() {
+        let mut state = satellite_world();
+        state.sat_beta_sd = 0.195;
+        let mut on = state;
+        on.sat_idio_beta = 1.6;
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let at = |b: &[String], k: &str| b.iter().position(|l| l.contains(&format!("\"{k}\"")));
+        let state_body = world_json_body(&state);
+        assert!(at(&state_body, "satIdioBeta").is_none());
+        let loaded = world_set_flags(&member_file(&state_body), "f.json", 0).expect("loads");
+        assert_eq!(pair(&loaded, "-satidiobeta").as_deref(), Some("0"));
+        let b = world_json_body(&on);
+        let sd = at(&b, "satBetaSd").expect("the beta state's key");
+        assert_eq!(at(&b, "satIdioBeta"), Some(sd + 1));
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
+        assert_eq!(pair(&got, "-satidiobeta"), Some(ef(1.6)));
+        for bad in [-0.1, f64::NAN] {
+            let mut x = on;
+            x.sat_idio_beta = bad;
+            assert!(world_domain_refusal(&x).is_some());
+        }
     }
 
     /// The beta state's keys are optional: written only while on, after `dayAfter`; a member
