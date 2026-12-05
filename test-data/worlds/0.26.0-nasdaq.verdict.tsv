@@ -110,11 +110,11 @@ macro cond hazard	1.4399	1.41056	record resample	1.19765	0	2.32393	65.5	+0.17	pa
 macro cond lag	-49	100	record resample	-45	-63	96	47.3	-0.04	pass	0	pass	1.00	ok
 macro cond persistence	0.9848	0.0314472	record resample	0.994304	0.984051	0.997514	7.0	-0.30	pass	0	pass	1.01	ok
 macro inversion share	0.1146	0.0939719	record resample	0.00664951	0	0.315086	69.3	+1.15	OFF	0	pass	1.04	ok
-macro ivol persistence	0.7707	0.0799961	record resample	0.820519	0.736039	0.888285	15.8	-0.62	pass	0	pass	1.03	ok
-macro oracle bound r2	0.0126	0.0644327	record resample	0.0341386	0.0072552	0.10222	12.7	-0.33	pass	0	pass	0.98	ok
-macro spread lag	16	76.5	record resample	16	-52	81	49.0	+0.00	pass	0	pass	1.01	ok
-macro spread persistence	0.9617	0.0412144	record resample	0.938816	0.887442	0.971029	86.3	+0.56	pass	0	pass	1.07	ok
-macro vol premium	-0.0521	0.098231	record resample	-0.0973892	-0.307994	0.0573065	65.1	+0.46	pass	0	pass	0.99	ok
+macro ivol persistence	0.7707	0.0799961	record resample	0.772251	0.653537	0.855058	49.0	-0.02	pass	0	pass	1.08	ok
+macro oracle bound r2	0.0126	0.0644327	record resample	0.0297104	0.00628737	0.0929462	16.2	-0.27	pass	0	pass	1.01	ok
+macro spread lag	16	76.5	record resample	9	-63	113	58.4	+0.09	pass	0	pass	1.02	ok
+macro spread persistence	0.9617	0.0412144	record resample	0.965687	0.937019	0.981754	38.1	-0.10	pass	0	pass	1.01	ok
+macro vol premium	-0.0521	0.098231	record resample	-0.0973883	-0.306132	0.0544322	65.3	+0.46	pass	0	pass	0.99	ok
 post-trough floor share %	23.358	36.6308	record resample	28.847	0	86.5335	42.2	-0.15	pass	0	pass	1.11	ok
 post-trough rate %	2.38166	1.27742	record resample	1.90711	0.197055	7.08724	59.0	+0.37	pass	0	pass	1.07	ok
 rate floor share %	37.3132	21.666	record resample	23.7654	1.21987	71.6663	69.2	+0.63	pass	0	pass	1.13	ok

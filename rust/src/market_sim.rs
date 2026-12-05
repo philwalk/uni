@@ -308,6 +308,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE RESIDUAL'S TIE TO THE BETA STATE. `world` holds `satIdioBeta` only while it and
 // the beta state are on, after the beta state's keys. A file with it off is byte-identical to the
 // file before it.
+// Within 32: THE MACRO MEMBERS' NOISE. `world` holds `macroSpreadSd` and `macroIvolPhi` each only
+// while it is set and the panel is on, after the satellite's keys. A file with them unset is
+// byte-identical to the file before them.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -834,7 +837,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 215] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 217] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1008,6 +1011,8 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 215] = [
         )
     },
     |w| non_neg_refusal("-satidiobeta", w.sat_idio_beta),
+    |w| non_neg_refusal("-macrospreadsd", w.macro_spread_sd),
+    |w| below_one_refusal("-macroivolphi", w.macro_ivol_phi),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1745,6 +1750,8 @@ pub fn default_world() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1990,6 +1997,8 @@ fn v0_19_2() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2178,6 +2187,8 @@ fn v0_24_1() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3073,6 +3084,8 @@ fn recipe_0260_nasdaq(mut w: World) -> World {
     w.day_after = 0.18212;
     w.sat_beta_sd = 0.195;
     w.sat_idio_beta = 1.6;
+    w.macro_spread_sd = 0.048;
+    w.macro_ivol_phi = 0.885;
     w
 }
 
@@ -3208,6 +3221,8 @@ fn recipe_0260_sp500(mut w: World) -> World {
     w.day_after = 0.19851;
     w.sat_beta_sd = 0.195;
     w.sat_idio_beta = 1.6;
+    w.macro_spread_sd = 0.048;
+    w.macro_ivol_phi = 0.885;
     w
 }
 
@@ -3503,6 +3518,8 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4436,6 +4453,8 @@ fn v0_23_0() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4662,6 +4681,8 @@ fn v0_22_1() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4890,6 +4911,8 @@ fn v0_22_0() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5118,6 +5141,8 @@ fn v0_21_0() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5346,6 +5371,8 @@ fn v0_20_0() -> World {
         sat_beta_sd: 0.0,
         sat_beta_half: 3.0,
         sat_idio_beta: 0.0,
+        macro_spread_sd: 0.0,
+        macro_ivol_phi: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -6542,6 +6569,16 @@ pub struct World {
     /// 0.75 and slope 1.60; with the beta state alone a world reads 0.20, with the tie at 1.60 it
     /// reads 0.68. 0 is off and bit-identical; inert while the beta state is off.
     pub sat_idio_beta: f64,
+    /// THE MACRO MEMBERS' NOISE. Each noisy member of the macro panel carries a persistent
+    /// measurement component, an AR(1). `macro_spread_sd` is the innovation sd of the spread's (its
+    /// persistence 0.999 kept); `macro_ivol_phi` is the persistence of the implied vol's, its
+    /// stationary sd kept. Each 0 is unset and reads the panel's own constant (0.012 and 0.97),
+    /// bit-identical; inert while the panel is off; no draw is added and nothing reaches a price.
+    /// What they are for: the record's spread (BAA10Y) keeps 0.962 of itself over 20 sessions and
+    /// its implied vol (VIXCLS) 0.771; at the panel's constants the sets' pooled histories read
+    /// 0.94 and 0.82, at 0.048 and 0.885 the record sits at the middle of both.
+    pub macro_spread_sd: f64,
+    pub macro_ivol_phi: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -9111,6 +9148,24 @@ mod macro_bands {
     pub(super) const HAZARD_NULL: f64 = 1.1;
 }
 
+/// THE MACRO MEMBERS' NOISE (see `macro_spread_sd`): the spread's innovation sd, and the implied
+/// vol's persistence with the innovation sd that keeps its stationary sd; the panel's constants
+/// while unset.
+fn macro_noise(w: &World) -> (f64, f64, f64) {
+    let spread_sd = if w.macro_spread_sd > 0.0 {
+        w.macro_spread_sd
+    } else {
+        macro_k::SPREAD_SD
+    };
+    if w.macro_ivol_phi > 0.0 {
+        let stationary = macro_k::IVOL_SD / (1.0 - macro_k::IVOL_PHI * macro_k::IVOL_PHI).sqrt();
+        let sd = stationary * (1.0 - w.macro_ivol_phi * w.macro_ivol_phi).sqrt();
+        (spread_sd, w.macro_ivol_phi, sd)
+    } else {
+        (spread_sd, macro_k::IVOL_PHI, macro_k::IVOL_SD)
+    }
+}
+
 /// THE MACRO PANEL, derived from the finished loop's recorded state. Each member is a fixed map
 /// of states the loop already carries plus its own persistent measurement component, so the
 /// coupling to price is causal by construction and the read is lossy by construction:
@@ -9216,10 +9271,11 @@ fn derive_macro(
         *slot = m.log_p[deque[0]] - m.log_p[i];
     }
     let mut dd_s = 0.0f64;
+    let (spread_sd, ivol_phi, ivol_sd) = macro_noise(w);
     for i in 0..n {
-        e_s = macro_k::SPREAD_PHI * e_s + macro_k::SPREAD_SD * rng.randn();
+        e_s = macro_k::SPREAD_PHI * e_s + spread_sd * rng.randn();
         e_c = macro_k::COND_PHI * e_c + macro_k::COND_SD * rng.randn();
-        e_v = macro_k::IVOL_PHI * e_v + macro_k::IVOL_SD * rng.randn();
+        e_v = ivol_phi * e_v + ivol_sd * rng.randn();
         slow += macro_k::SLOW_MU * (m.stress[i] - slow);
         dd_s += macro_k::SPREAD_DD_MU * (dd[i] - dd_s);
         spread[i] = (macro_k::SPREAD_BASE
@@ -35314,6 +35370,8 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     };
     let sat_beta_half = written_companion(w.sat_beta_sd > 0.0, w.sat_beta_half, 3.0);
     let sat_idio_beta = written_companion(w.sat_beta_sd > 0.0, w.sat_idio_beta, 0.0);
+    let macro_spread_sd = written_companion(w.macro_panel > 0, w.macro_spread_sd, 0.0);
+    let macro_ivol_phi = written_companion(w.macro_panel > 0, w.macro_ivol_phi, 0.0);
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -35870,6 +35928,79 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             ][..],
             "satIdioBeta",
             sat_idio_beta,
+            0.0,
+        ),
+        (
+            &[
+                "satIdioBeta",
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "macroSpreadSd",
+            macro_spread_sd,
+            0.0,
+        ),
+        (
+            &[
+                "macroSpreadSd",
+                "satIdioBeta",
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "macroIvolPhi",
+            macro_ivol_phi,
             0.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
@@ -37220,6 +37351,8 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("satBetaSd", "0"),
     ("satBetaHalf", "3"),
     ("satIdioBeta", "0"),
+    ("macroSpreadSd", "0"),
+    ("macroIvolPhi", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -38607,6 +38740,8 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut sat_beta_sd = dw.sat_beta_sd;
     let mut sat_beta_half = dw.sat_beta_half;
     let mut sat_idio_beta = dw.sat_idio_beta;
+    let mut macro_spread_sd = dw.macro_spread_sd;
+    let mut macro_ivol_phi = dw.macro_ivol_phi;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -38920,6 +39055,8 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-satbetasd" => sat_beta_sd = req_f64(&mut it, "-satbetasd"),
             "-satbetahalf" => sat_beta_half = req_f64(&mut it, "-satbetahalf"),
             "-satidiobeta" => sat_idio_beta = req_f64(&mut it, "-satidiobeta"),
+            "-macrospreadsd" => macro_spread_sd = req_f64(&mut it, "-macrospreadsd"),
+            "-macroivolphi" => macro_ivol_phi = req_f64(&mut it, "-macroivolphi"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -39267,6 +39404,8 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         sat_beta_sd,
         sat_beta_half,
         sat_idio_beta,
+        macro_spread_sd,
+        macro_ivol_phi,
         belief_leak,
         slow_share,
         slow_vol,
@@ -44290,6 +44429,82 @@ mod contract_tests {
             x.sat_idio_beta = bad;
             assert!(world_domain_refusal(&x).is_some());
         }
+    }
+
+    /// The macro members' noise: set in the 0.26.0 recipes alone; unset it reads the panel's constants; set, the
+    /// spread or the implied vol moves alone and the price does not, to the bit; inert and unwritten with the
+    /// panel off; values outside the domain are refused.
+    #[test]
+    fn the_macro_noise_keys_are_optional_and_move_their_members_alone() {
+        for (n, w, _) in recipes() {
+            assert!((w.macro_spread_sd > 0.0) == n.starts_with("0.26.0-"), "{n}");
+            assert!((w.macro_ivol_phi > 0.0) == n.starts_with("0.26.0-"), "{n}");
+        }
+        let mut w = satellite_world();
+        w.macro_panel = 1;
+        w.macro_spread_sd = 0.0;
+        w.macro_ivol_phi = 0.0;
+        let base = simulate(&w, 3, DEFAULT_SEED);
+        let m = base.macro_panel.as_ref().expect("a panel");
+        let mut spread = w;
+        spread.macro_spread_sd = 0.048;
+        let q = simulate(&spread, 3, DEFAULT_SEED);
+        let n = q.macro_panel.as_ref().expect("a panel");
+        assert!(
+            q.price == base.price && n.ivol == m.ivol && n.cond == m.cond && n.spread != m.spread
+        );
+        let mut ivol = w;
+        ivol.macro_ivol_phi = 0.885;
+        let q = simulate(&ivol, 3, DEFAULT_SEED);
+        let n = q.macro_panel.as_ref().expect("a panel");
+        assert!(
+            q.price == base.price && n.spread == m.spread && n.cond == m.cond && n.ivol != m.ivol
+        );
+        assert_ne!(world_digest(&spread), world_digest(&w));
+        assert_ne!(world_digest(&ivol), world_digest(&w));
+        let mut off = spread;
+        off.macro_ivol_phi = 0.885;
+        off.macro_panel = 0;
+        let mut plain = w;
+        plain.macro_panel = 0;
+        assert_eq!(world_json_body(&off), world_json_body(&plain));
+        for bad in [
+            |v: &mut World| v.macro_spread_sd = -0.1,
+            |v: &mut World| v.macro_spread_sd = f64::NAN,
+            |v: &mut World| v.macro_ivol_phi = 1.0,
+            |v: &mut World| v.macro_ivol_phi = -0.1,
+            |v: &mut World| v.macro_ivol_phi = f64::NAN,
+        ] {
+            let mut x = w;
+            bad(&mut x);
+            assert!(world_domain_refusal(&x).is_some());
+        }
+    }
+
+    /// The macro noise keys are written only while set, after the satellite's keys, and load either way.
+    #[test]
+    fn the_macro_noise_keys_load_either_way() {
+        let mut w = satellite_world();
+        w.macro_panel = 1;
+        w.macro_spread_sd = 0.0;
+        w.macro_ivol_phi = 0.0;
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let at = |b: &[String], k: &str| b.iter().position(|l| l.contains(&format!("\"{k}\"")));
+        let unset = world_json_body(&w);
+        assert!(at(&unset, "macroSpreadSd").is_none() && at(&unset, "macroIvolPhi").is_none());
+        let loaded = world_set_flags(&member_file(&unset), "f.json", 0).expect("loads");
+        assert_eq!(pair(&loaded, "-macrospreadsd").as_deref(), Some("0"));
+        assert_eq!(pair(&loaded, "-macroivolphi").as_deref(), Some("0"));
+        let mut on = w;
+        on.macro_spread_sd = 0.048;
+        on.macro_ivol_phi = 0.885;
+        let b = world_json_body(&on);
+        let sd = at(&b, "macroSpreadSd").expect("the spread's key");
+        assert_eq!(at(&b, "macroIvolPhi"), Some(sd + 1));
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        assert_eq!(got.len(), (b.len() + absent_optional(&b)) * 2);
+        assert_eq!(pair(&got, "-macrospreadsd"), Some(ef(0.048)));
+        assert_eq!(pair(&got, "-macroivolphi"), Some(ef(0.885)));
     }
 
     /// The beta state's keys are optional: written only while on, after `dayAfter`; a member

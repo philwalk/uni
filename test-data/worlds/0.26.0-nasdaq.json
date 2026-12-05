@@ -2,7 +2,7 @@
   {
     "member": 0,
     "seededFrom": "s0",
-    "score": 9.474335,
+    "score": 9.203621,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.405742,
     "world": {
@@ -75,6 +75,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.26151415,
@@ -200,7 +202,7 @@
   {
     "member": 1,
     "seededFrom": "s1",
-    "score": 7.948662,
+    "score": 7.920709,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.387542,
     "world": {
@@ -276,6 +278,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22155730,
@@ -398,7 +402,7 @@
   {
     "member": 2,
     "seededFrom": "s2",
-    "score": 11.393772,
+    "score": 11.197365,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.446794,
     "world": {
@@ -471,6 +475,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22162028,
@@ -596,7 +602,7 @@
   {
     "member": 3,
     "seededFrom": "s3",
-    "score": 14.095417,
+    "score": 13.847864,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.480540,
     "world": {
@@ -671,6 +677,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20815589,
@@ -796,7 +804,7 @@
   {
     "member": 4,
     "seededFrom": "s4",
-    "score": 9.423284,
+    "score": 9.230967,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.339125,
     "world": {
@@ -870,6 +878,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20600811,
@@ -995,7 +1005,7 @@
   {
     "member": 5,
     "seededFrom": "s5",
-    "score": 16.994526,
+    "score": 16.798633,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.533743,
     "world": {
@@ -1069,6 +1079,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.18177976,
@@ -1194,7 +1206,7 @@
   {
     "member": 6,
     "seededFrom": "s6",
-    "score": 5.755310,
+    "score": 5.560688,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.442412,
     "world": {
@@ -1270,6 +1282,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.25290898,
@@ -1395,7 +1409,7 @@
   {
     "member": 7,
     "seededFrom": "s7",
-    "score": 9.572641,
+    "score": 9.273471,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.730025,
     "world": {
@@ -1471,6 +1485,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.19766825,
@@ -1593,7 +1609,7 @@
   {
     "member": 8,
     "seededFrom": "s8",
-    "score": 17.709247,
+    "score": 17.241507,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 3.727634,
     "world": {
@@ -1669,6 +1685,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.18297193,
@@ -1794,7 +1812,7 @@
   {
     "member": 9,
     "seededFrom": "s9",
-    "score": 14.846226,
+    "score": 14.615409,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 3.228369,
     "world": {
@@ -1868,6 +1886,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.18459714,
@@ -1993,7 +2013,7 @@
   {
     "member": 10,
     "seededFrom": "s10",
-    "score": 9.699266,
+    "score": 9.533145,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.706034,
     "world": {
@@ -2069,6 +2089,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.29112227,
@@ -2194,7 +2216,7 @@
   {
     "member": 11,
     "seededFrom": "s11",
-    "score": 18.591878,
+    "score": 18.284119,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.890121,
     "world": {
@@ -2270,6 +2292,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20479568,
@@ -2393,7 +2417,7 @@
   {
     "member": 12,
     "seededFrom": "s12",
-    "score": 18.602731,
+    "score": 18.232394,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 2.008504,
     "world": {
@@ -2469,6 +2493,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.23702857,
@@ -2591,7 +2617,7 @@
   {
     "member": 13,
     "seededFrom": "s13",
-    "score": 13.121424,
+    "score": 12.979901,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.219853,
     "world": {
@@ -2666,6 +2692,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.26489619,
@@ -2791,7 +2819,7 @@
   {
     "member": 14,
     "seededFrom": "s14",
-    "score": 16.368300,
+    "score": 15.936051,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.622861,
     "world": {
@@ -2865,6 +2893,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.19291670,
@@ -2990,7 +3020,7 @@
   {
     "member": 15,
     "seededFrom": "s15",
-    "score": 10.608315,
+    "score": 10.104903,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.874613,
     "world": {
@@ -3064,6 +3094,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22598915,
@@ -3188,7 +3220,7 @@
   {
     "member": 16,
     "seededFrom": "s16",
-    "score": 13.700954,
+    "score": 13.499522,
     "worstRow": "variance ratio 120d",
     "coverageWeight": 1.099488,
     "world": {
@@ -3262,6 +3294,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.18181345,
@@ -3387,7 +3421,7 @@
   {
     "member": 17,
     "seededFrom": "s17",
-    "score": 17.914035,
+    "score": 17.582318,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.011896,
     "world": {
@@ -3463,6 +3497,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.21072325,
@@ -3586,7 +3622,7 @@
   {
     "member": 18,
     "seededFrom": "s18",
-    "score": 12.614218,
+    "score": 12.246839,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.408238,
     "world": {
@@ -3662,6 +3698,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.31709813,
@@ -3785,7 +3823,7 @@
   {
     "member": 19,
     "seededFrom": "s19",
-    "score": 20.130644,
+    "score": 19.892366,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.954635,
     "world": {
@@ -3860,6 +3898,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22008103,
@@ -3982,7 +4022,7 @@
   {
     "member": 20,
     "seededFrom": "s20",
-    "score": 19.061882,
+    "score": 18.696176,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.089393,
     "world": {
@@ -4056,6 +4096,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.21068052,
@@ -4180,7 +4222,7 @@
   {
     "member": 21,
     "seededFrom": "s21",
-    "score": 17.339099,
+    "score": 16.799599,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 2.360958,
     "world": {
@@ -4256,6 +4298,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.32796652,
@@ -4380,8 +4424,8 @@
   },
   {
     "member": 22,
-    "seededFrom": "s23",
-    "score": 11.231686,
+    "seededFrom": "s22",
+    "score": 11.065070,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 3.611172,
     "world": {
@@ -4457,6 +4501,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.28852532,
@@ -4579,8 +4625,8 @@
   },
   {
     "member": 23,
-    "seededFrom": "s24",
-    "score": 18.321921,
+    "seededFrom": "s23",
+    "score": 17.908322,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.524445,
     "world": {
@@ -4656,6 +4702,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.19883766,
@@ -4779,8 +4827,8 @@
   },
   {
     "member": 24,
-    "seededFrom": "s25",
-    "score": 14.738667,
+    "seededFrom": "s24",
+    "score": 14.311733,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 2.128033,
     "world": {
@@ -4856,6 +4904,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.27865983,
@@ -4980,8 +5030,8 @@
   },
   {
     "member": 25,
-    "seededFrom": "s26",
-    "score": 14.597419,
+    "seededFrom": "s25",
+    "score": 14.398321,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.655063,
     "world": {
@@ -5057,6 +5107,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.23430483,
@@ -5181,8 +5233,8 @@
   },
   {
     "member": 26,
-    "seededFrom": "s27",
-    "score": 11.395532,
+    "seededFrom": "s26",
+    "score": 11.202398,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.395073,
     "world": {
@@ -5255,6 +5307,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22162028,
@@ -5379,8 +5433,8 @@
   },
   {
     "member": 27,
-    "seededFrom": "s28",
-    "score": 15.388448,
+    "seededFrom": "s27",
+    "score": 15.153046,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.483072,
     "world": {
@@ -5455,6 +5509,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20815589,
@@ -5579,8 +5635,8 @@
   },
   {
     "member": 28,
-    "seededFrom": "s29",
-    "score": 12.227220,
+    "seededFrom": "s28",
+    "score": 12.060268,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.270976,
     "world": {
@@ -5655,6 +5711,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22221490,
@@ -5778,8 +5836,8 @@
   },
   {
     "member": 29,
-    "seededFrom": "s30",
-    "score": 6.924305,
+    "seededFrom": "s29",
+    "score": 6.910956,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.425777,
     "world": {
@@ -5855,6 +5913,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.28007731,
@@ -5979,8 +6039,8 @@
   },
   {
     "member": 30,
-    "seededFrom": "s31",
-    "score": 10.331072,
+    "seededFrom": "s30",
+    "score": 10.240261,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.523879,
     "world": {
@@ -6056,6 +6116,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.24669401,
@@ -6180,8 +6242,8 @@
   },
   {
     "member": 31,
-    "seededFrom": "s32",
-    "score": 9.708411,
+    "seededFrom": "s31",
+    "score": 9.676593,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.470980,
     "world": {
@@ -6255,6 +6317,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.27748049,
@@ -6378,8 +6442,8 @@
   },
   {
     "member": 32,
-    "seededFrom": "s33",
-    "score": 8.171876,
+    "seededFrom": "s32",
+    "score": 8.050300,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.517805,
     "world": {
@@ -6453,6 +6517,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.19725878,
@@ -6577,8 +6643,8 @@
   },
   {
     "member": 33,
-    "seededFrom": "s34",
-    "score": 9.734710,
+    "seededFrom": "s33",
+    "score": 9.477012,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.414856,
     "world": {
@@ -6652,6 +6718,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.27463712,
@@ -6776,8 +6844,8 @@
   },
   {
     "member": 34,
-    "seededFrom": "s35",
-    "score": 15.357009,
+    "seededFrom": "s34",
+    "score": 15.091389,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.760923,
     "world": {
@@ -6852,6 +6920,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.16021110,
@@ -6974,8 +7044,8 @@
   },
   {
     "member": 35,
-    "seededFrom": "s36",
-    "score": 10.689103,
+    "seededFrom": "s35",
+    "score": 10.640191,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.790546,
     "world": {
@@ -7049,6 +7119,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20665036,
@@ -7173,8 +7245,8 @@
   },
   {
     "member": 36,
-    "seededFrom": "s37",
-    "score": 8.316288,
+    "seededFrom": "s36",
+    "score": 8.159160,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.038814,
     "world": {
@@ -7250,6 +7322,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.29950567,
@@ -7374,8 +7448,8 @@
   },
   {
     "member": 37,
-    "seededFrom": "s38",
-    "score": 7.520023,
+    "seededFrom": "s37",
+    "score": 7.474936,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.496772,
     "world": {
@@ -7451,6 +7525,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.19887489,
@@ -7575,8 +7651,8 @@
   },
   {
     "member": 38,
-    "seededFrom": "s39",
-    "score": 11.336067,
+    "seededFrom": "s38",
+    "score": 11.226466,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.252507,
     "world": {
@@ -7652,6 +7728,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.30377764,
@@ -7776,8 +7854,8 @@
   },
   {
     "member": 39,
-    "seededFrom": "s40",
-    "score": 13.998254,
+    "seededFrom": "s39",
+    "score": 13.801031,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.464265,
     "world": {
@@ -7850,6 +7928,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20199020,
@@ -7971,8 +8051,8 @@
   },
   {
     "member": 40,
-    "seededFrom": "s41",
-    "score": 10.013704,
+    "seededFrom": "s40",
+    "score": 9.981330,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.394697,
     "world": {
@@ -8045,6 +8125,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.27821295,
@@ -8169,8 +8251,8 @@
   },
   {
     "member": 41,
-    "seededFrom": "s42",
-    "score": 13.963359,
+    "seededFrom": "s41",
+    "score": 13.766890,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.090432,
     "world": {
@@ -8244,6 +8326,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.18181345,
@@ -8368,8 +8452,8 @@
   },
   {
     "member": 42,
-    "seededFrom": "s43",
-    "score": 8.744922,
+    "seededFrom": "s42",
+    "score": 8.593201,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.364796,
     "world": {
@@ -8443,6 +8527,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.28008430,
@@ -8566,8 +8652,8 @@
   },
   {
     "member": 43,
-    "seededFrom": "s44",
-    "score": 16.220246,
+    "seededFrom": "s43",
+    "score": 16.105198,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.974977,
     "world": {
@@ -8641,6 +8727,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.23802086,
@@ -8762,8 +8850,8 @@
   },
   {
     "member": 44,
-    "seededFrom": "s45",
-    "score": 12.877262,
+    "seededFrom": "s44",
+    "score": 12.755019,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.551263,
     "world": {
@@ -8837,6 +8925,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.24027401,
@@ -8961,8 +9051,8 @@
   },
   {
     "member": 45,
-    "seededFrom": "s46",
-    "score": 20.497844,
+    "seededFrom": "s45",
+    "score": 20.139839,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.485308,
     "world": {
@@ -9035,6 +9125,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.31899410,
@@ -9159,8 +9251,8 @@
   },
   {
     "member": 46,
-    "seededFrom": "s47",
-    "score": 5.797763,
+    "seededFrom": "s46",
+    "score": 5.737590,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.712353,
     "world": {
@@ -9236,6 +9328,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.21946259,
@@ -9358,8 +9452,8 @@
   },
   {
     "member": 47,
-    "seededFrom": "s48",
-    "score": 8.516972,
+    "seededFrom": "s47",
+    "score": 8.317635,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.030520,
     "world": {
@@ -9433,6 +9527,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.27803938,
@@ -9555,7 +9651,7 @@
   },
   {
     "member": 48,
-    "seededFrom": "s49",
+    "seededFrom": "s48",
     "score": 11.330435,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.671441,
@@ -9630,6 +9726,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.27696011,
@@ -9753,8 +9851,8 @@
   },
   {
     "member": 49,
-    "seededFrom": "s50",
-    "score": 12.153826,
+    "seededFrom": "s49",
+    "score": 12.027887,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.342089,
     "world": {
@@ -9830,6 +9928,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.14633568,
@@ -9953,8 +10053,8 @@
   },
   {
     "member": 50,
-    "seededFrom": "s51",
-    "score": 12.130000,
+    "seededFrom": "s50",
+    "score": 12.104306,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.825658,
     "world": {
@@ -10030,6 +10130,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.25442066,
@@ -10154,8 +10256,8 @@
   },
   {
     "member": 51,
-    "seededFrom": "s52",
-    "score": 6.633799,
+    "seededFrom": "s51",
+    "score": 6.565259,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.725891,
     "world": {
@@ -10231,6 +10333,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.21605840,
@@ -10353,8 +10457,8 @@
   },
   {
     "member": 52,
-    "seededFrom": "s53",
-    "score": 16.047874,
+    "seededFrom": "s52",
+    "score": 15.825636,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.460941,
     "world": {
@@ -10427,6 +10531,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.26126490,
@@ -10551,8 +10657,8 @@
   },
   {
     "member": 53,
-    "seededFrom": "s54",
-    "score": 18.369221,
+    "seededFrom": "s53",
+    "score": 18.194336,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.487911,
     "world": {
@@ -10628,6 +10734,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.25986136,
@@ -10750,8 +10858,8 @@
   },
   {
     "member": 54,
-    "seededFrom": "s55",
-    "score": 14.828556,
+    "seededFrom": "s54",
+    "score": 14.712279,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.071387,
     "world": {
@@ -10827,6 +10935,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.24369759,
@@ -10949,8 +11059,8 @@
   },
   {
     "member": 55,
-    "seededFrom": "s56",
-    "score": 14.620184,
+    "seededFrom": "s55",
+    "score": 14.484364,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.073343,
     "world": {
@@ -11026,6 +11136,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.20827984,
@@ -11149,8 +11261,8 @@
   },
   {
     "member": 56,
-    "seededFrom": "s57",
-    "score": 13.611480,
+    "seededFrom": "s56",
+    "score": 13.500816,
     "worstRow": "variance ratio 120d",
     "coverageWeight": 1.454221,
     "world": {
@@ -11226,6 +11338,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.17575769,
@@ -11349,8 +11463,8 @@
   },
   {
     "member": 57,
-    "seededFrom": "s58",
-    "score": 14.813615,
+    "seededFrom": "s57",
+    "score": 14.765113,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.112331,
     "world": {
@@ -11424,6 +11538,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.25747844,
@@ -11546,8 +11662,8 @@
   },
   {
     "member": 58,
-    "seededFrom": "s59",
-    "score": 13.971398,
+    "seededFrom": "s58",
+    "score": 13.963138,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 3.559726,
     "world": {
@@ -11621,6 +11737,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.22167694,
@@ -11743,8 +11861,8 @@
   },
   {
     "member": 59,
-    "seededFrom": "s60",
-    "score": 12.558713,
+    "seededFrom": "s59",
+    "score": 12.646842,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.708479,
     "world": {
@@ -11820,6 +11938,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.15889735,
@@ -11942,8 +12062,8 @@
   },
   {
     "member": 60,
-    "seededFrom": "s61",
-    "score": 9.978146,
+    "seededFrom": "s60",
+    "score": 9.794244,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.334043,
     "world": {
@@ -12019,6 +12139,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.28976747,
@@ -12142,8 +12264,8 @@
   },
   {
     "member": 61,
-    "seededFrom": "s62",
-    "score": 18.577243,
+    "seededFrom": "s61",
+    "score": 18.455647,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.708383,
     "world": {
@@ -12219,6 +12341,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.28714932,
@@ -12342,8 +12466,8 @@
   },
   {
     "member": 62,
-    "seededFrom": "s63",
-    "score": 13.956819,
+    "seededFrom": "s62",
+    "score": 13.817026,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.711745,
     "world": {
@@ -12417,6 +12541,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.23780361,
@@ -12541,8 +12667,8 @@
   },
   {
     "member": 63,
-    "seededFrom": "s64",
-    "score": 9.446290,
+    "seededFrom": "s63",
+    "score": 10.822610,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.425763,
     "world": {
@@ -12618,6 +12744,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.30536751,
@@ -12742,8 +12870,8 @@
   },
   {
     "member": 64,
-    "seededFrom": "s65",
-    "score": 11.977216,
+    "seededFrom": "s64",
+    "score": 11.827180,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.535503,
     "world": {
@@ -12817,6 +12945,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.32489368,
@@ -12939,8 +13069,8 @@
   },
   {
     "member": 65,
-    "seededFrom": "s66",
-    "score": 13.122731,
+    "seededFrom": "s65",
+    "score": 13.071755,
     "worstRow": "variance ratio 120d",
     "coverageWeight": 0.993322,
     "world": {
@@ -13016,6 +13146,8 @@
     "dayAfter": 0.18212000,
     "satBetaSd": 0.19500000,
     "satIdioBeta": 1.6000000,
+    "macroSpreadSd": 0.048000000,
+    "macroIvolPhi": 0.88500000,
     "earlyBreakDepth": 0.050000000,
     "earlyBreakSize": 0.045607017,
     "overshootRate": 0.21760339,

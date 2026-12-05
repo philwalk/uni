@@ -1,5 +1,15 @@
 ## v0.26.0 — unreleased
 
+**The macro members' noise.** Two world keys set the persistent measurement component of two members of the macro
+panel: `macroSpreadSd` (`-macrospreadsd`) is the innovation sd of the spread's, and `macroIvolPhi` (`-macroivolphi`)
+the persistence of the implied vol's, its stationary sd kept. Unset (0) each reads the panel's own constant (0.012 and
+0.97) and is bit-identical; both are inert with the panel off, add no draw and reach no price. The 0.26.0 sets carry
+0.048 and 0.885. The record's spread keeps 0.962 of itself over 20 sessions and its implied vol 0.771; the sets'
+pooled histories read 0.939 and 0.821 (`0.26.0-nasdaq`) and 0.930 and 0.812 (`0.26.0-sp500`) at the constants, the
+record at their 86th and 16th to 21st percentiles, and 0.966 and 0.772, 0.961 and 0.770 with the keys, the record
+between their 38th and 51st. A member's price path and every row outside the macro panel's are unchanged to the
+bit. Rust only.
+
 **The satellite residual's tie to its beta.** The world key `satIdioBeta` (`-satidiobeta`) multiplies the satellite
 leg's residual volatility by exp(k b - k^2 sd^2), b the beta state, sd `satBetaSd` and k this key, so years of high
 beta are years of high residual volatility and the residual's variance keeps its mean; no draw is added. 0, the
@@ -78,7 +88,7 @@ the pooled spread is taken from. Rust only.
 with `eraHalf` 6.66, `eraReact` 1.40 and `eraReactCap` 1.02, `dayAfter` 0.199) and seven dials stepped together on the
 set's excess over the floor (`volOfVol` x0.82, `volResp` x0.59, `drawdownVol` x4.43, `declineVol` x0.09, `leverage`
 x0.04, `noiseScale` x1.06, `drawdownCap` x0.064), each re-judged at those values, and the satellite's beta state
-(`satBetaSd` 0.195) with the residual's tie to it (`satIdioBeta` 1.6); the recipe of the same name is its
+(`satBetaSd` 0.195) with the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885); the recipe of the same name is its
 member 0, a typical member. Against `0.25.2-sp500` under the release rule the excess over the floor falls from 13.94
 to 5.61 and the set misses from six to none: the volatility's response on the whole window and on the modern
 stretch, and the absolute return's autocorrelation at one session under its value at two, now hold the record
@@ -94,7 +104,7 @@ reach the members: `drawdownCap` to 0.15 (the tightest cap a member holds), `dra
 day-after response (`dayAfter` 0.182) and nine dials stepped together on the set's excess over the floor with the
 decline's length held (`volOfVol` x0.68, `noiseScale` x1.03, `leverage` x1.84, `volResp` x1.64, `legBreakDepth`
 x0.91, `legBreakSize`, `legBreakBack` and `earlyBreakSize` x1.14, `depthMem` x0.88), each re-judged at those values
-and clear of the margin on both spreads, and the satellite's beta state (`satBetaSd` 0.195) with the residual's tie to it (`satIdioBeta` 1.6); the recipe of the same name is its member 0. The implied-vol member sits
+and clear of the margin on both spreads, and the satellite's beta state (`satBetaSd` 0.195) with the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885); the recipe of the same name is its member 0. The implied-vol member sits
 where VIX sits against the Nasdaq's realised volatility (`macro vol premium`: the record at the 65th percentile of
 the pooled histories). The absolute return's autocorrelation at one session now reads under its value at two, as
 the record's does (`abs return autocorr lag 1 less lag 2`: the record at the pool's 23rd percentile, outside the

@@ -318,7 +318,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.26.0 sets**, `0.26.0-sp500.json` (59 members) and `0.26.0-nasdaq.json` (66 members), are 0.25.2 sets' members with the volatility's response (all five mechanisms in the S&P's members, the day-after response in the Nasdaq's, the same values in every member) and the volatility dials stepped together on each set's excess over the floor, every member re-judged at those values and clear of the margin on both spreads, and with the satellite's beta state (`satBetaSd` 0.195) and the residual's tie to it (`satIdioBeta` 1.6) so that the satellite leg's beta and volatility ratio vary across a world's histories as the record's resamples do; the Nasdaq's members also carry the implied vol's own premium (`ivolPremium` 0.9492). In both, the volatility's response rows and the absolute return's autocorrelation by lag hold the record inside the pool, and no row has the record outside the pool's central 95% (the CHANGELOG has the rows given up). **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.26.0 sets**, `0.26.0-sp500.json` (59 members) and `0.26.0-nasdaq.json` (66 members), are 0.25.2 sets' members with the volatility's response (all five mechanisms in the S&P's members, the day-after response in the Nasdaq's, the same values in every member) and the volatility dials stepped together on each set's excess over the floor, every member re-judged at those values and clear of the margin on both spreads, and with the satellite's beta state (`satBetaSd` 0.195) and the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885), so that the satellite leg's beta and volatility ratio vary across a world's histories as the record's resamples do; the Nasdaq's members also carry the implied vol's own premium (`ivolPremium` 0.9492). In both, the volatility's response rows and the absolute return's autocorrelation by lag hold the record inside the pool, and no row has the record outside the pool's central 95% (the CHANGELOG has the rows given up). **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -1870,7 +1870,15 @@ How it is read:
   added. On the record (QQQ on SPY, 1999-03-10 on) the yearly log beta and the yearly log of residual over
   primary volatility have correlation 0.75 and slope 1.60; a world with the beta state alone reads 0.20, with
   the tie at 1.6, 0.68. Its key is written only while it and the beta state are on, after the beta state's
-  keys. 0 is off and bit-identical; inert at `-satbetasd` 0. Not searched | 0 (off) | | `-rangescale` | intra-bar high/low, sampled per
+  keys. 0 is off and bit-identical; inert at `-satbetasd` 0. Not searched | 0 (off) | | `-macrospreadsd` | THE MACRO
+  MEMBERS' NOISE: the innovation sd of the persistent measurement component the panel's spread carries (its
+  persistence 0.999 kept). The record's spread keeps 0.962 of itself over 20 sessions; a set's pooled histories
+  read 0.93 to 0.94 at the panel's constant and 0.96 to 0.97 at 0.048. Unset (0) reads the constant, 0.012, and
+  is bit-identical; inert with `-macro` 0; no draw added, nothing reaches a price; its key written only while
+  set, after the satellite's keys. Not searched | 0 (unset) | | `-macroivolphi` | the persistence of the implied
+  vol's measurement component, its stationary sd kept (the record's implied vol keeps 0.771 of itself over 20
+  sessions; pooled histories read 0.81 to 0.82 at the constant, 0.77 at 0.885). At least 0 and below 1; unset
+  (0) reads the constant, 0.97; inert with `-macro` 0. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
   session from the exact Brownian-bridge extremes at the session's own vol state re-levelled onto the
   world's realized volatility, times this dial — the range scales with the session's noise, not with
   \|return\|, which is what makes it detectably real (record corr(lnH/L, \|r\|) is only 0.70–0.72). Anchored
@@ -3172,12 +3180,13 @@ world.
 
 **`0.26.0-sp500`** is member 0 of the `0.26.0` S&P set, a typical member: a `0.25.2-sp500` member with the
 volatility's response (`-voltrack` 11.23, `-volrho` 0.908, `-infllink` 4.12, `-erasd` 0.404, `-dayafter` 0.199 and
-their companions), the set's seven stepped volatility dials and the satellite's beta state (`-satbetasd` 0.195) with the residual's tie (`-satidiobeta` 1.6). Pin the set `0.26.0-sp500` in place of
+their companions), the set's seven stepped volatility dials and the satellite's beta state (`-satbetasd` 0.195) with the residual's tie (`-satidiobeta` 1.6), and the macro members' noise (`-macrospreadsd` 0.048, `-macroivolphi` 0.885). Pin the set `0.26.0-sp500` in place of
 `0.25.2-sp500`.
 
 **`0.26.0-nasdaq`** is member 0 of the `0.26.0` Nasdaq set: the `0.25.2-nasdaq` recipe with the implied vol's
 own premium (`-ivolpremium` 0.9492), the day-after response (`-dayafter` 0.182), the set's nine stepped dials and the
-satellite's beta state (`-satbetasd` 0.195) with the residual's tie (`-satidiobeta` 1.6).
+satellite's beta state (`-satbetasd` 0.195) with the residual's tie (`-satidiobeta` 1.6), and the macro members' noise
+(`-macrospreadsd` 0.048, `-macroivolphi` 0.885).
 A client that reads the implied-vol member beside the Nasdaq's realised volatility pins the set `0.26.0-nasdaq` in
 place of `0.25.2-nasdaq`.
 
