@@ -1,4 +1,4 @@
-## v0.26.0 — unreleased
+## v0.26.0 — 2026-12-05
 
 **The macro members' noise.** Two world keys set the persistent measurement component of two members of the macro
 panel: `macroSpreadSd` (`-macrospreadsd`) is the innovation sd of the spread's, and `macroIvolPhi` (`-macroivolphi`)
