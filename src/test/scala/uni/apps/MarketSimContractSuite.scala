@@ -909,16 +909,44 @@ class MarketSimContractSuite extends FunSuite:
       carriedFile(s"$name.verdict.tsv").foreach(f => assert(f == text, s"$name: the carried verdict is not the file"))
   }
 
+  /** A member row's placement columns: reads pooled, the share at the admission level or over it,
+    * and the verdict. */
+  private def placementStands(r: Vector[String]): Boolean =
+    val at    = 9 + MarketSim.MemberMechanismColumns.length
+    val reads = r(at).toInt
+    val p     = r(at + 1).toDouble
+    reads > 0 && p >= 0.10 && p <= 1.0 && r(at + 2) == "PASS"
+
+  /** A member row's mechanism columns: at least the margin's fewest reads, the need `marginNeed` asks
+    * at that many, the pooled need under it and over the normal tail's, and the closest clause clear
+    * of both. */
+  private def mechanismMarginClears(r: Vector[String]): Boolean =
+    val reads = r(9).toInt
+    val (sds, need, pooled, pooledNeed) = (r(11).toDouble, r(12).toDouble, r(13).toDouble, r(14).toDouble)
+    reads >= MarketSim.MarginMinReads && math.abs(need - MarketSim.marginNeed(reads)) < 0.005 &&
+      pooledNeed < need && pooledNeed > 2.575 && sds >= need && pooled >= pooledNeed && r(15) == "PASS"
+
   test("every carried set has its member table, the repository's file, every member under three quarters") {
+    // and, where the table carries the mechanism margin and the placement, every member clear of
+    // its need and placed
     for (name, _) <- MarketSim.ReleaseSets do
       val text = MarketSim.releaseSetMembers(name).getOrElse(fail(s"$name: a carried set has a member table"))
       val rows = text.linesIterator.filterNot(_.startsWith("#")).map(_.split("\t", -1).toVector).toVector
-      assert(rows(0)(0) == "member" && rows(0).length == 9, name)
+      val mechanism = rows(0).length > 9
+      val placed = 9 + MarketSim.MemberMechanismColumns.length
+      val cols = if mechanism then placed + MarketSim.MemberPlacementColumns.length else 9
+      assert(rows(0)(0) == "member" && rows(0).length == cols, name)
+      assert(rows(0)(8) == "verdict", name)
+      assert(!mechanism || (rows(0).slice(9, placed) == MarketSim.MemberMechanismColumns &&
+                            rows(0).drop(placed) == MarketSim.MemberPlacementColumns), name)
+      assertEquals(mechanism, name.startsWith("0.26.0-"), name)
       val set = MarketSim.releaseSetText(name).getOrElse(fail(name))
       assertEquals(rows.length - 1, set.split("\"world\": \\{", -1).length - 1, name)
       rows.tail.zipWithIndex.foreach { (r, k) =>
-        assert(r.length == 9 && r(0) == k.toString && r(8) == "PASS", s"$name $k")
+        assert(r.length == cols && r(0) == k.toString && r(8) == "PASS", s"$name $k")
         assert(r(7).toDouble < 0.75, s"$name $k")
+        assert(!mechanism || mechanismMarginClears(r), s"$name $k")
+        assert(!mechanism || placementStands(r), s"$name $k")
       }
       carriedFile(s"$name.members.tsv").foreach(f => assert(f == text, s"$name: the carried member table is not the file"))
   }
@@ -1014,6 +1042,287 @@ class MarketSimContractSuite extends FunSuite:
     assertEquals(pair(got, "-declinevolattack"), Some(MarketSim.ef(0.8)))
     assertEquals(got.length, (b.length + absentOptional(b)) * 2,
       "nothing injected but the optional keys the body leaves out")
+  }
+
+  test("a carried set's digest is its file's text and nothing else") {
+    // the same on every call, its own for every set, moved by one byte; `-worldsetverdict` prints
+    // it as its first line, over the verdict table and the member table as carried, and
+    // `-worldsetdigest` prints the same
+    val digests = MarketSim.ReleaseSets.map { (name, _) =>
+      val text = MarketSim.releaseSetText(name).getOrElse(fail(name))
+      val d = MarketSim.releaseSetDigest(name).getOrElse(fail(s"$name: a carried set has a digest"))
+      assertEquals(MarketSim.releaseSetDigest(name), Some(d), name)
+      assertEquals(d, MarketSim.setFileDigest(text), name)
+      assert(d.length == 16 && d.forall(c => c.isDigit || (c >= 'a' && c <= 'f')), name)
+      assertNotEquals(d, MarketSim.setFileDigest(text.replaceFirst("\\{", "[")), name)
+      assertNotEquals(d, MarketSim.setFileDigest(text + " "), name)
+      val verdict = MarketSim.releaseSetVerdict(name).getOrElse(fail(name))
+      val members = MarketSim.releaseSetMembers(name).getOrElse(fail(name))
+      assertEquals(MarketSim.worldSetVerdictText(name), Some(s"# set file digest: $d\n$verdict$members"), name)
+      assertEquals(MarketSim.worldSetDigestLine(name), Some(s"$name\t$d\n"), name)
+      d
+    }
+    assertEquals(digests.distinct.length, digests.length)
+    assertEquals(MarketSim.setFileDigest(""), "cbf29ce484222325")
+    assertEquals(MarketSim.setFileDigest("a"), "af63dc4c8601ec8c")
+    assert(MarketSim.releaseSetDigest("no such set").isEmpty)
+    assert(MarketSim.worldSetVerdictText("no such set").isEmpty)
+    assert(MarketSim.worldSetDigestLine("no such set").isEmpty)
+  }
+
+  test("a clause row is the clause and its clearance") {
+    // the read's seed, the class, the gate, the clause, its reading, its interval and its
+    // clearance, an absent bound as `inf`
+    val c = MarketSim.GateClause("a gate", MarketSim.Clause.open("part", 1.25, 1.0, Double.PositiveInfinity),
+                                 MarketSim.GateClass.Mechanism)
+    assertEquals(MarketSim.clauseRow(7L, c), "7\tmechanism\ta gate\tpart\t1.25\t1\tinf\t0.25\n")
+  }
+
+  // THE VOLATILITY'S RESPONSE, THE SATELLITE'S BETA STATE AND THE MACRO MEMBERS' NOISE: the Rust
+  // twin's `contract_tests` of the same names.
+
+  private def recipeNamed(name: String): MarketSim.World =
+    MarketSim.Recipes.find(_._1 == name).map(_._2).getOrElse(fail(s"no recipe $name"))
+
+  /** a response mechanism's switch: its setter, its flag and the value set */
+  private type Switch = (MarketSim.WorldExt => MarketSim.WorldExt, String, Double)
+
+  /** the S&P recipe, the same with every response companion moved, and the five switches */
+  private def responseWorlds: (MarketSim.World, MarketSim.World, Vector[Switch]) =
+    val w = recipeNamed("0.25.2-sp500")
+    val inert = w.copy(ext = w.ext.copy(volTrackHalf = 10.0, volTrackFall = 0.5, inflLinkLow = 2.0, eraHalf = 5.0,
+                                        eraReact = 1.2, eraReactCap = 1.5))
+    val on: Vector[Switch] = Vector(
+      (_.copy(volTrack = 12.0), "-voltrack", 12.0), (_.copy(volRho = 0.9), "-volrho", 0.9),
+      (_.copy(inflLink = 3.9), "-infllink", 3.9), (_.copy(eraSd = 0.33), "-erasd", 0.33),
+      (_.copy(dayAfter = 0.19), "-dayafter", 0.19))
+    (w, inert, on)
+
+  test("the volatility's response is in the 0.26.0 recipes alone") {
+    // all five in 0.26.0-sp500, the day-after response alone in 0.26.0-nasdaq, off in every other
+    for (n, w, _) <- MarketSim.Recipes do
+      val four = Vector(w.ext.volTrack, w.ext.volRho, w.ext.inflLink, w.ext.eraSd)
+      assert(four.forall(x => (x > 0.0) == (n == "0.26.0-sp500")), n)
+      assertEquals(w.ext.dayAfter > 0.0, n.startsWith("0.26.0-"), n)
+  }
+
+  test("the volatility's response is five optional mechanisms") {
+    // companions inert while their mechanism is off; each mechanism on moves the path and the digest
+    // and leaves the price level's own path alone, the inflation link alone moving nothing
+    val (w, inert, switches) = responseWorlds
+    val base = MarketSim.simulate(w, 3, MarketSim.DefaultSeed)
+    assert(MarketSim.worldDomainRefusal(inert).isEmpty)
+    assert(sameBits(base.price, MarketSim.simulate(inert, 3, MarketSim.DefaultSeed).price))
+    assertEquals(MarketSim.worldJsonBody(w), MarketSim.worldJsonBody(inert))
+    assertEquals(MarketSim.worldDigest(w), MarketSim.worldDigest(inert))
+    val all = switches.foldLeft(inert) { case (acc, (set, flag, _)) =>
+      val on = inert.copy(ext = set(inert.ext))
+      assert(MarketSim.worldDomainRefusal(on).isEmpty, flag)
+      assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(w), flag)
+      val q = MarketSim.simulate(on, 3, MarketSim.DefaultSeed)
+      assert(q.price.forall(x => !x.isNaN && !x.isInfinite && x > 0.0), flag)
+      assertEquals(sameBits(q.price, base.price), flag == "-infllink", flag)
+      assert(sameBits(q.cpi, base.cpi), flag)
+      acc.copy(ext = set(acc.ext))
+    }
+    val q = MarketSim.simulate(all, 30, MarketSim.DefaultSeed)
+    assert(q.price.forall(x => !x.isNaN && !x.isInfinite && x > 0.0))
+    val unlinked = all.copy(ext = all.ext.copy(inflLink = 0.0))
+    assert(!sameBits(MarketSim.simulate(unlinked, 30, MarketSim.DefaultSeed).price, q.price))
+  }
+
+  test("the volatility's response keys load either way") {
+    // a member without them loads them off, a member with them loads them as written; values
+    // outside the domain are refused
+    val (w, inert, switches) = responseWorlds
+    val off = MarketSim.worldSetArgs(memberFile(MarketSim.worldJsonBody(w)), 0)
+    val all = switches.foldLeft(inert)((acc, s) => acc.copy(ext = s._1(acc.ext)))
+    switches.foreach((_, flag, _) => assertEquals(pair(off, flag), Some("0"), flag))
+    val b = MarketSim.worldJsonBody(all)
+    val got = MarketSim.worldSetArgs(memberFile(b), 0)
+    assertEquals(got.length, (b.length + absentOptional(b)) * 2)
+    val companions = Vector(("-voltrackhalf", 10.0), ("-voltrackfall", 0.5), ("-infllinklow", 2.0),
+                            ("-erahalf", 5.0), ("-erareact", 1.2), ("-erareactcap", 1.5))
+    for (flag, want) <- switches.map(s => (s._2, s._3)) ++ companions do
+      assertEquals(pair(got, flag), Some(MarketSim.ef(want)), flag)
+    val bad: Vector[MarketSim.WorldExt => MarketSim.WorldExt] = Vector(
+      _.copy(volTrack = -0.1), _.copy(volTrackHalf = 0.0), _.copy(volTrackFall = -0.1), _.copy(volRho = 0.96),
+      _.copy(inflLink = -1.0), _.copy(inflLinkLow = Double.NaN), _.copy(eraSd = -0.1), _.copy(eraHalf = 0.0),
+      _.copy(eraReact = -0.1), _.copy(eraReactCap = 0.0), _.copy(dayAfter = -0.1))
+    bad.foreach(f => assert(MarketSim.worldDomainRefusal(all.copy(ext = f(all.ext))).isDefined))
+  }
+
+  /** the Nasdaq recipe, which carries a satellite, with the beta state off */
+  private def satelliteWorld: MarketSim.World =
+    val w = recipeNamed("0.26.0-nasdaq")
+    assert(w.satBeta > 0.0)
+    w.copy(ext = w.ext.copy(satBetaSd = 0.0, satIdioBeta = 0.0))
+
+  test("the satellite's beta state is optional and moves the satellite alone") {
+    // in the 0.26.0 recipes alone, its half-life inert while it is off; on, the satellite's series
+    // moves and the primary's price does not, to the bit
+    for (n, w, _) <- MarketSim.Recipes do
+      assertEquals(w.ext.satBetaSd > 0.0, n.startsWith("0.26.0-"), n)
+      assert(w.ext.satBetaHalf == 3.0, n)
+    val w = satelliteWorld
+    val base = MarketSim.simulate(w, 3, MarketSim.DefaultSeed)
+    val inert = w.copy(ext = w.ext.copy(satBetaHalf = 7.0))
+    val q0 = MarketSim.simulate(inert, 3, MarketSim.DefaultSeed)
+    assert(sameBits(q0.price, base.price) && sameBits(q0.sat, base.sat))
+    assertEquals(MarketSim.worldJsonBody(w), MarketSim.worldJsonBody(inert))
+    assertEquals(MarketSim.worldDigest(w), MarketSim.worldDigest(inert))
+    val on = w.copy(ext = w.ext.copy(satBetaSd = 0.195))
+    assert(MarketSim.worldDomainRefusal(on).isEmpty)
+    assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(w))
+    val q = MarketSim.simulate(on, 3, MarketSim.DefaultSeed)
+    assert(sameBits(q.price, base.price))
+    assert(!sameBits(q.sat, base.sat))
+    assert(q.sat.forall(x => !x.isNaN && !x.isInfinite && x > 0.0))
+    val slower = on.copy(ext = on.ext.copy(satBetaHalf = 7.0))
+    assert(!sameBits(MarketSim.simulate(slower, 3, MarketSim.DefaultSeed).sat, q.sat))
+  }
+
+  test("the satellite residual's tie is optional and moves the satellite alone") {
+    // in the 0.26.0 recipes alone, inert while the beta state is off; on, the satellite's series
+    // moves and the primary's price does not, to the bit
+    for (n, w, _) <- MarketSim.Recipes do assertEquals(w.ext.satIdioBeta > 0.0, n.startsWith("0.26.0-"), n)
+    val w = satelliteWorld
+    val off = MarketSim.simulate(w, 3, MarketSim.DefaultSeed)
+    val inert = w.copy(ext = w.ext.copy(satIdioBeta = 1.6))
+    val q0 = MarketSim.simulate(inert, 3, MarketSim.DefaultSeed)
+    assert(sameBits(q0.price, off.price) && sameBits(q0.sat, off.sat))
+    assertEquals(MarketSim.worldJsonBody(w), MarketSim.worldJsonBody(inert))
+    assertEquals(MarketSim.worldDigest(w), MarketSim.worldDigest(inert))
+    val state = w.copy(ext = w.ext.copy(satBetaSd = 0.195))
+    val base = MarketSim.simulate(state, 3, MarketSim.DefaultSeed)
+    val on = state.copy(ext = state.ext.copy(satIdioBeta = 1.6))
+    assert(MarketSim.worldDomainRefusal(on).isEmpty)
+    assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(state))
+    val q = MarketSim.simulate(on, 3, MarketSim.DefaultSeed)
+    assert(sameBits(q.price, base.price))
+    assert(!sameBits(q.sat, base.sat))
+    assert(q.sat.forall(x => !x.isNaN && !x.isInfinite && x > 0.0))
+  }
+
+  test("the satellite residual's tie key loads either way") {
+    // written only while it and the beta state are on, after the beta state's keys; a member without
+    // it loads it off, a member with it as written; a negative or NaN value is refused
+    val state = satelliteWorld.copy(ext = satelliteWorld.ext.copy(satBetaSd = 0.195))
+    val on = state.copy(ext = state.ext.copy(satIdioBeta = 1.6))
+    val stateBody = MarketSim.worldJsonBody(state)
+    assert(!stateBody.exists(_.contains("\"satIdioBeta\"")))
+    val loaded = MarketSim.worldSetArgs(memberFile(stateBody), 0)
+    assertEquals(pair(loaded, "-satidiobeta"), Some("0"))
+    val b = MarketSim.worldJsonBody(on)
+    assertEquals(at(b, "satIdioBeta"), at(b, "satBetaSd") + 1)
+    val got = MarketSim.worldSetArgs(memberFile(b), 0)
+    assertEquals(got.length, (b.length + absentOptional(b)) * 2)
+    assertEquals(pair(got, "-satidiobeta"), Some(MarketSim.ef(1.6)))
+    for bad <- Vector(-0.1, Double.NaN) do
+      assert(MarketSim.worldDomainRefusal(on.copy(ext = on.ext.copy(satIdioBeta = bad))).isDefined)
+  }
+
+  test("the macro noise keys are optional and move their members alone") {
+    // set in the 0.26.0 recipes alone; unset it reads the panel's constants; set, the spread or the
+    // implied vol moves alone and the price does not, to the bit; inert and unwritten with the panel
+    // off; values outside the domain are refused
+    for (n, w, _) <- MarketSim.Recipes do
+      assertEquals(w.ext.macroSpreadSd > 0.0, n.startsWith("0.26.0-"), n)
+      assertEquals(w.ext.macroIvolPhi > 0.0, n.startsWith("0.26.0-"), n)
+    val s0 = satelliteWorld
+    val w = s0.copy(macroPanel = 1, ext = s0.ext.copy(macroSpreadSd = 0.0, macroIvolPhi = 0.0))
+    val base = MarketSim.simulate(w, 3, MarketSim.DefaultSeed)
+    val m = base.macroPanel.getOrElse(fail("a panel"))
+    val spread = w.copy(ext = w.ext.copy(macroSpreadSd = 0.048))
+    val q1 = MarketSim.simulate(spread, 3, MarketSim.DefaultSeed)
+    val n1 = q1.macroPanel.getOrElse(fail("a panel"))
+    assert(sameBits(q1.price, base.price) && sameBits(n1.ivol, m.ivol) && sameBits(n1.cond, m.cond) &&
+           !sameBits(n1.spread, m.spread))
+    val ivol = w.copy(ext = w.ext.copy(macroIvolPhi = 0.885))
+    val q2 = MarketSim.simulate(ivol, 3, MarketSim.DefaultSeed)
+    val n2 = q2.macroPanel.getOrElse(fail("a panel"))
+    assert(sameBits(q2.price, base.price) && sameBits(n2.spread, m.spread) && sameBits(n2.cond, m.cond) &&
+           !sameBits(n2.ivol, m.ivol))
+    assertNotEquals(MarketSim.worldDigest(spread), MarketSim.worldDigest(w))
+    assertNotEquals(MarketSim.worldDigest(ivol), MarketSim.worldDigest(w))
+    val off = spread.copy(macroPanel = 0, ext = spread.ext.copy(macroIvolPhi = 0.885))
+    val plain = w.copy(macroPanel = 0)
+    assertEquals(MarketSim.worldJsonBody(off), MarketSim.worldJsonBody(plain))
+    val bad: Vector[MarketSim.WorldExt => MarketSim.WorldExt] = Vector(
+      _.copy(macroSpreadSd = -0.1), _.copy(macroSpreadSd = Double.NaN), _.copy(macroIvolPhi = 1.0),
+      _.copy(macroIvolPhi = -0.1), _.copy(macroIvolPhi = Double.NaN))
+    bad.foreach(f => assert(MarketSim.worldDomainRefusal(w.copy(ext = f(w.ext))).isDefined))
+  }
+
+  test("the macro noise keys load either way") {
+    // written only while set, after the satellite's keys
+    val s0 = satelliteWorld
+    val w = s0.copy(macroPanel = 1, ext = s0.ext.copy(macroSpreadSd = 0.0, macroIvolPhi = 0.0))
+    val unset = MarketSim.worldJsonBody(w)
+    assert(!unset.exists(l => l.contains("\"macroSpreadSd\"") || l.contains("\"macroIvolPhi\"")))
+    val loaded = MarketSim.worldSetArgs(memberFile(unset), 0)
+    assertEquals(pair(loaded, "-macrospreadsd"), Some("0"))
+    assertEquals(pair(loaded, "-macroivolphi"), Some("0"))
+    val on = w.copy(ext = w.ext.copy(macroSpreadSd = 0.048, macroIvolPhi = 0.885))
+    val b = MarketSim.worldJsonBody(on)
+    assertEquals(at(b, "macroIvolPhi"), at(b, "macroSpreadSd") + 1)
+    val got = MarketSim.worldSetArgs(memberFile(b), 0)
+    assertEquals(got.length, (b.length + absentOptional(b)) * 2)
+    assertEquals(pair(got, "-macrospreadsd"), Some(MarketSim.ef(0.048)))
+    assertEquals(pair(got, "-macroivolphi"), Some(MarketSim.ef(0.885)))
+  }
+
+  test("the satellite's beta keys load either way") {
+    // written only while on, after `dayAfter`; a member without them loads them off (0, 3), a member
+    // with them as written; values outside the domain are refused, the half-life only while on
+    val w = satelliteWorld
+    val offBody = MarketSim.worldJsonBody(w)
+    assert(!offBody.exists(l => l.contains("\"satBetaSd\"") || l.contains("\"satBetaHalf\"")))
+    val off = MarketSim.worldSetArgs(memberFile(offBody), 0)
+    assertEquals(pair(off, "-satbetasd"), Some("0"))
+    assertEquals(pair(off, "-satbetahalf"), Some("3"))
+    val on = w.copy(ext = w.ext.copy(satBetaSd = 0.195, satBetaHalf = 4.0))
+    val b = MarketSim.worldJsonBody(on)
+    val day = at(b, "dayAfter")
+    assertEquals(at(b, "satBetaSd"), day + 1)
+    assertEquals(at(b, "satBetaHalf"), day + 2)
+    val got = MarketSim.worldSetArgs(memberFile(b), 0)
+    assertEquals(got.length, (b.length + absentOptional(b)) * 2)
+    assertEquals(pair(got, "-satbetasd"), Some(MarketSim.ef(0.195)))
+    assertEquals(pair(got, "-satbetahalf"), Some(MarketSim.ef(4.0)))
+    assert(MarketSim.worldDomainRefusal(w.copy(ext = w.ext.copy(satBetaHalf = 0.0))).isEmpty)
+    val bad: Vector[MarketSim.WorldExt => MarketSim.WorldExt] = Vector(
+      _.copy(satBetaSd = -0.1), _.copy(satBetaSd = Double.NaN), _.copy(satBetaHalf = 0.0),
+      _.copy(satBetaHalf = -1.0), _.copy(satBetaHalf = Double.NaN))
+    bad.foreach(f => assert(MarketSim.worldDomainRefusal(on.copy(ext = f(on.ext))).isDefined))
+  }
+
+  test("the implied vol's own premium levels the implied-vol member alone") {
+    // off in every recipe but 0.26.0-nasdaq, its key unwritten then; on, it scales the implied-vol
+    // member by its ratio to the broad market's premium wherever the floor does not bind, and moves
+    // the digest and nothing else; a negative value is refused
+    for (n, w, _) <- MarketSim.Recipes do assertEquals(w.ext.ivolPremium > 0.0, n == "0.26.0-nasdaq", n)
+    val off = MarketSim.Defaults.copy(macroPanel = 1)
+    assert(!MarketSim.worldJsonBody(off).exists(_.contains("ivolPremium")))
+    val on = off.copy(ext = off.ext.copy(ivolPremium = 0.9492))
+    assert(MarketSim.worldDomainRefusal(on).isEmpty)
+    assert(MarketSim.worldJsonBody(on).exists(_.contains("ivolPremium")))
+    assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(off))
+    val (p, q) = (MarketSim.simulate(off, 30, MarketSim.DefaultSeed), MarketSim.simulate(on, 30, MarketSim.DefaultSeed))
+    assert(sameBits(p.price, q.price), "the price path is untouched")
+    val (m, n) = (p.macroPanel.getOrElse(fail("a panel")), q.macroPanel.getOrElse(fail("a panel")))
+    assert(sameBits(m.spread, n.spread) && sameBits(m.cond, n.cond) && sameBits(m.slope, n.slope))
+    val ratio = 0.9492 / MarketSim.MacroK.VrpMult
+    val scaled = m.ivol.zip(n.ivol).count { (a, b) =>
+      if b > MarketSim.MacroK.IvolFloor then
+        assert(math.abs(b / a - ratio) < 1e-12, s"$a $b")
+        true
+      else
+        assert(a * ratio <= MarketSim.MacroK.IvolFloor * (1.0 + 1e-12))
+        false
+    }
+    assert(scaled > m.ivol.length / 2)
+    assert(MarketSim.worldDomainRefusal(on.copy(ext = on.ext.copy(ivolPremium = -0.1))).isDefined)
   }
 
   test("no realism band edge sits inside a fidelity target's own noise for the same statistic") {
@@ -1416,7 +1725,7 @@ class MarketSimContractSuite extends FunSuite:
     for (n, w, _) <- MarketSim.Recipes do
       assertEquals(w.sectors > 0,
                    Set("0.24.5-sp500", "0.24.5-nasdaq-basket", "0.24.6-nasdaq-basket", "0.24.6-sp500", "0.25.0-sp500",
-                       "0.25.1-sp500", "0.25.2-sp500").contains(n),
+                       "0.25.1-sp500", "0.25.2-sp500", "0.26.0-sp500").contains(n),
                    s"recipe $n")
     val chans = MarketSim.Defaults.copy(satBeta = 1.2, satIdio = 0.77, basket = 8, basketBeta = 1.56,
                                         basketSector = 1.1, basketIdio = 0.9, basketGaps = 6.0)

@@ -1,0 +1,94 @@
+# 0.26.0-sp500: each member's collapse reading (the realism band `no collapse`), from its own judge reads pooled.
+# The bound allows at most 0.5% of a member's 100-year histories a year whose log return is beyond the edge,
+# twice the record's worst year. A single read of 200 histories cannot show this: its 0.5% point is its
+# second-worst history, so two such histories in one read print FAIL, which a member well inside the bound
+# does in a few reads of a hundred.
+#   reads      the judge reads pooled, 200 histories each
+#   worstYear  the pooled reading the bound compares with the edge: the worst year of the history at the
+#              pool's 0.5% point, in log return
+#   allowed    the histories the bound allows beyond the edge in that pool
+#   beyond     the histories known to be beyond it (a floor: a read prints one history's value)
+#   share      beyond / allowed; a set's members are admitted under 0.75
+#
+# 0.26.0-sp500: each member's mechanism reading, from its own margin reads. Every clause of the mechanism class is read
+# on each of them, and its clearance is the reading's distance inside its bound. The margin asks the clause's mean
+# clearance to stand a need of sds clear (Student's t prediction: the next read outside the bound 0.5% of the time)
+# twice: by the member's own reads' sd and by the sd pooled over every member of the set, since one member's reads
+# estimate a spread poorly. A member passes on its reads together, not on any one of them.
+#   mechanismReads       the margin reads, 200 histories each
+#   mechanismClosest     the mechanism clause with the least room over either need
+#   mechanismSds         that clause's mean clearance in the member's own sds
+#   mechanismNeed        the sds the margin asks at that many reads
+#   mechanismPooledSds   the same mean clearance in the set's pooled sds
+#   mechanismPooledNeed  the sds the margin asks of it
+#   mechanismVerdict     PASS when every mechanism clause clears both needs
+# A check that reads a client's own ruler (the basket's pair correlation) is not in these reads.
+#
+# 0.26.0-sp500: each member's placement reading, from its own judge reads pooled. The placement asks whether the record
+# is a plausible history of the member: the record's joint distance from the member's histories, over the graded
+# rows, against the same distance for each of the member's own histories. A member is admitted when the share of
+# its histories at least as far out as the record is 0.10 or more. A single read of 200 histories estimates that
+# share coarsely, so a member near 0.10 fails single reads often while its pooled reading stands.
+#   placementReads    the judge reads pooled, 200 histories each
+#   placementP        the share of the member's pooled histories at least as far out as the record
+#   placementVerdict  PASS at 0.10 or more
+member	coverageWeight	edge	reads	worstYear	allowed	beyond	share	verdict	mechanismReads	mechanismClosest	mechanismSds	mechanismNeed	mechanismPooledSds	mechanismPooledNeed	mechanismVerdict	placementReads	placementP	placementVerdict
+0	0.453714	-2.06	16	-1.45	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.73	3.04	5.27	2.66	PASS	4	0.9650	PASS
+1	0.581316	-2.06	16	-1.56	16	3	0.19	PASS	16	valuation spread stationary from the first session	5.65	3.04	5.41	2.66	PASS	4	0.4694	PASS
+2	0.739975	-2.06	16	-1.37	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.87	3.04	5.11	2.66	PASS	4	0.6255	PASS
+3	0.471234	-2.06	40	-1.99	40	27	0.68	PASS	40	valuation spread stationary from the first session	6.05	2.74	5.26	2.61	PASS	4	0.9114	PASS
+4	1.82082	-2.06	16	-1.46	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.14	3.04	5.46	2.66	PASS	4	0.2634	PASS
+5	1.85664	-2.06	40	-1.53	40	2	0.05	PASS	40	valuation spread stationary from the first session	7.68	2.74	5.72	2.61	PASS	4	0.1461	PASS
+6	0.641879	-2.06	16	-1.65	16	5	0.31	PASS	40	valuation spread stationary from the first session	4.40	2.74	5.14	2.61	PASS	4	0.8639	PASS
+7	1.39069	-2.06	40	-1.77	40	14	0.35	PASS	40	valuation spread stationary from the first session	6.36	2.74	5.77	2.61	PASS	4	0.8951	PASS
+8	2.58521	-2.06	16	-1.60	16	1	0.06	PASS	40	valuation spread stationary from the first session	5.46	2.74	5.59	2.61	PASS	4	0.5905	PASS
+9	0.664116	-2.06	16	-1.38	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.15	3.04	5.39	2.66	PASS	4	0.8477	PASS
+10	0.666072	-2.06	16	-1.35	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.58	3.04	5.59	2.66	PASS	4	0.9213	PASS
+11	0.720806	-2.06	40	-1.92	40	22	0.55	PASS	40	valuation spread stationary from the first session	4.41	2.74	5.10	2.61	PASS	4	0.2072	PASS
+12	1.1341	-2.06	16	-1.45	16	0	0.00	PASS	16	valuation spread stationary from the first session	6.29	3.04	5.42	2.66	PASS	4	0.2385	PASS
+13	1.49667	-2.06	16	-1.35	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.13	3.04	5.48	2.66	PASS	4	0.6467	PASS
+14	1.3346	-2.06	16	-1.48	16	1	0.06	PASS	16	valuation spread stationary from the first session	8.02	3.04	5.62	2.66	PASS	4	0.1200	PASS
+15	0.456311	-2.06	16	-1.42	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.93	3.04	5.48	2.66	PASS	4	0.8689	PASS
+16	0.520579	-2.06	16	-1.39	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.72	3.04	5.53	2.66	PASS	4	0.8052	PASS
+17	1.08934	-2.06	40	-1.89	40	16	0.40	PASS	40	valuation spread stationary from the first session	4.72	2.74	5.05	2.61	PASS	4	0.2160	PASS
+18	0.577106	-2.06	16	-1.60	16	2	0.12	PASS	16	valuation spread stationary from the first session	4.73	3.04	4.97	2.66	PASS	4	0.5688	PASS
+19	0.473199	-2.06	40	-1.40	40	1	0.03	PASS	40	valuation spread stationary from the first session	4.36	2.74	5.51	2.61	PASS	4	0.9450	PASS
+20	0.93863	-2.06	16	-1.48	16	1	0.06	PASS	16	valuation spread stationary from the first session	6.54	3.04	5.28	2.66	PASS	4	0.9301	PASS
+21	0.898717	-2.06	16	-1.36	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.24	3.04	5.41	2.66	PASS	4	0.7890	PASS
+22	0.624102	-2.06	16	-1.53	16	3	0.19	PASS	16	valuation spread stationary from the first session	5.83	3.04	5.19	2.66	PASS	4	0.7066	PASS
+23	0.661377	-2.06	16	-1.53	16	0	0.00	PASS	40	valuation spread stationary from the first session	4.76	2.74	5.25	2.61	PASS	4	0.5150	PASS
+24	1.85995	-2.06	16	-1.58	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.38	3.04	5.76	2.66	PASS	4	0.9426	PASS
+25	0.584582	-2.06	16	-1.43	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.27	3.04	5.37	2.66	PASS	4	0.8127	PASS
+26	0.635147	-2.06	40	-1.98	40	29	0.72	PASS	40	valuation spread stationary from the first session	5.16	2.74	5.41	2.61	PASS	4	0.8439	PASS
+27	0.462383	-2.06	40	-1.96	40	26	0.65	PASS	40	valuation spread stationary from the first session	4.96	2.74	5.33	2.61	PASS	4	0.9738	PASS
+28	1.5506	-2.06	40	-1.91	40	27	0.68	PASS	40	valuation spread stationary from the first session	6.48	2.74	5.69	2.61	PASS	4	0.4345	PASS
+29	0.860186	-2.06	16	-1.31	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.35	3.04	5.05	2.66	PASS	4	0.9089	PASS
+30	1.16953	-2.06	16	-1.73	16	3	0.19	PASS	16	valuation spread stationary from the first session	4.74	3.04	5.27	2.66	PASS	4	0.8439	PASS
+31	3.56941	-2.06	16	-1.38	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.95	3.04	5.26	2.66	PASS	4	0.9251	PASS
+32	0.478174	-2.06	16	-1.42	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.27	3.04	5.14	2.66	PASS	4	0.5830	PASS
+33	2.51118	-2.06	16	-1.72	16	6	0.38	PASS	16	valuation spread stationary from the first session	5.77	3.04	5.61	2.66	PASS	4	0.2060	PASS
+34	0.655749	-2.06	16	-1.32	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.73	3.04	5.24	2.66	PASS	4	0.9775	PASS
+35	0.883018	-2.06	16	-1.47	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.10	3.04	5.36	2.66	PASS	4	0.9101	PASS
+36	1.70463	-2.06	16	-1.62	16	2	0.12	PASS	16	valuation spread stationary from the first session	5.95	3.04	5.58	2.66	PASS	4	0.5630	PASS
+37	1.09249	-2.06	16	-1.47	16	1	0.06	PASS	16	valuation spread stationary from the first session	5.26	3.04	5.45	2.66	PASS	4	0.9251	PASS
+38	0.654527	-2.06	16	-1.46	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.61	3.04	5.03	2.66	PASS	4	0.5169	PASS
+39	0.929433	-2.06	16	-1.52	16	1	0.06	PASS	16	valuation spread stationary from the first session	4.87	3.04	5.16	2.66	PASS	4	0.4894	PASS
+40	1.13436	-2.06	16	-1.41	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.09	3.04	5.55	2.66	PASS	4	0.9688	PASS
+41	1.21154	-2.06	16	-1.21	16	0	0.00	PASS	16	valuation spread stationary from the first session	8.37	3.04	5.86	2.66	PASS	4	0.9301	PASS
+42	0.784568	-2.06	40	-1.89	40	24	0.60	PASS	40	valuation spread stationary from the first session	4.56	2.74	5.36	2.61	PASS	4	0.2300	PASS
+43	0.730636	-2.06	16	-1.64	16	1	0.06	PASS	16	valuation spread stationary from the first session	6.24	3.04	5.38	2.66	PASS	4	0.1436	PASS
+44	0.596504	-2.06	16	-1.47	16	0	0.00	PASS	16	valuation spread stationary from the first session	7.99	3.04	5.79	2.66	PASS	4	0.9663	PASS
+45	0.648986	-2.06	16	-1.46	16	0	0.00	PASS	16	valuation spread stationary from the first session	6.14	3.04	5.56	2.66	PASS	4	0.5406	PASS
+46	0.5453	-2.06	16	-1.36	16	0	0.00	PASS	16	valuation spread stationary from the first session	5.36	3.04	5.42	2.66	PASS	4	0.8402	PASS
+47	0.51225	-2.06	16	-1.56	16	1	0.06	PASS	40	valuation spread stationary from the first session	4.68	2.74	5.48	2.61	PASS	4	0.8839	PASS
+48	0.758075	-2.06	40	-1.52	40	2	0.05	PASS	40	valuation spread stationary from the first session	4.39	2.74	5.28	2.61	PASS	4	0.4782	PASS
+49	1.5494	-2.06	16	-1.53	16	1	0.06	PASS	16	valuation spread stationary from the first session	6.58	3.04	5.33	2.66	PASS	4	0.2600	PASS
+50	0.820476	-2.06	16	-1.37	16	0	0.00	PASS	16	valuation spread stationary from the first session	4.71	3.04	4.89	2.66	PASS	4	0.8914	PASS
+51	0.544811	-2.06	16	-1.52	16	0	0.00	PASS	16	valuation spread stationary from the first session	6.57	3.04	5.47	2.66	PASS	4	0.2413	PASS
+52	1.10057	-2.06	40	-1.94	40	24	0.60	PASS	40	valuation spread stationary from the first session	6.14	2.74	5.54	2.61	PASS	4	0.3208	PASS
+53	1.88158	-2.06	16	-1.62	16	1	0.06	PASS	16	valuation spread stationary from the first session	8.60	3.04	5.82	2.66	PASS	4	0.4906	PASS
+54	0.644409	-2.06	40	-1.74	40	6	0.15	PASS	40	valuation spread stationary from the first session	6.04	2.74	5.47	2.61	PASS	4	0.6792	PASS
+55	0.543637	-2.06	40	-1.87	40	20	0.50	PASS	40	valuation spread stationary from the first session	7.19	2.74	5.70	2.61	PASS	4	0.9700	PASS
+56	1.06915	-2.06	16	-1.23	16	0	0.00	PASS	16	valuation spread stationary from the first session	8.59	3.04	5.70	2.66	PASS	4	0.9351	PASS
+57	0.577195	-2.06	40	-1.82	40	14	0.35	PASS	40	valuation spread stationary from the first session	5.19	2.74	5.32	2.61	PASS	4	0.9750	PASS
+58	0.948358	-2.06	40	-1.93	40	25	0.62	PASS	40	valuation spread stationary from the first session	5.27	2.74	5.55	2.61	PASS	4	0.4095	PASS

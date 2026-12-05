@@ -8,7 +8,7 @@ the persistence of the implied vol's, its stationary sd kept. Unset (0) each rea
 pooled histories read 0.939 and 0.821 (`0.26.0-nasdaq`) and 0.930 and 0.812 (`0.26.0-sp500`) at the constants, the
 record at their 86th and 16th to 21st percentiles, and 0.966 and 0.772, 0.961 and 0.770 with the keys, the record
 between their 38th and 51st. A member's price path and every row outside the macro panel's are unchanged to the
-bit. Rust only.
+bit. Both twins.
 
 **The satellite residual's tie to its beta.** The world key `satIdioBeta` (`-satidiobeta`) multiplies the satellite
 leg's residual volatility by exp(k b - k^2 sd^2), b the beta state, sd `satBetaSd` and k this key, so years of high
@@ -17,20 +17,20 @@ default, is off and bit-identical, and the key is inert while the beta state is 
 record's slope, 1.6. On the record (QQQ on SPY, 1999-03-10 on) the yearly log beta and the yearly log of residual
 over primary volatility move together, correlation 0.75 and slope 1.60; a world with the beta state alone reads
 0.20, with the tie 0.68. The pool's spread on `satellite vol ratio` widens by 26% in `0.26.0-nasdaq` and 30% in
-`0.26.0-sp500`. A member's price path and its rows outside the satellite's thirteen are unchanged to the bit. Rust
-only.
+`0.26.0-sp500`. A member's price path and its rows outside the satellite's thirteen are unchanged to the bit. Both
+twins.
 
 **A member's placement in the set's member table.** The member table `-worldsetverdict` prints for a 0.26.0 set
 carries three more columns after the mechanism columns: `placementReads`, `placementP` and `placementVerdict`, the
 member's judge reads pooled (200 histories each), the share of its pooled histories at least as far out as the
 record, and `PASS` at 0.10 or more. A member near 0.10 fails single reads often while its pooled reading stands, so
 a client that draws one world a member can read placement by member, as it reads realism and mechanism. The earlier
-sixteen columns and the 0.25.2 sets' tables are unchanged. Rust only.
+sixteen columns and the 0.25.2 sets' tables are unchanged. Both twins.
 
 **A carried set's digest.** `-worldsetdigest NAME` prints `NAME<TAB>DIGEST`, a 64-bit FNV-1a over the carried set
 file's bytes in sixteen hex digits, and `-worldsetverdict NAME` now begins with the line `# set file digest: DIGEST`.
 An unreleased name may be re-solved in place, which the name alone does not show; a released name's file never
-changes. `-worldsetdraw` and `-worldsetdump` print what they did. Rust only.
+changes. `-worldsetdraw` and `-worldsetdump` print what they did. Both twins.
 
 **The satellite's beta state.** The world key `satBetaSd` (`-satbetasd`) gives the satellite leg's beta a slow
 state: the beta is `satBeta` times exp(b - sd^2 / 2), b stationary with this sd and a half-life of `satBetaHalf`
@@ -40,7 +40,7 @@ successive one-year windows ranges 0.88 to 2.16 with sd 0.278, where a constant-
 alone; its year-to-year correlation is 0.79 (a half-life of 3.0 years) and the sd of its log 0.195. A constant beta
 makes `satellite beta` and `satellite vol ratio` read nearly the same on every history of a world: across one
 world's histories their spread was 0.3 to 0.4 and 0.6 of the record's own resampling spread, and with the state it is
-1.3 and 1.0. The price path and every row outside the satellite's thirteen are unchanged to the bit. Rust only.
+1.3 and 1.0. The price path and every row outside the satellite's thirteen are unchanged to the bit. Both twins.
 
 **The volatility's response, five optional mechanisms.** New world keys shape how a world's volatility answers
 its own price; each is off at 0 and bit-identical then; the 0.26.0 sets carry them (all five in `0.26.0-sp500`, `dayAfter` in
@@ -51,7 +51,7 @@ a run of falls. `volRho`: a fall raises the next session's volatility and a rise
 its own stream makes eras differ in how strongly volatility answers the price. `dayAfter`: the session after a
 large move is calmer, so the absolute return's autocorrelation at one session falls under its value at two, as
 the record's does (0.27 against 0.32, CRSP). Flags are the keys in lower case; the dials' table in
-`docs/MarketSimWorlds.md` gives each formula. Rust only.
+`docs/MarketSimWorlds.md` gives each formula. Both twins.
 
 **Six more ledger rows: the absolute return's autocorrelation by lag, and the response on the modern stretch.**
 `abs return autocorr lag 2`, `abs return autocorr lag 5` and `abs return autocorr lag 1 less lag 2` are Pearson's
@@ -63,7 +63,7 @@ response rows read on the sessions after 1999-03-10 alone, where the response is
 (1.142, -1.212 and 0.781 on CRSP against 0.679, -0.703 and 0.719; 0.868, -0.629 and 0.841 on the long tech record
 against 0.572, -0.291 and 0.698). All six are judged by where the record falls among the world's histories, print
 with the ledger rows and in `-historyrows`, and are graded by the search's ledger where a row table (`-ledger`)
-names them. Fixture `ledgerrows-2026-12-02.tsv`, the 44 earlier rows reproduced. Rust only (`market_sim`,
+names them. Fixture `ledgerrows-2026-12-02.tsv`, the 44 earlier rows reproduced. Both twins (`market_sim`,
 `record_bands -ledgerrows`).
 
 **The implied vol's own premium.** A world's implied-vol member (`macroIvol`) is its index's conditional volatility
@@ -71,7 +71,7 @@ times a premium. The world key `ivolPremium` (`-ivolpremium`) sets that premium 
 the broad market's 1.32 (VIX against CRSP) and every earlier recipe's output to the bit. A Nasdaq world needs its own:
 a client reads VIX beside the Nasdaq's realised volatility, and on that pair the premium is 0.95 (VIX against QQQ's
 forward 21-session realised volatility, 1999-03-10..2026-09-04), not 1.32. The Nasdaq row `macro vol premium` is now
-graded against that record (-0.0521 in logs). Rust only.
+graded against that record (-0.0521 in logs). Both twins.
 
 **The margin on both spreads, and a member's mechanism verdict in the set's member table.** A member of a set must
 now clear each bound's margin twice: by its own reads' spread, as before, and by the spread pooled over every
@@ -82,7 +82,7 @@ reading: `mechanismReads`, `mechanismClosest`, `mechanismSds`, `mechanismNeed`, 
 `mechanismPooledNeed` and `mechanismVerdict`. A client that draws one world a member can read mechanism by member,
 as it reads realism. The basket's pair-correlation check reads a client's ruler and stays with the client's read. Earlier
 sets' tables are unchanged. `-validate -seeds ... -clauserows FILE` writes every bound's clause on every read, which
-the pooled spread is taken from. Rust only.
+the pooled spread is taken from. Both twins.
 
 **The S&P set `0.26.0-sp500`.** 59 members: the members of `0.25.2-sp500` with the volatility's response in each (`volTrack` 11.23 with `volTrackFall` 0.033, `volRho` 0.908, `inflLink` 4.12 with `inflLinkLow` 1.39, `eraSd` 0.404
 with `eraHalf` 6.66, `eraReact` 1.40 and `eraReactCap` 1.02, `dayAfter` 0.199) and seven dials stepped together on the
@@ -98,7 +98,7 @@ edge pts/yr`, `vol loading on rises, modern`), centre `OFF` on 13, `WIDE` on 1. 
 median (16.6 in `0.25.2-sp500`). No member is over 0.72 of the collapse allowance; every member clears the mechanism
 margin on both spreads, the least room 4.61 own sds against a need of 3.04. The searched ranges now
 reach the members: `drawdownCap` to 0.15 (the tightest cap a member holds), `drawdownVol` to 14 and `leverage` to 0.22. Carried in the binary with its verdict and member tables;
-`0.25.2-sp500` stays carried. Rust only.
+`0.25.2-sp500` stays carried. Both twins.
 
 **The Nasdaq set `0.26.0-nasdaq`.** 66 members: members of `0.25.2-nasdaq`, each with `ivolPremium` 0.9492, the
 day-after response (`dayAfter` 0.182) and nine dials stepped together on the set's excess over the floor with the
@@ -113,7 +113,7 @@ doubling months %` (the record at the 84th percentile, 69th before). The verdict
 on 5 (`decline length p50 y long`, `tips vol per duration`, `vol-exit spells a century`, `vol doubling months %`,
 `run-up vol ratio`), centre `OFF` on 5, `WIDE` on 2. No member is over 0.70 of the collapse allowance; the least
 mechanism room is 3.23 own sds against a need of 2.74 and 2.65 pooled against 2.61. Carried in the binary with its
-verdict and member tables (`-worldset`, `-worldsetverdict`, `-worldsetrun`); `0.25.2-nasdaq` stays carried. Rust only.
+verdict and member tables (`-worldset`, `-worldsetverdict`, `-worldsetrun`); `0.25.2-nasdaq` stays carried. Both twins.
 
 **The volatility's response is three ledger rows.** `vol loading on falls` and `vol loading on rises` are the
 coefficients of the recent falls and the recent rises (exponential averages of the daily log return's two halves,
@@ -124,7 +124,7 @@ under its 252-session high with the mean absolute return of the last 63 sessions
 volatility-state window (0.572, -0.291 and 0.698 on the long tech record, 0.679, -0.703 and 0.719 on CRSP, both
 1954-2026) and on each history, and judged by where the record falls among the world's histories. The rows print
 with the ledger rows and in `-historyrows`, and the search's ledger grades them: a row table (`-ledger`) has to name
-them. Fixture `ledgerrows-2026-11-29.tsv`, the 41 earlier rows reproduced. Rust only (`market_sim`,
+them. Fixture `ledgerrows-2026-11-29.tsv`, the 41 earlier rows reproduced. Both twins (`market_sim`,
 `market_sim_search`, `record_bands -ledgerrows`).
 
 ## v0.25.2 — 2026-11-28

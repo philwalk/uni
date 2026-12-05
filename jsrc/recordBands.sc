@@ -138,7 +138,10 @@ object RecordBands {
     "              resamples (`ledgerResamples`) and a joint band per family (`LedgerFamilies`) at -joint",
     "              (default 0.05); then the one-day reversion (`ledgerLag1Of`) on the window's sessions",
     "              after the lag cut (`UnlagCut`) alone, its own resamples and band, and the downside gap",
-    "              (`ledgerGapOf`) on the same sessions, likewise",
+    "              (`ledgerGapOf`) on the same sessions, likewise; then the volatility's response",
+    "              (`ledgerResponseOf`) and the absolute return's autocorrelation by lag",
+    "              (`ledgerShapeOf`) on the window, and the response again on the sessions after",
+    "              the lag cut",
     "-basket       THE BASKET RULER for `-basketruler` (`basketRulerTsv`): -closes WIDE.csv is one row a",
     "              session, `date`, the index's column named by its ticker, then one column per name,",
     "              a name's cell empty before its listing (adjusted closes, dividends reinvested);",
@@ -1211,6 +1214,33 @@ object RecordBands {
         println(f"$set%s\t${MarketSim.LedgerRows(k)}%s\t$series%s\t$window%s\t${days.length}%d\t$resamples%d\t${record(k)}%.6f\t" +
                 qs.mkString("\t") + f"\t$c%.6f\t$lo%.6f\t$hi%.6f")
     printLag1Row(set, series, inWindow, resamples, seed, joint)
+    printResponseFamilies(set, series, window, days.map(_.logRet).toArray, inWindow, resamples, seed, joint)
+
+  /** The response's and the autocorrelation's rows (`-ledgerrows`): `ledgerResponseOf` and
+    * `ledgerShapeOf` on the window's daily log returns `r`, then `ledgerResponseOf` on the window's
+    * sessions after `UnlagCut`. */
+  def printResponseFamilies(set: String, series: String, window: String, r: Array[Double],
+                            inWindow: Vector[StateSession], resamples: Int, seed: Long, joint: Double)(
+      using run: Run): Unit =
+    printThreeRows(set, series, window, MarketSim.LedgerResponseRows, r.length, MarketSim.ledgerResponseOf(r),
+                   MarketSim.ledgerResponseResamples(r, resamples, seed, run.block), joint)
+    printThreeRows(set, series, window, MarketSim.LedgerShapeRows, r.length, MarketSim.ledgerShapeOf(r),
+                   MarketSim.ledgerShapeResamples(r, resamples, seed, run.block), joint)
+    val after = inWindow.filter(_.date > MarketSim.UnlagCut)
+    val ra = after.map(_.logRet).toArray
+    printThreeRows(set, series, s"${after.head.date}..${after.last.date}", MarketSim.LedgerModernRows, ra.length,
+                   MarketSim.ledgerResponseOf(ra), MarketSim.ledgerResponseResamples(ra, resamples, seed, run.block),
+                   joint)
+
+  /** Three rows of one family (`-ledgerrows`), `LedgerRows(first until first + 3)`: the record's
+    * readings, their resamples and joint band over `n` sessions. */
+  def printThreeRows(set: String, series: String, window: String, first: Int, n: Int, record: Vector[Double],
+                     reads: Vector[Vector[Double]], joint: Double)(using run: Run): Unit =
+    val (c, edges) = MarketSim.recordBandJoint(reads, Vector(0, 1, 2), joint)
+    for (k, (lo, hi)) <- edges.indices.zip(edges) do
+      val qs = bandQuantiles(record(k), reads.map(_(k)))
+      println(f"$set%s\t${MarketSim.LedgerRows(first + k)}%s\t$series%s\t$window%s\t$n%d\t${reads.length}%d\t" +
+              f"${record(k)}%.6f\t" + qs.mkString("\t") + f"\t$c%.6f\t$lo%.6f\t$hi%.6f")
 
   /** The one-day reversion's row (`-ledgerrows`): the window's sessions after `UnlagCut` alone,
     * where the record has no lag, their lag-1 (`ledgerLag1Of`), its resamples and band; then the

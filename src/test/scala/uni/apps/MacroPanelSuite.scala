@@ -207,7 +207,10 @@ class MacroPanelSuite extends FunSuite:
     for (set, a, ref) <- Vector(("sp500", MarketSim.SP500Anchors, "CRSP"), ("nasdaq", MarketSim.NasdaqAnchors, "QQQ")) do
       val rec = MarketSim.macroPlacementRows(a).map(r => r._1 -> r._4).toMap
       assertEqualsDouble(rec("macro inversion share"), at4(value(rs, "shared", "T10Y2Y", "slope", "invShare")), 1e-12)
-      assertEqualsDouble(rec("macro vol premium"), at4(value(rs, "shared", "VIXCLS/CRSP", "ivol", "vrp")), 1e-12)
+      // the vol premium against the set's own index: VIX over QQQ's forward realized vol for the Nasdaq
+      val vrp = if set == "nasdaq" then value(rs, set, s"VIXCLS/$ref", "ivol", "vrp")
+                else value(rs, "shared", "VIXCLS/CRSP", "ivol", "vrp")
+      assertEqualsDouble(rec("macro vol premium"), at4(vrp), 1e-12)
       assertEqualsDouble(rec("macro spread persistence"), at4(value(rs, "shared", "BAA10Y", "spread", "ac20")), 1e-12)
       assertEqualsDouble(rec("macro cond persistence"), at4(value(rs, "shared", "NFCILEVERAGE", "cond", "ac4")), 1e-12)
       assertEqualsDouble(rec("macro ivol persistence"), at4(value(rs, "shared", "VIXCLS", "ivol", "ac20")), 1e-12)

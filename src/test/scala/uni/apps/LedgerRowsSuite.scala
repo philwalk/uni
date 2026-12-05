@@ -3,7 +3,7 @@ package uni.apps
 import munit.FunSuite
 import uni.*
 
-/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-11-27.tsv`): the shipped records are the
+/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-12-02.tsv`): the shipped records are the
   * fixture's, and the state profile's reader places spikes by their state.  The Rust twin carries
   * the same checks in `ledger_row_tests`, against the same file. */
 class LedgerRowsSuite extends FunSuite:
@@ -20,7 +20,7 @@ class LedgerRowsSuite extends FunSuite:
   def bits(x: Double): Long = java.lang.Double.doubleToRawLongBits(x)
 
   test("the shipped records are the fixture's") {
-    val rows = fixture("ledgerrows-2026-11-27.tsv")
+    val rows = fixture("ledgerrows-2026-12-02.tsv")
     assume(rows.nonEmpty, "fixture not present in this tree (source tarball?)")
     val head = rows.head
     def col(name: String): Int =
@@ -45,6 +45,48 @@ class LedgerRowsSuite extends FunSuite:
           assertEquals(bits(b.jointC), bits(num(ci)))
           assertEquals((bits(b.joint._1), bits(b.joint._2)), (bits(num(li)), bits(num(hi))))
         }
+  }
+
+  /** The built series both definition tests read. */
+  private def builtSeries: Array[Double] =
+    Array.tabulate(3000) { i =>
+      val x = i.toDouble
+      0.01 * math.sin(x * 0.37) * (1.0 + 0.5 * math.sin(x * 0.011)) + 0.002 * math.cos(x * 1.3) -
+        (if i % 397 == 0 then 0.03 else 0.0)
+    }
+
+  // The autocorrelation by lag against an independent reading of the same definitions on a built
+  // series, no reading on a series under a year, and the modern response read on each path's last
+  // sessions.
+  test("the autocorrelation by lag reads its definitions") {
+    val r    = builtSeries
+    val got  = MarketSim.ledgerShapeOf(r)
+    val want = Vector(0.24388399068648076, -0.2036564308353906, 0.43283279413920545)
+    got.zip(want).foreach((g, w) => assert(math.abs(g - w) < 1e-9, s"$got"))
+    assert(MarketSim.ledgerShapeOf(r.take(200)).forall(_.isNaN))
+    val a   = MarketSim.anchorsNamed("sp500")
+    val rec = MarketSim.ledgerRecords(a).getOrElse(fail("records"))
+    val w   = MarketSim.namedWorld("0.25.0-sp500").getOrElse(fail("recipe"))._1
+    val sims = MarketSim.simPaths(MarketSim.verdictWorld(a, w), 2, 100, 11)
+    val h    = MarketSim.ledgerHistories(a, sims)
+    for (p, j) <- sims.zipWithIndex do
+      val rp    = MarketSim.dailyReturns(p.price)
+      val wantM = MarketSim.ledgerResponseOf(rp.drop(rp.length - rec.lag1Sessions))
+      for k <- 0 until 3 do
+        val row = h(MarketSim.LedgerModernRows + k)
+        assertEquals(row.horizon, 27)
+        assertEquals(bits(row.reads(j)), bits(wantM(k)), row.name)
+        assert(h(MarketSim.LedgerShapeRows + k).reads(j).isFinite)
+  }
+
+  // The volatility's response against an independent reading of the same definitions on a built
+  // series, and no reading on a series too short for its warm-up.
+  test("the volatility's response reads its definitions") {
+    val r    = builtSeries
+    val got  = MarketSim.ledgerResponseOf(r)
+    val want = Vector(0.42371790629013834, 0.7605868777599429, 0.023201454326446228)
+    got.zip(want).foreach((g, w) => assert(math.abs(g - w) < 1e-7, s"$got"))
+    assert(MarketSim.ledgerResponseOf(r.take(300)).forall(_.isNaN))
   }
 
   // The downside gap is the falling sessions' root mean square less the rising sessions',

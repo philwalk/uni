@@ -362,6 +362,8 @@ object MarketSim:
     "              ;   whose reads share a path (path k runs at seed + 7919 k) are refused",
     "-historyrows F ; with -validate, write every placed row's reading on each history, then the",
     "              ;   ledger rows', and the placement's units (pooled over the reads under -seeds)",
+    "-clauserows F ; with -seeds, write every read's bound clauses, a line each: the seed, the class,",
+    "              ;   the gate, the clause, its reading, its interval and its clearance",
     "-record F     ; override the graded rows' records from F (row<TAB>value a line, # comments):",
     "              ;   a synthetic record from a designed world, placed and scored as the real one",
     "-noise        ; per-target sampling error: the spread of single histories at each anchor's",
@@ -381,11 +383,15 @@ object MarketSim:
     "              ;   dials are not exactly this binary's -- an omitted dial would take the",
     "              ;   shipped default and be a different world under a member's name.  F is",
     "              ;   also the NAME of a set this release carries (0.25.2-sp500,",
-    "              ;   0.25.2-nasdaq): the name reads the carried set whatever the working",
-    "              ;   directory holds, and selects its anchors",
+    "              ;   0.25.2-nasdaq, 0.26.0-sp500, 0.26.0-nasdaq): the name reads the",
+    "              ;   carried set whatever the working directory holds, and selects its",
+    "              ;   anchors",
     "-worldindex K ; which member of -worldset's file, by its own `member` number; default 0",
     "-worldsetdump NAME ; print a carried set's file and nothing else",
-    "-worldsetverdict NAME ; print a carried set's verdict table, then its member table, and nothing else",
+    "-worldsetverdict NAME ; print a carried set's file digest as a comment line, its verdict table,",
+    "              ;   then its member table, and nothing else",
+    "-worldsetdigest NAME ; print a carried set's name and its file's digest (FNV-1a, sixteen hex",
+    "              ;   digits) and nothing else",
     "-worldsetdraw F N [BASE] ; print a draw of N worlds from the set F (a carried name or a file)",
     "              ;   and nothing else: one line a world (draw, member, seed, coverageWeight),",
     "              ;   members' shares by coverageWeight, seeds from BASE (default 1); each line",
@@ -482,6 +488,10 @@ object MarketSim:
     "              ;   consuming no draws; anchored 1.2 on SPY-QQQ 1999-2026",
     "-satidio X    ; the leg's idiosyncratic vol as a FRACTION of the primary's realized vol",
     "              ;   (anchored 0.77 = corr 0.853 on SPY-QQQ; holds at any world's volatility)",
+    "-satbetasd S  ; THE SATELLITE'S BETA STATE: the leg's beta times exp(b - S^2/2), b a slow state of",
+    "              ;   sd S, half-life -satbetahalf Y years (default 3), on its own stream.  0 = off",
+    "-satidiobeta K ; THE RESIDUAL'S TIE: the leg's idio vol times exp(K b - K^2 S^2), its variance's",
+    "              ;   mean kept.  0 = off; inert while -satbetasd is 0",
     "-jointemit P  ; dev tap: per-path logPrice/logSat TSVs (no sidecar) for grading the leg",
     "              ;   against test-data/equity-anchors/joint-coupling-2026-10-03.tsv",
     "-rangescale X ; INTRA-BAR RANGE: high/low sampled per session from the exact Brownian-",
@@ -630,6 +640,24 @@ object MarketSim:
     "-depthmemstd Q ; the power, 0 to 1, of the path's own volatility the depth is read in (default 0)",
     "-depthmemguard A ; -depthmemguardend B ; the memory fades out between the log gaps A and B (default 0, 0: no guard)",
     "-depthmemnorm N ; the power, 0 to 1, of the path's mean memory the factor is divided by (default 0)",
+    "-voltrack K   ; THE VOLATILITY'S RESPONSE, TRACK: the log vol is its own state plus L x clamp(K X,",
+    "              ;   -1.5, -voltrackfall F), X the decayed sum (half-life -voltrackhalf H sessions,",
+    "              ;   default 21) of minus the diffusive return; F (default 0) opens the fall side.",
+    "              ;   0 = off, bit-identical",
+    "-volrho R     ; THE CORRELATION: the vol state's shock leans -min(R L, 0.95) on the previous",
+    "              ;   session's standardized return, its variance kept.  0 to 0.95; 0 = off",
+    "-infllink P   ; THE INFLATION LINK: L = clamp(1 - (I - -infllinklow B) / P, 0, 1.2), I a slow",
+    "              ;   average of the yearly CPI change in percent (B default 1.5).  0 = off (L = 1)",
+    "-erasd S      ; THE ERA STATE: a slow state of sd S, half-life -erahalf Y years (default 15), on",
+    "              ;   its own stream, scales L and, at -erareact K (default 0) under -erareactcap C",
+    "              ;   (default 1), the vol of vol and the drawdown gap.  0 = off, bit-identical",
+    "-dayafter D   ; THE DAY AFTER: the diffusive noise times exp(-D (|u| - 0.7979)), u the previous",
+    "              ;   session's standardized return.  0 = off, bit-identical",
+    "-ivolpremium M ; THE IMPLIED VOL'S OWN PREMIUM: the implied-vol member over forward realized vol,",
+    "              ;   a multiple; 0 = the broad market's 1.32, bit-identical",
+    "-macrospreadsd S ; THE MACRO MEMBERS' NOISE: the spread's measurement innovation sd (0 = 0.012)",
+    "-macroivolphi P ; the implied vol's measurement persistence, its stationary sd kept, at least 0",
+    "              ;   and below 1 (0 = 0.97); both inert with the panel off",
     "-stressadapt M ; the equity spiral's SCALE speed: the EWMA weight on ret^2 that standardizes",
     "              ;   the decline the spiral's stress index reads.  0.005, a ~140-session memory,",
     "              ;   reads a persistently volatile stretch as continuous stress; faster lets the",
@@ -1760,6 +1788,12 @@ object MarketSim:
                             // above 0 and `noiseSkew` is (0 is bit-identical); the bear state then runs whether or not
                             // its own dials are on.
                             skewBearCut: Double = 0.0,
+                            // THE IMPLIED VOL'S OWN PREMIUM: the implied-vol member over the world's own
+                            // forward realized vol, as a multiple; 0 = the broad market's (`MacroK.VrpMult`),
+                            // bit-identical.  The record's implied vol is the broad market's, so against a more
+                            // volatile index it stands lower: the Nasdaq's reads e^-0.0521 against QQQ where the
+                            // broad market's reads e^0.271.  Moves the member's level only; no draw, no price.
+                            ivolPremium: Double = 0.0,
                             // THE DEPTH MEMORY: the linear vol answer's factor multiplied by
                             // (1 + depthMem * S) / (1 + depthMem * M)^depthMemNorm.  S is an EWMA, half-life
                             // `depthMemHalf` years, of the remembered depth g * (g / DepthMemRef)^(depthMemPower - 1),
@@ -1777,6 +1811,61 @@ object MarketSim:
                             depthMem: Double = 0.0, depthMemHalf: Double = 0.5, depthMemPower: Double = 1.0,
                             depthMemStd: Double = 0.0, depthMemGuard: Double = 0.0, depthMemGuardEnd: Double = 0.0,
                             depthMemNorm: Double = 0.0,
+                            // THE VOLATILITY'S RESPONSE, five mechanisms on the diffusive vol state, each off
+                            // at 0 and bit-identical then.
+                            // THE TRACK (`volTrack`): the log vol is its own autoregressive state plus
+                            // L * clamp(volTrack * X, -VolTrackFloor, volTrackFall), held at most `volTrackFall`.
+                            // X is the decayed sum (half-life `volTrackHalf` sessions) of minus the diffusive
+                            // return, L the link below.  Volatility then falls through a run of rises and, with
+                            // the fall side open, rises through a run of falls; at `volTrackFall` 0 the fall
+                            // side is shut.
+                            // THE CORRELATION (`volRho`): the vol state's own shock is sqrt(1 - r^2) z - r u, u
+                            // the previous session's diffusive return in units of its sd (clamped at 4) and
+                            // r = min(volRho * L, VolRhoMax): a fall raises the next session's volatility and a
+                            // rise lowers it, the shock's variance unchanged.
+                            // THE INFLATION LINK (`inflLink`): L = clamp(1 - (I - inflLinkLow) / inflLink, 0,
+                            // 1.2), I a slow average of the absolute yearly change of the price level in percent,
+                            // so the response is whole in quiet inflation and fades as inflation rises `inflLink`
+                            // points above `inflLinkLow`.  L is 1 while the link is off.
+                            // THE ERA STATE (`eraSd`): a stationary state S of sd `eraSd` and half-life `eraHalf`
+                            // years on its own stream, read clamped at two sds.  L is multiplied by
+                            // min(exp(S - eraSd^2 / 2), 3); the vol of vol and the gap `drawdownVol` reads,
+                            // beneath its ceiling, by min(exp(eraReact * S - eraReact^2 eraSd^2 / 2),
+                            // eraReactCap).  Eras then differ in how strongly volatility answers the price; at
+                            // `eraReactCap` 1 the state only quietens.
+                            // THE DAY AFTER (`dayAfter`): the session's diffusive noise is multiplied by
+                            // exp(-dayAfter * (|u| - DayAfterMean)), so the session after a large move is calmer
+                            // and the one after a small move livelier: the absolute return's autocorrelation at
+                            // one session falls under its value at two, as the record's does.
+                            // The track, the correlation and the day after consume no draw; the era state draws
+                            // its own stream only.
+                            volTrack: Double = 0.0, volTrackHalf: Double = 21.0, volTrackFall: Double = 0.0,
+                            volRho: Double = 0.0, inflLink: Double = 0.0, inflLinkLow: Double = 1.5,
+                            eraSd: Double = 0.0, eraHalf: Double = 15.0, eraReact: Double = 0.0,
+                            eraReactCap: Double = 1.0, dayAfter: Double = 0.0,
+                            // THE SATELLITE'S BETA STATE (`satBetaSd`): the leg's beta is `satBeta` times
+                            // exp(b - satBetaSd^2 / 2), b a stationary autoregressive state of sd `satBetaSd`
+                            // and half-life `satBetaHalf` years, stepped each session on its own stream and
+                            // started from its stationary law, so the beta's mean is `satBeta` and stretches of
+                            // years differ in it.  On the record (QQQ on SPY, 1999-03-10 on) the beta over
+                            // successive one-year windows has sd 0.278 where a constant-beta leg reads 0.065
+                            // from sampling alone, its log's sd 0.195 and its half-life 3.0 years.  0 is off and
+                            // bit-identical; the half-life is inert then, and the state is read only while the
+                            // satellite is on.
+                            satBetaSd: Double = 0.0, satBetaHalf: Double = 3.0,
+                            // THE RESIDUAL'S TIE TO THE BETA STATE (`satIdioBeta`): the satellite's residual
+                            // volatility is multiplied by exp(k b - k^2 satBetaSd^2), b the beta state and k
+                            // this dial, so the residual's variance keeps its mean and years of high beta are
+                            // years of high residual volatility.  No draw is added.  0 is off and bit-identical;
+                            // inert while the beta state is off.
+                            satIdioBeta: Double = 0.0,
+                            // THE MACRO MEMBERS' NOISE.  Each noisy member of the macro panel carries a
+                            // persistent measurement component, an AR(1).  `macroSpreadSd` is the innovation sd
+                            // of the spread's (its persistence 0.999 kept); `macroIvolPhi` is the persistence of
+                            // the implied vol's, its stationary sd kept.  Each 0 is unset and reads the panel's
+                            // own constant (0.012 and 0.97), bit-identical; inert while the panel is off; no draw
+                            // is added and nothing reaches a price.
+                            macroSpreadSd: Double = 0.0, macroIvolPhi: Double = 0.0,
                             // THE BREAKEVEN PREMIUM (item 60): the sd per sqrt-year, decimal, of the
                             // innovation of the premium the market's ten-year breakeven carries over its
                             // inflation expectation, an OU state reverting at `BrkRevert` on its own
@@ -3106,9 +3195,78 @@ object MarketSim:
                                       depthMemNorm = 0.084)),
             "nasdaq"))
 
+  /** THE 0.26.0 RECIPES: each member 0 of its 0.26.0 set.
+    *
+    * `0.26.0-sp500` (2026-12-03): a typical member of the set, which is the `0.25.2-sp500` set's
+    * members with the volatility's response (`volTrack`, `volRho`, `inflLink`, `eraSd` and
+    * `dayAfter` with their companions, the same in every member) and seven dials stepped together on
+    * the set's excess over the floor, the satellite's beta state (`satBetaSd`) with the residual's tie
+    * to it (`satIdioBeta`), and the macro members' noise (`macroSpreadSd`, `macroIvolPhi`).
+    *
+    * `0.26.0-nasdaq` (2026-12-03): the `0.25.2-nasdaq` recipe with the implied vol's own premium
+    * (`ivolPremium` 0.9492, VIX against QQQ's forward 21-session realised volatility), the day-after
+    * response (`dayAfter`) and nine dials stepped together on the set's excess over the floor with
+    * the decline's length held, the satellite's beta state with the residual's tie, and the macro
+    * members' noise, as every member of its set carries them.
+    *
+    * The set's numbers are the CHANGELOG's.  Both literals are the Rust twin's `recipe_0260_sp500`
+    * and `recipe_0260_nasdaq`, field for field. */
+  lazy val Recipes0260: Vector[(String, World, String)] =
+    val sp = Recipes0252.find(_._1 == "0.25.2-sp500").map(_._2).getOrElse(sys.error("no base recipe 0.25.2-sp500"))
+    val nq = Recipes0252.find(_._1 == "0.25.2-nasdaq").map(_._2).getOrElse(sys.error("no base recipe 0.25.2-nasdaq"))
+    Vector(("0.26.0-sp500",
+            sp.copy(trendShare = 0.31150768, depth = 17.682526, stress = 3.405984, drift = 0.13537695,
+                    rateMean = 0.074605387, volOfVol = 0.017207451, leverage = 0.0025933443,
+                    downShock = 0.016658437, jumpSkew = 1.2408244, jumpVar = 0.11660149, newsRate = 4.2376811,
+                    newsSize = 0.02013474, newsLev = 7.9096247, newsRevert = 0.69070862, newsScale = 0.42103687,
+                    newsBond = 0.29238168, newsBondSkip = 0.042318001, creditRegime = 0.31148914,
+                    creditRegimeRate = 0.7563595, slowBondInfl = 0.088261992, noiseSkew = 0.59712987,
+                    newsFlip = 0.45728132, valuePull = 0.15915955, recoveryDrag = 0.0, recoveryFloor = 0.25606085,
+                    boomRate = 2.301195, boomSize = 0.85414337, boomLen = 15.103025, recessRate = 0.29504553,
+                    recessSize = 0.28793657, recessLen = 1.0740738, recessRecover = 0.56988202,
+                    recessNews = 1.2148563, recessReprice = 0.98232115, recessBase = 0.33967382,
+                    recessShape = 2.0551735, overshoot = 0.26544851, overshootRate = 0.2649647,
+                    recessRecMult = 1.6035991, recessCredit = 13.374743, recessInfl = 0.20907914,
+                    regimeDrift = 0.0009854629, driftSd = 0.018562083, boomFade = 5.1136643, delevRate = 1.0137353,
+                    delevFrom = 3.1995998, delevSize = 0.31625414, delevLen = 0.091577214, volPull = 2.4609587,
+                    beliefShare = 0.95029651, beliefYears = 3.2414588, beliefLeak = 0.36199293, capYears = 0.16013898,
+                    cycleSd = 0.12324846, cycleYears = 19.677655, crowdImpact = 0.052016852, floorhold = 0.1103488,
+                    refuge = 0.059836462, refugeDays = 1.1682171, levGain = 3.4053117, volResp = 0.012478533,
+                    bustAmp = 0.23909668, slowShare = 0.69947158, slowVol = 1.0370164, slowLev = 1.1916594,
+                    slowBeta = 0.71706909, inflSize = 0.05131106, discount = 5.9043786, discountRef = 2.981436,
+                    margin = 0.007477355,
+                    ext = sp.ext.copy(ampEquity = 0.4836032, ampFast = 0.34382283, ampFastHalf = 3.4129483,
+                                      ampWhole = 0.53431617, boomVol = 0.61456438, boomVolLo = 0.087541556,
+                                      boomVolHi = 0.31138569, bearNews = 0.77174978, bearFlip = 0.45207115,
+                                      legBreakDepth = 0.043596427, legBreakSize = 0.060258616,
+                                      legBreakDays = 12.141282, legBreakBack = 67.025157, crowdAdjust = 1.3739784,
+                                      termPremium = 0.0041194011, cpiNoise = 0.0060654626, deflProb = 0.046137525,
+                                      deflSize = 0.046202514, spikeRate = 0.47555586, spikeNeg = 0.70600589,
+                                      spikeSize = 0.035411751, termVol = 0.005058457, termPress = 1.0438277,
+                                      cpiNoiseLevel = 0.86297637, policyGrowth = 0.26289178, yieldBeta = 0.0,
+                                      yieldLag = 36.575422, expAnchor = 0.46676954, yieldAnchor = 0.61238782,
+                                      valueCap = 0.0071710118, valueCapFall = 0.0047863767,
+                                      recessSpread = 0.13242622, recessTransient = 0.21970004,
+                                      noiseScale = 1.2136957, declineVol = 0.042234836, declineVolHalf = 7.1400921,
+                                      drawdownVol = 11.27006, declineVolAttack = 0.90984964,
+                                      drawdownCap = 0.26075027, slowCap = 2.7984703, volTrack = 11.22914,
+                                      volTrackFall = 0.03283, volRho = 0.90824, inflLink = 4.1203,
+                                      inflLinkLow = 1.38724, eraSd = 0.40436, eraHalf = 6.65932, eraReact = 1.40054,
+                                      eraReactCap = 1.0193, dayAfter = 0.19851, satBetaSd = 0.195,
+                                      satIdioBeta = 1.6, macroSpreadSd = 0.048, macroIvolPhi = 0.885)),
+            "sp500"),
+           ("0.26.0-nasdaq",
+            nq.copy(volOfVol = 0.01610819, leverage = 0.16555599, volResp = 0.01308134,
+                    ext = nq.ext.copy(legBreakDepth = 0.17679659, legBreakSize = 0.062646745,
+                                      legBreakBack = 111.46469, depthMem = 1.450654, earlyBreakSize = 0.045607017,
+                                      ivolPremium = 0.9492, noiseScale = 1.4842902, dayAfter = 0.18212,
+                                      satBetaSd = 0.195, satIdioBeta = 1.6, macroSpreadSd = 0.048,
+                                      macroIvolPhi = 0.885)),
+            "nasdaq"))
+
   val Recipes: Vector[(String, World, String)] =
     Recipes0231 ++ MacroRecipes ++ Recipes0241 ++ Recipes0242 ++ Recipes0243 ++ Recipes0244 ++
-      Recipes0246 ++ Recipes0250 ++ Recipes0251 ++ Recipes0252
+      Recipes0246 ++ Recipes0250 ++ Recipes0251 ++ Recipes0252 ++ Recipes0260
 
   /** A recipe name's version, the leading digits and dots (`0.24.1-nasdaq-basket` -> `0.24.1`);
     * empty for a name that carries none.  Compares as a string, which orders these versions. */
@@ -3128,6 +3286,21 @@ object MarketSim:
   val PowerYearsDefault = Vector(21, 40, 72, 100)
 
   val DaysPerYear = 252
+  /** `x` held inside [lo, hi] as Rust's `f64::clamp` holds it (NaN passes through). */
+  private[apps] inline def clampAs(x: Double, lo: Double, hi: Double): Double =
+    if x < lo then lo else if x > hi then hi else x
+  /** The volatility's response (see `WorldExt.volTrack`): the track's floor in logs, the correlation's
+    * ceiling, a unit normal's mean absolute value as the day-after term centres on it, the inflation
+    * link's smoothing in sessions, its starting level in percent and its ceiling, the era state's
+    * clamp in sds and its ceiling on the link. */
+  val VolTrackFloor  = 1.5
+  val VolRhoMax      = 0.95
+  val DayAfterMean   = 0.7979
+  val InflLinkSmooth = 630.0
+  val InflLinkStart  = 3.0
+  val InflLinkMax    = 1.2
+  val EraClamp       = 2.0
+  val EraLinkMax     = 3.0
   /** Sessions discarded so paths start from the stationary distribution.  The slowest state is the
     * valuation gap: every path starts at the fundamental, and the gap takes about 20 years to reach
     * its long-run mean and spread (the Nasdaq recipe's -0.17 and 0.45, the S&P default's -0.15 and
@@ -3492,6 +3665,7 @@ object MarketSim:
     w => refused(w.ext.earlyBreakDepth > 0.0 && (w.ext.earlyBreakBack.isNaN || w.ext.earlyBreakBack < 1.0),
                  "-earlybreakdepth requires -earlybreakback of at least 1 session"),
     w => nonNegRefusal("-skewbearcut", w.ext.skewBearCut),
+    w => nonNegRefusal("-ivolpremium", w.ext.ivolPremium),
     w => nonNegRefusal("-depthmem", w.ext.depthMem),
     w => refused(w.ext.depthMem > 0.0 && (w.ext.depthMemHalf.isNaN || w.ext.depthMemHalf <= 0.0),
                  "-depthmem requires -depthmemhalf above 0 years"),
@@ -3506,6 +3680,26 @@ object MarketSim:
                  "-depthmemguardend wants 0 (no guard, with -depthmemguard 0) or a log gap above -depthmemguard"),
     w => refused(w.ext.depthMemNorm.isNaN || w.ext.depthMemNorm < 0.0 || w.ext.depthMemNorm > 1.0,
                  "-depthmemnorm wants a number from 0 to 1"),
+    w => nonNegRefusal("-voltrack", w.ext.volTrack),
+    w => refused(w.ext.volTrack > 0.0 && (w.ext.volTrackHalf.isNaN || w.ext.volTrackHalf <= 0.0),
+                 "-voltrack requires -voltrackhalf above 0 sessions"),
+    w => nonNegRefusal("-voltrackfall", w.ext.volTrackFall),
+    w => refused(w.ext.volRho.isNaN || w.ext.volRho < 0.0 || w.ext.volRho > VolRhoMax,
+                 "-volrho wants a number from 0 to 0.95"),
+    w => nonNegRefusal("-infllink", w.ext.inflLink),
+    w => nonNegRefusal("-infllinklow", w.ext.inflLinkLow),
+    w => nonNegRefusal("-erasd", w.ext.eraSd),
+    w => refused(w.ext.eraSd > 0.0 && (w.ext.eraHalf.isNaN || w.ext.eraHalf <= 0.0),
+                 "-erasd requires -erahalf above 0 years"),
+    w => nonNegRefusal("-erareact", w.ext.eraReact),
+    w => refused(w.ext.eraReactCap.isNaN || w.ext.eraReactCap <= 0.0, "-erareactcap wants a number above 0"),
+    w => nonNegRefusal("-dayafter", w.ext.dayAfter),
+    w => nonNegRefusal("-satbetasd", w.ext.satBetaSd),
+    w => refused(w.ext.satBetaSd > 0.0 && (w.ext.satBetaHalf.isNaN || w.ext.satBetaHalf <= 0.0),
+                 "-satbetasd requires -satbetahalf above 0 years"),
+    w => nonNegRefusal("-satidiobeta", w.ext.satIdioBeta),
+    w => nonNegRefusal("-macrospreadsd", w.ext.macroSpreadSd),
+    w => belowOneRefusal("-macroivolphi", w.ext.macroIvolPhi),
     w => nonNegRefusal("-drawdowncap", w.ext.drawdownCap),
     w => refused(!(w.ext.declineVolAttack >= 0.0 && w.ext.declineVolAttack < 1.0), "-declinevolattack is a persistence in [0, 1)"),
     w => nonNegRefusal("-yieldlag", w.ext.yieldLag),
@@ -4561,6 +4755,7 @@ object MarketSim:
   private final class ChannelRun(w: World, x: ChannelInputs, level: ChannelLevel, seed: Long):
     private val srng    = new NumPyRNG(seed ^ 0x5a7e1117L)
     private val crng    = new NumPyRNG(seed ^ 0x5a7cc1e5L) // the satellite's relative cycle
+    private val trng    = new NumPyRNG(seed ^ 0x5a7be7a0L) // the satellite's beta state
     private val rrng    = new NumPyRNG(seed ^ 0xca9d1e00L)
     private val vrng    = new NumPyRNG(seed ^ 0xd011a5e5L)
     private val orng    = new NumPyRNG(seed ^ 0x09e7a11eL)
@@ -4647,6 +4842,15 @@ object MarketSim:
     private val satPg = expDet(-Ln2 / (w.satDriftHalf * DaysPerYear))
     private val satPd = expDet(-Ln2 / (w.satLevelHalf * DaysPerYear))
     private var satG = 0.0; private var satD = 0.0
+    // THE BETA STATE (see `WorldExt.satBetaSd`): the state, drawn from its stationary law before the
+    // session loop (one draw), its per-session persistence from the half-life in years (`expDet`, so
+    // the twins agree to the bit) and its innovation's sd
+    private val satBetaOn  = satOn && w.ext.satBetaSd > 0.0
+    private val satBetaPhi =
+      if satBetaOn then expDet(-Ln2 / (w.ext.satBetaHalf * DaysPerYear)) else 0.0
+    private val satBetaInn =
+      if satBetaOn then w.ext.satBetaSd * math.sqrt(1.0 - satBetaPhi * satBetaPhi) else 0.0
+    private var satB = if satBetaOn then w.ext.satBetaSd * trng.randn() else 0.0
     // RANGE state: the bar's open (the prior close; the sampled open when `overnight` > 0).
     // Independent of the
     // satellite's tracker on purpose: the channels must not couple through bookkeeping.
@@ -4679,7 +4883,18 @@ object MarketSim:
       // the anchored 3.1, and the missing state manufactured a +0.30 stress-correlation kick
       // the record does not have.  Reads `srng` only.
       if satOn then
-        val idio = w.satIdio * (x.state(i) * kS) * srng.randn()
+        val idioZ = srng.randn()
+        // the beta state's step and the residual's tie to it (`satIdioBeta`), 1 with the tie off
+        val beta =
+          if satBetaOn then
+            satB = satBetaPhi * satB + satBetaInn * trng.randn()
+            w.satBeta * expDet(satB - 0.5 * w.ext.satBetaSd * w.ext.satBetaSd)
+          else w.satBeta
+        val kTie = w.ext.satIdioBeta
+        val tie =
+          if satBetaOn && kTie != 0.0 then expDet(kTie * satB - kTie * kTie * w.ext.satBetaSd * w.ext.satBetaSd)
+          else 1.0
+        val idio = w.satIdio * tie * (x.state(i) * kS) * idioZ
         // less the tail beta's drop on the return beyond `SatTailSd` level sd (`satTailDrop`)
         val rP = logPx - satPrevPx
         val tail =
@@ -4687,7 +4902,7 @@ object MarketSim:
             val c = SatTailSd * level.kDr / math.sqrt(DaysPerYear.toDouble)
             rP - math.max(-c, math.min(c, rP))
           else 0.0
-        satLogP += w.satBeta * (rP - w.ext.satTailDrop * tail) + idio
+        satLogP += beta * (rP - w.ext.satTailDrop * tail) + idio
         if satCycleOn then
           satG = satPg * satG + w.satCycleSd * crng.randn()
           val dNext = satPd * satD + satG
@@ -5138,6 +5353,17 @@ object MarketSim:
     val PolicyStep    = 0.25                        // the record's move size, percentage points
     val PolicyMeeting = 32                          // sessions between meetings; 8 a year is 31.5
 
+  /** THE MACRO MEMBERS' NOISE (see `WorldExt.macroSpreadSd`): the spread's innovation sd, and the
+    * implied vol's persistence with the innovation sd that keeps its stationary sd; the panel's
+    * constants while unset. */
+  private[apps] def macroNoise(w: World): (Double, Double, Double) =
+    val spreadSd = if w.ext.macroSpreadSd > 0.0 then w.ext.macroSpreadSd else MacroK.SpreadSd
+    if w.ext.macroIvolPhi > 0.0 then
+      val stationary = MacroK.IvolSd / math.sqrt(1.0 - MacroK.IvolPhi * MacroK.IvolPhi)
+      val sd = stationary * math.sqrt(1.0 - w.ext.macroIvolPhi * w.ext.macroIvolPhi)
+      (spreadSd, w.ext.macroIvolPhi, sd)
+    else (spreadSd, MacroK.IvolPhi, MacroK.IvolSd)
+
   /** THE MACRO PANEL, derived from the finished loop's recorded state.  Each member is a fixed
     * map of states the loop already carries plus its own persistent measurement component, so the
     * coupling to price is causal by construction and the read is lossy by construction:
@@ -5194,7 +5420,7 @@ object MarketSim:
       // and persistence read the world.  Re-levelling the DIFFUSIVE sd instead counted the slow
       // channel's variance twice -- a world with the channel at half share read 0.55 against the
       // record's 0.29, and the shipped default with the panel on read 0.44.
-      val kIvol  = k * MacroK.VrpMult
+      val kIvol  = k * (if w.ext.ivolPremium > 0.0 then w.ext.ivolPremium else MacroK.VrpMult)
       val spread = new Array[Double](n); val slope = new Array[Double](n)
       val cond   = new Array[Double](n); val ivol  = new Array[Double](n)
       val yield10 = new Array[Double](n); val credit = new Array[Double](n)
@@ -5220,11 +5446,12 @@ object MarketSim:
       var target25 = 0.0
       var ratio    = MacroK.CreditStart
       var logOut   = 0.0
+      val (spreadSd, ivolPhi, ivolSd) = macroNoise(w)
       var i = 0
       while i < n do
-        eS = MacroK.SpreadPhi * eS + MacroK.SpreadSd * rng.randn()
+        eS = MacroK.SpreadPhi * eS + spreadSd * rng.randn()
         eC = MacroK.CondPhi * eC + MacroK.CondSd * rng.randn()
-        eV = MacroK.IvolPhi * eV + MacroK.IvolSd * rng.randn()
+        eV = ivolPhi * eV + ivolSd * rng.randn()
         slow += MacroK.SlowMu * (m.stress(i) - slow)
         ddS += MacroK.SpreadDdMu * (dd(i) - ddS)
         spread(i) = math.max(MacroK.SpreadFloor, MacroK.SpreadBase + MacroK.SpreadStress * m.stress(i) +
@@ -6285,6 +6512,18 @@ object MarketSim:
     private var perfV = 0.0; private var perfT = 0.0
     private val kAdapt = 0.010; private val kHome = 0.020
     private var logVol = 0.0
+    // THE VOLATILITY'S RESPONSE's states (see `WorldExt.volTrack`): the vol's own state and the
+    // track's sum, the previous session's standardized diffusive return, the inflation link with its
+    // ring of the price level, and the era state on its own stream with its two multipliers
+    private val respOn = w.ext.volTrack > 0.0 || w.ext.volRho > 0.0 || (w.ext.eraSd > 0.0 && w.ext.eraReact > 0.0)
+    private var logVolOwn = 0.0; private var trackX = 0.0; private var zPrev = 0.0
+    private val trackKeep = if w.ext.volTrack > 0.0 then powDet(0.5, 1.0 / w.ext.volTrackHalf) else 0.0
+    private var inflI = InflLinkStart; private var linkM = 1.0; private var inflN = 0
+    private val inflRing = new Array[Double](if w.ext.inflLink > 0.0 then DaysPerYear else 0)
+    private val eraRng = new NumPyRNG(seed ^ 0x510e57a7L)
+    private val eraKeep = if w.ext.eraSd > 0.0 then powDet(0.5, 1.0 / (w.ext.eraHalf * DaysPerYear)) else 0.0
+    private var eraS = if w.ext.eraSd > 0.0 then w.ext.eraSd * eraRng.randn() else 0.0
+    private var eraReactM = 1.0
     // The leverage term's signal from the PREVIOUS session: max(-ret,0)/scale - 0.399, the same
     // decline reading `stressIdx` consumes, centred so the vol level does not drift with the
     // dial.  Draw-free; both its update and its use sit behind `leverage > 0`, so 0 is
@@ -6656,6 +6895,8 @@ object MarketSim:
       if w.ext.drawdownVol > 0.0 && w.ext.declineVolAttack > 0.0 then
         gapAtt = w.ext.declineVolAttack * gapAtt + (1.0 - w.ext.declineVolAttack) * gapS
       gapIn = if w.ext.declineVolAttack > 0.0 then gapAtt else gapS
+      // the era state's reactivity (`WorldExt.eraSd`), beneath the ceiling
+      if w.ext.eraSd > 0.0 then gapIn = gapIn * eraReactM
       // the gap under its ceiling (`WorldExt.drawdownCap`); off, the gap
       if w.ext.drawdownCap > 0.0 then gapIn = w.ext.drawdownCap * tanhP(gapIn / w.ext.drawdownCap)
       val linBase = 1.0 + w.ext.declineVol * declineS + w.ext.drawdownVol * gapIn
@@ -7070,7 +7311,15 @@ object MarketSim:
 
     /** The volatility state, the diffusive noise and its regimes, and the jump: the session's shock. */
     private def shock(i: Int): Unit =
-      logVol = w.volPersist * logVol + w.volOfVol * rng.randn()
+      // THE VOLATILITY'S RESPONSE (`WorldExt.volTrack`): the vol's own state, its shock correlated
+      // with the previous session's return and scaled by the era's reactivity, plus the track
+      if respOn then
+        val rho = math.min(w.ext.volRho * linkM, VolRhoMax)
+        logVolOwn = w.volPersist * logVolOwn +
+          w.volOfVol * eraReactM * (math.sqrt(1.0 - rho * rho) * rng.randn() - rho * zPrev)
+        val track = clampAs(w.ext.volTrack * trackX, -VolTrackFloor, w.ext.volTrackFall)
+        logVol = logVolOwn + math.min(linkM * track, w.ext.volTrackFall)
+      else logVol = w.volPersist * logVol + w.volOfVol * rng.randn()
       // TRANSIENT, deliberately: the kick multiplies THIS session's diffusive noise and never
       // enters `logVol` -- fed into the 0.99-persistent state it self-excites (log-vol responds
       // per session while the normalising `scale` EWMA lags ~140, so every expansion reads as
@@ -7099,7 +7348,11 @@ object MarketSim:
         if w.noiseAsym <= 0.0 then 1.0
         else if w.noiseAsymCap > 0.0 then expDet(min(asymG - asymNorm, w.noiseAsymCap))
         else expDet(asymG - asymNorm)
-      val dNoise0 = newsDamp * sigmaN * expDet(logVol - volNorm) * zBody * asymM * mix
+      val dNoise0a = newsDamp * sigmaN * expDet(logVol - volNorm) * zBody * asymM * mix
+      // THE DAY AFTER (`WorldExt.dayAfter`): calmer after a large move, livelier after a small one
+      val dNoise0 =
+        if w.ext.dayAfter > 0.0 then dNoise0a * expDet(-w.ext.dayAfter * (math.abs(zPrev) - DayAfterMean))
+        else dNoise0a
       // read BEFORE this session's update, like the kick: the response is to PAST declines
       volRespM = volResponseMult(w, volRespS)
       val dNoise0k = if w.leverage > 0.0 then dNoise0 * expDet(w.leverage * kickS) else dNoise0
@@ -7377,6 +7630,10 @@ object MarketSim:
         eqM.stressAmp = math.max(0.0, 0.96 * eqM.ampPre + 0.04 * signal)
         if eqM.fastGain != 0.0 then
           eqM.stressFast = math.max(0.0, eqM.fastPhi * eqM.fastPre + (1.0 - eqM.fastPhi) * signal)
+      // the response's track and the session's standardized diffusive return (`WorldExt.volTrack`)
+      if w.ext.volTrack > 0.0 then trackX = trackKeep * (trackX - (retE - newsJ))
+      if w.ext.volRho > 0.0 || w.ext.dayAfter > 0.0 then
+        zPrev = if sessSigma > 0.0 then clampAs((retE - newsJ) / sessSigma, -4.0, 4.0) else 0.0
       if w.volResp > 0.0 || w.jumpResp > 0.0 then
         // The REALIZED decline, in units of the sd that generated it, saturated at four like the
         // kick's and centred at a normal's E[max(-z,0)] so the state has mean zero and the
@@ -7481,6 +7738,22 @@ object MarketSim:
       // the price level: the pressure's drift, and the level's own noise on its own stream
       logCpi += dCpi
       cp(i) = expDet(logCpi)
+      // the inflation link and the era state (`WorldExt.volTrack`), read by the next session
+      if w.ext.inflLink > 0.0 then
+        val slot = inflN % DaysPerYear
+        if inflN >= DaysPerYear then
+          inflI += (100.0 * math.abs(logCpi - inflRing(slot)) - inflI) / InflLinkSmooth
+        inflRing(slot) = logCpi
+        inflN += 1
+        linkM = clampAs(1.0 - (inflI - w.ext.inflLinkLow) / w.ext.inflLink, 0.0, InflLinkMax)
+      if w.ext.eraSd > 0.0 then
+        eraS = eraKeep * eraS + w.ext.eraSd * math.sqrt(1.0 - eraKeep * eraKeep) * eraRng.randn()
+        val u = clampAs(eraS, -EraClamp * w.ext.eraSd, EraClamp * w.ext.eraSd)
+        val v = w.ext.eraSd * w.ext.eraSd
+        val base = if w.ext.inflLink > 0.0 then linkM else 1.0
+        linkM = base * math.min(expDet(u - 0.5 * v), EraLinkMax)
+        eraReactM = math.min(expDet(w.ext.eraReact * u - 0.5 * w.ext.eraReact * w.ext.eraReact * v),
+                             w.ext.eraReactCap)
       if chOn then
         // the bust swing's and the cycle's same-session moves are repricings the derived
         // channels must see, like the news jump
@@ -13126,7 +13399,10 @@ object MarketSim:
     * (`lag1Demeaned` of the daily log returns, ruled 2026-10-23), read on the record after
     * `UnlagCut` alone, where the lag correction leaves no lag-1 to read, and on each history of that
     * many sessions (`LedgerRecords.lag1Sessions`); and the downside gap (`ledgerGapOf`, 2026-11-27)
-    * on the same sessions of both.  The records in `ledgerrows-2026-11-27.tsv`. */
+    * on the same sessions of both; then the volatility's response (`ledgerResponseOf`, 2026-11-29) on
+    * the volatility-state window; then the absolute return's autocorrelation by lag
+    * (`ledgerShapeOf`, 2026-12-02) on that window and the volatility's response again on the sessions
+    * after `UnlagCut`, the modern stretch.  The records in `ledgerrows-2026-12-02.tsv`. */
   val LedgerRows: Vector[String] = Vector(
     "vol-exit 1x edge 1.0/1.5 pts/yr", "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr", "vol-exit 3x edge 1.0/2.0 pts/yr",
@@ -13143,17 +13419,28 @@ object MarketSim:
     "declines 10%+ a century", "z beyond 3 sds %", "z beyond 4 sds %", "log vol sd",
     "vol doubling months %", "sessions beyond 5% a century", "log vol autocorr 1m",
     "log vol autocorr 12m", "z beyond 3 sds calm/high", "vol state p99 %", "run-up vol ratio",
-    "up-day share in a bear state %", "return lag-1 autocorr", "downside gap vol pts")
+    "up-day share in a bear state %", "return lag-1 autocorr", "downside gap vol pts",
+    "vol loading on falls", "vol loading on rises", "drawdown-vol corr", "abs return autocorr lag 2",
+    "abs return autocorr lag 5", "abs return autocorr lag 1 less lag 2", "vol loading on falls, modern",
+    "vol loading on rises, modern", "drawdown-vol corr, modern")
   /** The ledger rows' families, as `LedgerRows` lays them out: the surface, the parts, the
     * coupling, the declines, the vol process's innovation and level, the level's persistence, the
     * state profile, the run-up's volatility, the bear state's up-day share, the one-day reversion,
-    * the downside gap. */
+    * the downside gap, the volatility's response, the absolute return's autocorrelation by lag, the
+    * response on the modern stretch. */
   val LedgerFamilies: Vector[Range] =
     Vector(0 until 14, 14 until 24, 24 until 27, 27 until 28, 28 until 33, 33 until 35, 35 until 37,
-           37 until 38, 38 until 39, 39 until 40, 40 until 41)
-  /** The ledger rows read on the volatility-state window (`ledgerReadingsOf`): all but the one-day
-    * reversion and the downside gap. */
+           37 until 38, 38 until 39, 39 until 40, 40 until 41, 41 until 44, 44 until 47, 47 until 50)
+  /** The ledger rows `ledgerReadingsOf` reads on the volatility-state window: all but the one-day
+    * reversion, the downside gap, the volatility's response, the autocorrelation by lag and the
+    * response on the modern stretch. */
   val LedgerStateRows: Int = 39
+  /** The first of the volatility's response rows (`ledgerResponseOf`). */
+  val LedgerResponseRows: Int = 41
+  /** The first of the absolute return's autocorrelation rows (`ledgerShapeOf`). */
+  val LedgerShapeRows: Int = 44
+  /** The first of the volatility's response rows on the modern stretch. */
+  val LedgerModernRows: Int = 47
   /** THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
     * trailing sd. */
   val VolExitGrid: Vector[(Double, Double)] = Vector(
@@ -13621,13 +13908,185 @@ object MarketSim:
                          blockYears: Option[Int] = None): Vector[Vector[Double]] =
     blockResamplesOf(r, DaysPerYear * blockYears.getOrElse(1), resamples, seed, x => Vector(ledgerGapOf(x)))
 
-  /** THE LEDGER ROWS' RECORDS (`ledgerrows-2026-11-27.tsv`): a set's reading of every `LedgerRows`
+  /** THE VOLATILITY'S RESPONSE (`LedgerRows`, 2026-11-29) on daily log returns `r`, a = |r|: the
+    * loadings on falls and on rises, and the drawdown-volatility correlation.  The loadings are the
+    * coefficients of F and R in the least-squares fit, over sessions from `ResponseWarm`, of ln(mean
+    * a over the next 5 sessions) on a constant, ln(mean a over the last 1, 5, 21 and 63 sessions +
+    * 1e-9), F and R, the exponential averages (half-life 21 sessions, started at the first value) of
+    * max(-r, 0) / mean(a) and max(r, 0) / mean(a); a session whose next five are all flat is left
+    * out.  The correlation is Pearson's, over closes from 312 on, of the close's shortfall under the
+    * highest of its last 252 closes (itself included) with the mean a of the last 63 sessions.  NaN
+    * each where the series is too short or the fit is singular.  Read on the volatility-state window
+    * of the record and of each history; judged by where the record falls among the model's
+    * histories (`record@`). */
+  private val ResponseWarm     = 252
+  private val ResponseHalfLife = 21.0
+  private val ResponseHigh     = 252
+  private val ResponseVol      = 63
+
+  def ledgerResponseOf(r: Array[Double]): Vector[Double] =
+    val n = r.length
+    if n < ResponseWarm + ResponseVol + 55 then Vector.fill(3)(Double.NaN)
+    else
+      val c = new Array[Double](n + 1)
+      var i = 0
+      while i < n do
+        c(i + 1) = c(i) + math.abs(r(i))
+        i += 1
+      val (fall, rise) = responseLoadings(r, c)
+      Vector(fall, rise, responseDrawdownCorr(r, c))
+
+  /** The loadings on falls and on rises (`ledgerResponseOf`); `c` the running sum of |r|. */
+  private def responseLoadings(r: Array[Double], c: Array[Double]): (Double, Double) =
+    val n = r.length
+    val scale = c(n) / n
+    if scale <= 0.0 || scale.isNaN then (Double.NaN, Double.NaN)
+    else
+      def trail(i: Int, w: Int): Double = lnDet((c(i + 1) - c(i + 1 - w)) / w + 1e-9)
+      val alpha = 1.0 - expDet(-Ln2 / ResponseHalfLife)
+      var f = math.max(-r(0) / scale, 0.0)
+      var g = math.max(r(0) / scale, 0.0)
+      val xs = Vector.newBuilder[Array[Double]]
+      val ys = Vector.newBuilder[Double]
+      var i = 0
+      while i < math.max(n - 5, 0) do
+        f += alpha * (math.max(-r(i) / scale, 0.0) - f)
+        g += alpha * (math.max(r(i) / scale, 0.0) - g)
+        val lead = (c(i + 6) - c(i + 1)) / 5.0
+        if !(i < ResponseWarm || lead <= 0.0) then
+          xs += Array(trail(i, 1), trail(i, 5), trail(i, 21), trail(i, 63), f, g)
+          ys += lnDet(lead)
+        i += 1
+      responseFit(xs.result(), ys.result())
+
+  /** The centred normal equations of `ys` on `xs` solved by Gauss-Jordan elimination with partial
+    * pivoting (the last of equal pivots, as Rust's `max_by` keeps it): the coefficients of the fifth
+    * and sixth regressors, NaN under 50 rows or on a singular system. */
+  private def responseFit(xs: Vector[Array[Double]], ys: Vector[Double]): (Double, Double) =
+    val m = xs.length
+    if m < 50 then (Double.NaN, Double.NaN)
+    else
+      val mx = new Array[Double](6)
+      var my = 0.0
+      var t = 0
+      while t < m do
+        var j = 0
+        while j < 6 do
+          mx(j) += xs(t)(j)
+          j += 1
+        my += ys(t)
+        t += 1
+      var j0 = 0
+      while j0 < 6 do
+        mx(j0) /= m
+        j0 += 1
+      my /= m
+      // the centred normal equations, the right-hand side in column 6
+      val s = Array.fill(6)(new Array[Double](7))
+      t = 0
+      while t < m do
+        val x = xs(t)
+        val y = ys(t)
+        val d = Array.tabulate(6)(j => x(j) - mx(j))
+        var j = 0
+        while j < 6 do
+          var k = 0
+          while k < 6 do
+            s(j)(k) += d(j) * d(k)
+            k += 1
+          s(j)(6) += d(j) * (y - my)
+          j += 1
+        t += 1
+      var singular = false
+      var col = 0
+      while col < 6 && !singular do
+        var pivot = col
+        var cand = col + 1
+        while cand < 6 do
+          if java.lang.Double.compare(math.abs(s(cand)(col)), math.abs(s(pivot)(col))) >= 0 then pivot = cand
+          cand += 1
+        if math.abs(s(pivot)(col)) < 1e-12 * m then singular = true
+        else
+          val tmp = s(col); s(col) = s(pivot); s(pivot) = tmp
+          var row = 0
+          while row < 6 do
+            if row != col then
+              val k = s(row)(col) / s(col)(col)
+              val from = s(col).clone()
+              var q = col
+              while q < 7 do
+                s(row)(q) -= k * from(q)
+                q += 1
+            row += 1
+          col += 1
+      if singular then (Double.NaN, Double.NaN)
+      else (s(4)(6) / s(4)(4), s(5)(6) / s(5)(5))
+
+  /** The drawdown-volatility correlation (`ledgerResponseOf`); `c` the running sum of |r|. */
+  private def responseDrawdownCorr(r: Array[Double], c: Array[Double]): Double =
+    val n = r.length
+    val first = ResponseWarm - 2 + ResponseVol - 1
+    val lp = new Array[Double](n + 1)
+    var i = 0
+    while i < n do
+      lp(i + 1) = lp(i) + r(i)
+      i += 1
+    // the highest of the last `ResponseHigh` closes, the current one included: a falling queue
+    val queue = new Array[Int](n + 1)
+    var head = 0
+    var tail = 0
+    val depth = new Array[Double](math.max(n + 1 - first, 0))
+    val vol   = new Array[Double](depth.length)
+    i = 0
+    while i <= n do
+      while tail > head && lp(queue(tail - 1)) <= lp(i) do tail -= 1
+      queue(tail) = i
+      tail += 1
+      if tail > head && queue(head) + ResponseHigh <= i then head += 1
+      if i >= first then
+        val high = lp(queue(head))
+        depth(i - first) = 1.0 - expDet(lp(i) - high)
+        vol(i - first) = (c(i) - c(i - ResponseVol)) / ResponseVol
+      i += 1
+    pearson(depth, vol)
+
+  /** `ledgerResponseOf` on one-year-block resamples of a record's daily log returns (blocks of
+    * `blockYears` years when given). */
+  def ledgerResponseResamples(r: Array[Double], resamples: Int, seed: Long,
+                              blockYears: Option[Int] = None): Vector[Vector[Double]] =
+    blockResamplesOf(r, DaysPerYear * blockYears.getOrElse(1), resamples, seed, ledgerResponseOf)
+
+  /** THE ABSOLUTE RETURN'S AUTOCORRELATION BY LAG (`LedgerRows`, 2026-12-02) on daily log returns
+    * `r`, a = |r|: Pearson's correlation of a with itself 2 and 5 sessions earlier, and the
+    * correlation at 1 session less that at 2.  The record's reads lower at one session than at two
+    * (the session after a large move is calmer than the one after that); a volatility state that
+    * only decays reads higher.  NaN each where the series is under `ShapeMin` sessions.  Read on the
+    * volatility-state window of the record and of each history; judged by where the record falls
+    * among the model's histories (`record@`). */
+  private val ShapeMin = 252
+
+  def ledgerShapeOf(r: Array[Double]): Vector[Double] =
+    if r.length < ShapeMin then Vector.fill(3)(Double.NaN)
+    else
+      val a = r.map(math.abs)
+      def at(lag: Int): Double = pearson(a.drop(lag), a.take(a.length - lag))
+      val (one, two) = (at(1), at(2))
+      Vector(two, at(5), one - two)
+
+  /** `ledgerShapeOf` on one-year-block resamples of a record's daily log returns (blocks of
+    * `blockYears` years when given). */
+  def ledgerShapeResamples(r: Array[Double], resamples: Int, seed: Long,
+                           blockYears: Option[Int] = None): Vector[Vector[Double]] =
+    blockResamplesOf(r, DaysPerYear * blockYears.getOrElse(1), resamples, seed, ledgerShapeOf)
+
+  /** THE LEDGER ROWS' RECORDS (`ledgerrows-2026-12-02.tsv`): a set's reading of every `LedgerRows`
     * row, and the banded rows' resamples and joint bands, which they are judged by (`model@`): the
     * coupling's, the vol process's innovation and level, the state profile's and the one-day
     * reversion's; the surface, the parts, the declines and the level's persistence are judged by
-    * where the record falls among the model's histories (`record@`), as the downside gap is.
-    * `lag1Sessions` is the record's session count after `UnlagCut`, the length the model's histories
-    * of the reversion and of the downside gap are read at. */
+    * where the record falls among the model's histories (`record@`), as the downside gap, the
+    * volatility's response and the autocorrelation by lag are.  `lag1Sessions` is the record's
+    * session count after `UnlagCut`, the length the model's histories of the reversion, of the
+    * downside gap and of the modern response are read at. */
   final case class LedgerRecords(record: Vector[Double], bands: Vector[RecordBand], lag1Sessions: Int)
 
   private lazy val NasdaqLedger = LedgerRecords(
@@ -13636,7 +14095,8 @@ object MarketSim:
            45.000000, 13.078909, 13.325448, 52.052475, 34.565455, 63.888889, 0.671685, -1.601635,
            -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
            252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127,
-           50.319149, -0.056147, 2.880836),
+           50.319149, -0.056147, 2.880836, 0.572140, -0.290770, 0.698230, 0.269423, 0.264704, -0.026911,
+           0.868478, -0.628677, 0.840714),
     Vector(
       RecordBand("vol coupling monthly corr", -0.285806,
         Vector(-0.438744, -0.349199, -0.321547, -0.306346, -0.295727, -0.287780, -0.280582, -0.274135, -0.268252, -0.262672, -0.257282, -0.251589, -0.246370, -0.240769, -0.234748, -0.228774, -0.222070, -0.214887, -0.206354, -0.195977, -0.180039, -0.150391, -0.068181),
@@ -13679,7 +14139,8 @@ object MarketSim:
            45.000000, 9.827473, 12.007971, 36.010443, 32.145166, 66.666667, 0.181760, -1.457118,
            -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
            84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996,
-           50.696379, -0.078768, 2.449696),
+           50.696379, -0.078768, 2.449696, 0.679037, -0.702655, 0.719248, 0.296725, 0.284703, -0.047888,
+           1.141639, -1.211826, 0.780968),
     Vector(
       RecordBand("vol coupling monthly corr", -0.410259,
         Vector(-0.514408, -0.458895, -0.432567, -0.418702, -0.409166, -0.401332, -0.394956, -0.388631, -0.383192, -0.377522, -0.372199, -0.367235, -0.362233, -0.357082, -0.351696, -0.345887, -0.339617, -0.332519, -0.324695, -0.314595, -0.298006, -0.268016, -0.190260),
@@ -13724,8 +14185,9 @@ object MarketSim:
 
   /** Each ledger row's reading on every history in `sims`, in path order: the volatility-state rows
     * on the last `Anchors.volStateYears` of each path (as `recordWindow` cuts a history), the
-    * one-day reversion and the downside gap on its last `LedgerRecords.lag1Sessions` sessions.  A
-    * 3x edge both of whose
+    * one-day reversion and the downside gap on its last `LedgerRecords.lag1Sessions` sessions, the
+    * volatility's response and the autocorrelation by lag on the volatility-state window again, the
+    * response once more on the last `lag1Sessions` sessions.  A 3x edge both of whose
     * legs lost everything reads ruin (-inf).  Read, not graded, so the record is left off
     * (`ledgerHistoriesRecorded` puts it on for the `-historyrows` dump); nothing for a set without
     * ledger records. */
@@ -13733,20 +14195,31 @@ object MarketSim:
     ledgerRecords(a).fold(Vector.empty[HistoryRow]) { rec =>
       val years = a.volStateYears
       val surface = LedgerFamilies(0)
-      val reads = parMap(sims) { p =>
-        val x = ledgerReadingsOf(volStateDaysOfPath(recordWindow(p, years)))
-        x.indices.map(k => if surface.contains(k) && k % 2 == 1 && x(k).isNaN then Double.NegativeInfinity else x(k)).toVector
+      val both = parMap(sims) { p =>
+        val days = volStateDaysOfPath(recordWindow(p, years))
+        val x = ledgerReadingsOf(days)
+        val r = days.iterator.map(_.logRet).toArray
+        (x.indices.map(k => if surface.contains(k) && k % 2 == 1 && x(k).isNaN then Double.NegativeInfinity else x(k)).toVector,
+         ledgerResponseOf(r), ledgerShapeOf(r))
       }
+      val reads = both.map(_._1)
       val n = rec.lag1Sessions
       def lastSessions(p: Path): Array[Double] =
         val r = dailyReturns(p.price)
         java.util.Arrays.copyOfRange(r, math.max(r.length - n, 0), r.length)
       val lag1 = parMap(sims)(p => ledgerLag1Of(lastSessions(p)))
       val gap  = parMap(sims)(p => ledgerGapOf(lastSessions(p)))
+      val modern = parMap(sims)(p => ledgerResponseOf(lastSessions(p)))
+      val modernYears = math.round(n.toDouble / DaysPerYear).toInt
       LedgerRows.indices.toVector.map { k =>
         if k < LedgerStateRows then HistoryRow(LedgerRows(k), years, reads.map(_(k)), None)
-        else HistoryRow(LedgerRows(k), math.round(n.toDouble / DaysPerYear).toInt,
-                        if k == LedgerStateRows then lag1 else gap, None)
+        else if k >= LedgerModernRows then
+          HistoryRow(LedgerRows(k), modernYears, modern.map(_(k - LedgerModernRows)), None)
+        else if k >= LedgerShapeRows then
+          HistoryRow(LedgerRows(k), years, both.map(_._3(k - LedgerShapeRows)), None)
+        else if k >= LedgerResponseRows then
+          HistoryRow(LedgerRows(k), years, both.map(_._2(k - LedgerResponseRows)), None)
+        else HistoryRow(LedgerRows(k), modernYears, if k == LedgerStateRows then lag1 else gap, None)
       }
     }
 
@@ -15828,7 +16301,7 @@ object MarketSim:
     // THE SLOW STATE'S CEILING, in sds of the state
     ("slowCap",     0.0, 1.5, (w, x) => w.copy(ext = w.ext.copy(slowCap = x)), _.ext.slowCap),
     // THE DRAWDOWN GAP'S CEILING, in log gap
-    ("drawdownCap", 0.0, 0.3, (w, x) => w.copy(ext = w.ext.copy(drawdownCap = x)), _.ext.drawdownCap),
+    ("drawdownCap", 0.0, 0.15, (w, x) => w.copy(ext = w.ext.copy(drawdownCap = x)), _.ext.drawdownCap),
     // THE SLOW STATE'S LEVERAGE: its signed answer to the slow shock, the vol's fall on an advance
     ("slowLev",     0.3, 1.5, (w, x) => w.copy(slowLev = x), _.slowLev),
     // THE AMPLIFIER'S FAST STATE, its half-life in sessions, the whole loss's share of the signal
@@ -15853,7 +16326,7 @@ object MarketSim:
     // (0.10 / 0.015 / jumpVar 0.12 / drift 0.124) missed a four-seed gate PASS only on
     // `bond depth vs vol` -- the search has the bond dials in its hands where a hand sweep does
     // not.
-    ("leverage",    0.00,  0.15, (w, x) => w.copy(leverage = x), _.leverage),
+    ("leverage",    0.00,  0.22, (w, x) => w.copy(leverage = x), _.leverage),
     ("downShock",   0.00,  0.05, (w, x) => w.copy(downShock = x), _.downShock),
     ("jumpSkew",    0.00,  1.40, (w, x) => w.copy(jumpSkew = x), _.jumpSkew),
     ("newsRate",    0.00, 30.00, (w, x) => w.copy(newsRate = x), _.newsRate),
@@ -16014,7 +16487,7 @@ object MarketSim:
     // the decline state's half-life in sessions; each term off at its floor, the half-life's off
     // value 5 inside its range
     ("declineVol", 0.0, 0.6, (w, x) => w.copy(ext = w.ext.copy(declineVol = x)), _.ext.declineVol),
-    ("drawdownVol", 0.0, 6.0, (w, x) => w.copy(ext = w.ext.copy(drawdownVol = x)), _.ext.drawdownVol),
+    ("drawdownVol", 0.0, 14.0, (w, x) => w.copy(ext = w.ext.copy(drawdownVol = x)), _.ext.drawdownVol),
     ("declineVolAttack", 0.0, 0.95, (w, x) => w.copy(ext = w.ext.copy(declineVolAttack = x)), _.ext.declineVolAttack),
     ("declineVolHalf", 2.0, 20.0, (w, x) => w.copy(ext = w.ext.copy(declineVolHalf = x)), _.ext.declineVolHalf),
     // the nominal yield's inflation expectation at the breakeven's anchoring (the one-expectation
@@ -17034,8 +17507,9 @@ object MarketSim:
 
   /** The macro panel's rows as the placement reads them: name, index into `macroHistoryRead`,
     * record horizon in years, record.  The panel's own series are FRED 1990-2026 (37 years); the
-    * vol premium is VIX against CRSP (36 years); the index-relative rows read the set's index
-    * window (CRSP 1990-2026, 36 years; QQQ 1999-2026, 27 years).  Records from
+    * vol premium is VIX against the set's index (CRSP, 36 years; QQQ, 27, where the broad market's
+    * implied vol stands under the Nasdaq's forward realized vol); the index-relative rows read the
+    * set's index window (CRSP 1990-2026, 36 years; QQQ 1999-2026, 27 years).  Records from
     * macro-2026-09-06.tsv, CRSP for the S&P set and QQQ for the Nasdaq set; `MacroPanelSuite`
     * re-derives every one from the fixture.  The Nasdaq set's conditions lag reads NDX 1990-2026
     * (37 years, five episodes): QQQ's is a four-episode median with two late firings, where CRSP,
@@ -17046,7 +17520,7 @@ object MarketSim:
     val relH   = if nasdaq then 27 else 36
     Vector(
       ("macro inversion share", 0, 37, 0.1146),
-      ("macro vol premium", 1, 36, 0.2710),
+      ("macro vol premium", 1, relH, if nasdaq then -0.0521 else 0.2710),
       ("macro spread persistence", 2, 37, 0.9617),
       ("macro cond persistence", 3, 37, 0.9848),
       ("macro ivol persistence", 4, 37, 0.7707),
@@ -17144,10 +17618,7 @@ object MarketSim:
     val (lines2, records1) = macroRows.foldLeft((lines1, records0)): (acc, row) =>
       val (name, j, h, rec) = row
       val xs = macroReads.get(h).fold(Vector.empty[Double])(_.map(_(j)))
-      if xs.exists(_.isFinite) then
-        // no record of the Nasdaq's own vol premium (no VXN; the Cboe series is frozen)
-        val ungraded = nasdaq && name == "macro vol premium"
-        (acc._1.updated(name, (h, xs)), acc._2.updated(name, if ungraded then None else Some(rec)))
+      if xs.exists(_.isFinite) then (acc._1.updated(name, (h, xs)), acc._2.updated(name, Some(rec)))
       else acc
     // the channel rows against the set's OWN index: the bars on the index's record window (SPY
     // w1993, 8,467 sessions; QQQ w1999, 6,930); the sectors whole, against French's ten US
@@ -19140,7 +19611,8 @@ object MarketSim:
     * the published artifact can name the set its pin was released with.  The resources are the
     * files under `test-data/worlds/`, byte for byte. */
   val ReleaseSets: Vector[(String, String)] =
-    Vector("0.25.2-sp500" -> "sp500", "0.25.2-nasdaq" -> "nasdaq")
+    Vector("0.25.2-sp500" -> "sp500", "0.25.2-nasdaq" -> "nasdaq", "0.26.0-sp500" -> "sp500",
+           "0.26.0-nasdaq" -> "nasdaq")
 
   /** The carried set of that name: its file's text. */
   def releaseSetText(name: String): Option[String] = releaseSetResource(name, "json")
@@ -19151,9 +19623,45 @@ object MarketSim:
     * The resources are the files under `test-data/worlds/`, byte for byte. */
   def releaseSetVerdict(name: String): Option[String] = releaseSetResource(name, "verdict.tsv")
 
-  /** Each carried set's per-member collapse table: the member's pooled reading of the realism band
-    * `no collapse` against its edge and the share of the bound's allowance it uses. */
+  /** Each carried set's per-member table: the member's pooled reading of the realism band `no
+    * collapse` against its edge and the share of the bound's allowance it uses and, from
+    * `0.26.0-nasdaq` on, its mechanism margin over its own margin reads (`MemberMechanismColumns`)
+    * and, in the 0.26.0 sets, its placement over its own judge reads (`MemberPlacementColumns`). */
   def releaseSetMembers(name: String): Option[String] = releaseSetResource(name, "members.tsv")
+
+  /** The member table's mechanism columns, after the nine of the collapse reading: the margin reads,
+    * the mechanism clause with the least room, its mean clearance in the member's own sds beside the
+    * sds the margin asks at that many reads (`marginNeed`), the same clearance in the sds pooled over
+    * the set's members beside the sds asked of it, and the verdict over every mechanism clause.  A
+    * member's own reads estimate a clause's spread poorly, so it must clear both. */
+  val MemberMechanismColumns: Vector[String] = Vector("mechanismReads", "mechanismClosest", "mechanismSds",
+    "mechanismNeed", "mechanismPooledSds", "mechanismPooledNeed", "mechanismVerdict")
+
+  /** The member table's placement columns, after the mechanism columns: the judge reads pooled (200
+    * histories each), the share of the member's pooled histories at least as far out as the record,
+    * and the verdict, `PASS` at 0.10 or more.  A member near 0.10 fails single reads often while its
+    * pooled reading stands, so a client that draws one world a member can judge placement by member. */
+  val MemberPlacementColumns: Vector[String] = Vector("placementReads", "placementP", "placementVerdict")
+
+  /** A SET FILE'S DIGEST: a 64-bit FNV-1a over the file's text as UTF-8 bytes, sixteen lowercase hex
+    * digits.  A name does not fix a set until it is released: an unreleased set can be re-solved
+    * under its name, and the digest tells a client which text it drew from. */
+  def setFileDigest(text: String): String =
+    f"${fnv1a64(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))}%016x"
+
+  /** The digest of the carried set of that name (`setFileDigest` of its file's text). */
+  def releaseSetDigest(name: String): Option[String] = releaseSetText(name).map(setFileDigest)
+
+  /** What `-worldsetdigest NAME` prints: the name, a tab, the set file's digest. */
+  def worldSetDigestLine(name: String): Option[String] = releaseSetDigest(name).map(d => s"$name\t$d\n")
+
+  /** What `-worldsetverdict NAME` prints: the set file's digest as a comment line, the verdict table,
+    * then the per-member table. */
+  def worldSetVerdictText(name: String): Option[String] =
+    for
+      verdict <- releaseSetVerdict(name)
+      digest  <- releaseSetDigest(name)
+    yield s"# set file digest: $digest\n$verdict${releaseSetMembers(name).getOrElse("")}"
 
   private def releaseSetResource(name: String, ext: String): Option[String] =
     ReleaseSets.find(_._1 == name).flatMap { _ =>
@@ -19331,12 +19839,16 @@ object MarketSim:
   val OptionalWorldKeys: Vector[(String, String)] = Vector(
     ("volPullStep", "0"), ("recessStep", "0"), ("recessSteps", "0"), ("declineVol", "0"),
     ("declineVolHalf", "5"), ("drawdownVol", "0"), ("declineVolAttack", "0"), ("yieldAnchor", "0"),
-    ("termPress", "0"), ("cycleVol", "0"), ("burstBack", "0"),
+    ("ivolPremium", "0"), ("termPress", "0"), ("cycleVol", "0"), ("burstBack", "0"),
     ("legBreakDepth", "0"), ("legBreakSize", "0"), ("legBreakDays", "10"), ("legBreakBack", "75"),
     ("earlyBreakDepth", "0"), ("earlyBreakSize", "0"), ("earlyBreakDays", "5"), ("earlyBreakBack", "12"),
     ("skewBearCut", "0"),
     ("depthMem", "0"), ("depthMemHalf", "0.5"), ("depthMemPower", "1"), ("depthMemStd", "0"),
     ("depthMemGuard", "0"), ("depthMemGuardEnd", "0"), ("depthMemNorm", "0"),
+    ("volTrack", "0"), ("volTrackHalf", "21"), ("volTrackFall", "0"), ("volRho", "0"), ("inflLink", "0"),
+    ("inflLinkLow", "1.5"), ("eraSd", "0"), ("eraHalf", "15"), ("eraReact", "0"), ("eraReactCap", "1"),
+    ("dayAfter", "0"), ("satBetaSd", "0"), ("satBetaHalf", "3"), ("satIdioBeta", "0"),
+    ("macroSpreadSd", "0"), ("macroIvolPhi", "0"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
@@ -19458,16 +19970,42 @@ object MarketSim:
         (w.ext.depthMemHalf, w.ext.depthMemPower, w.ext.depthMemStd, w.ext.depthMemGuard,
          w.ext.depthMemGuardEnd, w.ext.depthMemNorm)
       else (0.5, 1.0, 0.0, 0.0, 0.0, 0.0)
+    // the response's companions, each inert while its mechanism is off, and the satellite's and the
+    // macro panel's likewise (`writtenCompanion`)
+    val (vtHalf, vtFall) = if w.ext.volTrack > 0.0 then (w.ext.volTrackHalf, w.ext.volTrackFall) else (21.0, 0.0)
+    val inflLow = if w.ext.inflLink > 0.0 then w.ext.inflLinkLow else 1.5
+    val (eraHalf, eraReact, eraReactCap) =
+      if w.ext.eraSd > 0.0 then (w.ext.eraHalf, w.ext.eraReact, w.ext.eraReactCap) else (15.0, 0.0, 1.0)
+    val satBetaHalf = writtenCompanion(w.ext.satBetaSd > 0.0, w.ext.satBetaHalf, 3.0)
+    val satIdioBeta = writtenCompanion(w.ext.satBetaSd > 0.0, w.ext.satIdioBeta, 0.0)
+    val macroSpreadSd = writtenCompanion(w.macroPanel > 0, w.ext.macroSpreadSd, 0.0)
+    val macroIvolPhi  = writtenCompanion(w.macroPanel > 0, w.ext.macroIvolPhi, 0.0)
+    // THE VOLATILITY'S RESPONSE, THE SATELLITE'S BETA STATE AND THE MACRO MEMBERS' NOISE: each key
+    // after the one before it, the first after the depth memory's keys
+    val chainBase = Vector("depthMemNorm", "depthMemGuardEnd", "depthMemGuard", "depthMemStd", "depthMemPower",
+                           "depthMemHalf", "depthMem", "skewBearCut", "earlyBreakBack", "legBreakBack",
+                           "legBreakDays", "legBreakSize", "legBreakDepth", "burstBack", "overshoot")
+    val chainKeys = Vector(
+      ("volTrack", w.ext.volTrack, 0.0), ("volTrackHalf", vtHalf, 21.0), ("volTrackFall", vtFall, 0.0),
+      ("volRho", w.ext.volRho, 0.0), ("inflLink", w.ext.inflLink, 0.0), ("inflLinkLow", inflLow, 1.5),
+      ("eraSd", w.ext.eraSd, 0.0), ("eraHalf", eraHalf, 15.0), ("eraReact", eraReact, 0.0),
+      ("eraReactCap", eraReactCap, 1.0), ("dayAfter", w.ext.dayAfter, 0.0),
+      ("satBetaSd", w.ext.satBetaSd, 0.0), ("satBetaHalf", satBetaHalf, 3.0), ("satIdioBeta", satIdioBeta, 0.0),
+      ("macroSpreadSd", macroSpreadSd, 0.0), ("macroIvolPhi", macroIvolPhi, 0.0))
+    val chained = chainKeys.zipWithIndex.map { case ((key, x, off), j) =>
+      (chainKeys.take(j).map(_._1).reverse ++ chainBase, key, x, off)
+    }
     val attack = if w.ext.declineVol > 0.0 || w.ext.drawdownVol > 0.0 then w.ext.declineVolAttack else 0.0
     val half = if w.ext.declineVol > 0.0 then w.ext.declineVolHalf else 5.0
     // THE ROW 65 KEYS (the recession's probes, the linear vol answer's searched dials), each beside
     // the mechanism it changes: written only away from its off value, so every world without them
     // keeps its body and digest (`OptionalWorldKeys`)
-    val keyed = Vector(
+    val keyed = (Vector(
       (Vector("recessTransient"), "recessStep", w.ext.recessStep, 0.0),
       (Vector("recessStep", "recessTransient"), "recessSteps", w.ext.recessSteps, 0.0),
       (Vector("jumpResp"), "declineVol", w.ext.declineVol, 0.0),
       (Vector("expAnchor"), "yieldAnchor", w.ext.yieldAnchor, 0.0),
+      (Vector("yieldAnchor", "expAnchor"), "ivolPremium", w.ext.ivolPremium, 0.0),
       (Vector("cycleYears"), "cycleVol", w.ext.cycleVol, 0.0),
       (Vector("overshoot"), "burstBack", w.ext.burstBack, 0.0),
       (Vector("burstBack", "overshoot"), "legBreakDepth", w.ext.legBreakDepth, 0.0),
@@ -19490,7 +20028,7 @@ object MarketSim:
       (Vector("depthMemGuard", "depthMemStd", "depthMemPower", "depthMemHalf", "depthMem"), "depthMemGuardEnd",
        dmGuardEnd, 0.0),
       (Vector("depthMemGuardEnd", "depthMemGuard", "depthMemStd", "depthMemPower", "depthMemHalf", "depthMem"),
-       "depthMemNorm", dmNorm, 0.0),
+       "depthMemNorm", dmNorm, 0.0)) ++ chained ++ Vector(
       (Vector("sectorDriftHalf"), "sectorChase", w.ext.sectorChase, 0.0),
       (Vector("sectorChase", "sectorDriftHalf"), "sectorLevelHalf", w.ext.sectorLevelHalf, 0.0),
       (Vector("sectorLevelHalf", "sectorChase", "sectorDriftHalf"), "sectorFlow", w.ext.sectorFlow, 0.0),
@@ -19523,13 +20061,17 @@ object MarketSim:
       (Vector("declineVolHalf", "declineVol", "jumpResp"), "drawdownVol", w.ext.drawdownVol, 0.0),
       (Vector("drawdownVol", "declineVolHalf", "declineVol", "jumpResp"), "drawdownCap", w.ext.drawdownCap, 0.0),
       (Vector("drawdownVol", "declineVolHalf", "declineVol", "jumpResp"), "declineVolAttack", attack, 0.0)
-    ).foldLeft(withStep) { case (fs, (after, key, x, off)) =>
+    )).foldLeft(withStep) { case (fs, (after, key, x, off)) =>
       if x != off then
         val at = after.iterator.map(a => fs.indexWhere(_._1 == a)).find(_ >= 0).fold(fs.length)(_ + 1)
         fs.patch(at, Vector((key, num(x))), 0)
       else fs
     }
     keyed.map((nm, v) => s"""    ${jsonStr(nm)}: $v""")
+
+  /** A companion dial as a world's body writes it: its own value while its mechanism is on, its off
+    * value otherwise, so an inert companion moves neither the body nor the digest. */
+  private def writtenCompanion(on: Boolean, own: Double, off: Double): Double = if on then own else off
 
   private val FnvOffset = 0xcbf29ce484222325L
   private val FnvPrime  = 0x100000001b3L
@@ -20022,8 +20564,8 @@ $body
     // this seam redirects only this process, not the library.
     uni.cli.ArgsParser.exitFn = _ => sys.exit(2)
     if !runWorldSet(args.toVector) then seedsOf(args.toVector) match
-      case Some((seeds, rest, rowsFile, look)) => runSeeds(rest, seeds, rowsFile, look)
-      case None                          => runMain(args, keep = false)
+      case Some(r) => runSeeds(r.rest, r.seeds, r.rowsFile, r.clauseFile, r.look)
+      case None    => runMain(args, keep = false)
 
   /** One read of `-validate -seeds` (`runMain` keeping it): its history rows, its ledger rows'
     * histories with their records (`ledgerHistoriesRecorded`), for the pooled dump, each class's
@@ -20123,10 +20665,15 @@ $body
 
   /** `-validate -seeds S1,S2,...`: the seeds, the arguments each read runs on (`-seeds` and
     * `-historyrows` taken out) and the file the pooled rows go to (`-historyrows`, empty without
-    * it); None without `-seeds`.  Seeds whose reads share a path are refused: path k of a read at
-    * seed s runs at s + 7919 k, so the pool would count that history twice.  The last is
-    * `-marginlook` (0 without it), taken out of the arguments too. */
-  private def seedsOf(args: Vector[String]): Option[(Vector[Long], Vector[String], String, Double)] =
+    * it).  Seeds whose reads share a path are refused: path k of a read at seed s runs at
+    * s + 7919 k, so the pool would count that history twice.  The last is `-marginlook` (0 without
+    * it), taken out of the arguments too.  The second file is `-clauserows`'s (`withClauseRows`),
+    * taken out as well. */
+  private final case class SeedsRun(seeds: Vector[Long], rest: Vector[String], rowsFile: String,
+                                    clauseFile: String, look: Double)
+
+  /** The `-validate -seeds` run `args` ask for; None without `-seeds`. */
+  private def seedsOf(args: Vector[String]): Option[SeedsRun] =
     args.indexOf("-seeds") match
       case -1 => None
       case i =>
@@ -20149,18 +20696,36 @@ $body
             usage(s"-seeds ${seeds(k)} and $b read the same paths (path k runs at seed + 7919 k)")
         def lookOf(v: String): Double =
           v.toDoubleOption.filter(_ > 0.0).getOrElse(usage("-marginlook wants a clearance in sds above 0"))
-        def split(rest: List[String], kept: Vector[String], file: String, look: Double): (Vector[String], String, Double) =
+        @annotation.tailrec
+        def split(rest: List[String], run: SeedsRun): SeedsRun =
           rest match
-            case "-seeds" :: _ :: tail       => split(tail, kept, file, look)
-            case "-seeds" :: Nil             => (kept, file, look)
-            case "-marginlook" :: v :: tail  => split(tail, kept, file, lookOf(v))
+            case "-seeds" :: _ :: tail       => split(tail, run)
+            case "-seeds" :: Nil             => run
+            case "-marginlook" :: v :: tail  => split(tail, run.copy(look = lookOf(v)))
             case "-marginlook" :: Nil        => usage("-marginlook wants a clearance in sds above 0")
-            case "-historyrows" :: f :: tail => split(tail, kept, f, look)
+            case "-historyrows" :: f :: tail => split(tail, run.copy(rowsFile = f))
             case "-historyrows" :: Nil       => usage("-historyrows wants a file")
-            case a :: tail                   => split(tail, kept :+ a, file, look)
-            case Nil                         => (kept, file, look)
-        val (rest, rowsFile, look) = split(args.toList, Vector.empty, "", 0.0)
-        Some((seeds, rest, rowsFile, look))
+            case "-clauserows" :: f :: tail  => split(tail, run.copy(clauseFile = f))
+            case "-clauserows" :: Nil        => usage("-clauserows wants a file")
+            case a :: tail                   => split(tail, run.copy(rest = run.rest :+ a))
+            case Nil                         => run
+        Some(split(args.toList, SeedsRun(seeds, Vector.empty, "", "", 0.0)))
+
+  /** THE CLAUSE ROWS (`-clauserows FILE`, a dev tool): every bound's clause on every read of a
+    * `-seeds` run, a line each -- the read's seed, the class, the gate, the clause inside it, its
+    * reading, its interval and its clearance -- under a header.  A set's assembly pools a clause's
+    * spread over its members from these: one member's reads estimate it poorly.  The reads are
+    * handed back, written or not (`file` empty). */
+  private def withClauseRows(file: String, reads: Vector[SeedRead]): Vector[SeedRead] =
+    if file.nonEmpty then
+      val rows = reads.flatMap(r => r.clauses.map(c => clauseRow(r.seed, c)))
+      file.asPath.write(("seed\tclass\tgate\tclause\treading\tlo\thi\tclearance\n" +: rows).mkString)
+    reads
+
+  /** One line of the clause rows: `c` on the read at `seed`. */
+  private[apps] def clauseRow(seed: Long, c: GateClause): String =
+    s"$seed\t${c.cls.toString.toLowerCase}\t${c.gate}\t${c.clause.label}\t${historyCell(c.clause.reading)}\t" +
+      s"${historyCell(c.clause.lo)}\t${historyCell(c.clause.hi)}\t${historyCell(c.clause.clearance)}\n"
 
   /** Exits 1 when a class the run requires (`-gate`) failed, naming the failures; the exit code
     * follows those classes and nothing more. */
@@ -20229,11 +20794,13 @@ $body
     * record placed once among every read's histories pooled.  The exit code follows `-gate` as a
     * single read's does, a class failing where any read fails its bounds (under `MarginMinReads`
     * reads) or a clause its margin (from there), and fidelity where the pooled placement fails or
-    * is undecided.  With `-historyrows` the pooled rows are written.  With `-marginlook SDS` (`look`
-    * above 0) and more than `MarginMinReads` seeds, the reads stop at `MarginMinReads` where those
-    * settle the member (`firstLookSettles`) and the membership is over them. */
-  private def runSeeds(args: Vector[String], asked: Vector[Long], rowsFile: String, look: Double): Unit =
-    val reads = readSeeds(args, asked, look)
+    * is undecided.  With `-historyrows` the pooled rows are written, with `-clauserows` every read's
+    * clauses (`clauseFile`; each file empty without its flag).  With `-marginlook SDS` (`look` above
+    * 0) and more than `MarginMinReads` seeds, the reads stop at `MarginMinReads` where those settle
+    * the member (`firstLookSettles`) and the membership is over them. */
+  private def runSeeds(args: Vector[String], asked: Vector[Long], rowsFile: String, clauseFile: String,
+                       look: Double): Unit =
+    val reads = withClauseRows(clauseFile, readSeeds(args, asked, look))
     val seeds = asked.take(reads.length)
     val t0 = System.nanoTime
     val pooled = pooledHistoryRows(reads.map(_.hrows))
@@ -20438,16 +21005,25 @@ $body
           s"-worldsetdump ${args(i + 1)} names no set this binary carries; it has " +
           ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
         System.exit(0)
-    // `-worldsetverdict NAME` prints a carried set's verdict table, then its per-member collapse
-    // table, and nothing else.
+    // `-worldsetverdict NAME` prints a carried set's file digest, its verdict table, then its
+    // per-member table, and nothing else.
     args.indexOf("-worldsetverdict") match
       case -1 =>
       case i  =>
         if i + 1 >= args.length then usage("-worldsetverdict wants a set's name")
-        print(releaseSetVerdict(args(i + 1)).getOrElse(usage(
+        print(worldSetVerdictText(args(i + 1)).getOrElse(usage(
           s"-worldsetverdict ${args(i + 1)} names no set this binary carries; it has " +
           ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
-        releaseSetMembers(args(i + 1)).foreach(print)
+        System.exit(0)
+    // `-worldsetdigest NAME` prints a carried set's name and its file's digest on one line, and
+    // nothing else.
+    args.indexOf("-worldsetdigest") match
+      case -1 =>
+      case i  =>
+        if i + 1 >= args.length then usage("-worldsetdigest wants a set's name")
+        print(worldSetDigestLine(args(i + 1)).getOrElse(usage(
+          s"-worldsetdigest ${args(i + 1)} names no set this binary carries; it has " +
+          ReleaseSets.map(_._1).mkString("[", ", ", "]"))))
         System.exit(0)
     // `-worldsetdraw F N [BASE]` prints `worldSetDraw`'s list for the set F and nothing else.
     args.indexOf("-worldsetdraw") match
@@ -20540,6 +21116,9 @@ $body
     var depthMemPower = dw.ext.depthMemPower; var depthMemStd = dw.ext.depthMemStd
     var depthMemGuard = dw.ext.depthMemGuard; var depthMemGuardEnd = dw.ext.depthMemGuardEnd
     var depthMemNorm = dw.ext.depthMemNorm
+    // the dials from the implied vol's own premium on, held in one value: the flag loop's closure
+    // captures each local it sets, and one more local per dial crosses the JVM's 254-slot limit
+    var lateExt = dw.ext
     var brkVol = dw.ext.brkVol; var brkNominal = dw.ext.brkNominal
     var discountYield = dw.ext.discountYield; var cpiNoiseLevel = dw.ext.cpiNoiseLevel
     var policyGrowth = dw.ext.policyGrowth; var yieldBeta = dw.ext.yieldBeta
@@ -20749,6 +21328,23 @@ $body
       case "-depthmemguard" => depthMemGuard = numOr("-depthmemguard", consumeNext)
       case "-depthmemguardend" => depthMemGuardEnd = numOr("-depthmemguardend", consumeNext)
       case "-depthmemnorm" => depthMemNorm = numOr("-depthmemnorm", consumeNext)
+      case "-ivolpremium" => lateExt = lateExt.copy(ivolPremium = numOr("-ivolpremium", consumeNext))
+      case "-voltrack" => lateExt = lateExt.copy(volTrack = numOr("-voltrack", consumeNext))
+      case "-voltrackhalf" => lateExt = lateExt.copy(volTrackHalf = numOr("-voltrackhalf", consumeNext))
+      case "-voltrackfall" => lateExt = lateExt.copy(volTrackFall = numOr("-voltrackfall", consumeNext))
+      case "-volrho" => lateExt = lateExt.copy(volRho = numOr("-volrho", consumeNext))
+      case "-infllink" => lateExt = lateExt.copy(inflLink = numOr("-infllink", consumeNext))
+      case "-infllinklow" => lateExt = lateExt.copy(inflLinkLow = numOr("-infllinklow", consumeNext))
+      case "-erasd" => lateExt = lateExt.copy(eraSd = numOr("-erasd", consumeNext))
+      case "-erahalf" => lateExt = lateExt.copy(eraHalf = numOr("-erahalf", consumeNext))
+      case "-erareact" => lateExt = lateExt.copy(eraReact = numOr("-erareact", consumeNext))
+      case "-erareactcap" => lateExt = lateExt.copy(eraReactCap = numOr("-erareactcap", consumeNext))
+      case "-dayafter" => lateExt = lateExt.copy(dayAfter = numOr("-dayafter", consumeNext))
+      case "-satbetasd" => lateExt = lateExt.copy(satBetaSd = numOr("-satbetasd", consumeNext))
+      case "-satbetahalf" => lateExt = lateExt.copy(satBetaHalf = numOr("-satbetahalf", consumeNext))
+      case "-satidiobeta" => lateExt = lateExt.copy(satIdioBeta = numOr("-satidiobeta", consumeNext))
+      case "-macrospreadsd" => lateExt = lateExt.copy(macroSpreadSd = numOr("-macrospreadsd", consumeNext))
+      case "-macroivolphi" => lateExt = lateExt.copy(macroIvolPhi = numOr("-macroivolphi", consumeNext))
       case "-brkvol"     => brkVol = numOr("-brkvol", consumeNext)
       case "-brknominal" => brkNominal = numOr("-brknominal", consumeNext)
       case "-discountyield" => discountYield = numOr("-discountyield", consumeNext)
@@ -20963,6 +21559,14 @@ $body
                                  depthMem = depthMem, depthMemHalf = depthMemHalf, depthMemPower = depthMemPower,
                                  depthMemStd = depthMemStd, depthMemGuard = depthMemGuard,
                                  depthMemGuardEnd = depthMemGuardEnd, depthMemNorm = depthMemNorm,
+                                 ivolPremium = lateExt.ivolPremium, volTrack = lateExt.volTrack,
+                                 volTrackHalf = lateExt.volTrackHalf, volTrackFall = lateExt.volTrackFall,
+                                 volRho = lateExt.volRho, inflLink = lateExt.inflLink,
+                                 inflLinkLow = lateExt.inflLinkLow, eraSd = lateExt.eraSd, eraHalf = lateExt.eraHalf,
+                                 eraReact = lateExt.eraReact, eraReactCap = lateExt.eraReactCap,
+                                 dayAfter = lateExt.dayAfter, satBetaSd = lateExt.satBetaSd,
+                                 satBetaHalf = lateExt.satBetaHalf, satIdioBeta = lateExt.satIdioBeta,
+                                 macroSpreadSd = lateExt.macroSpreadSd, macroIvolPhi = lateExt.macroIvolPhi,
                                  termPress = termPress, cycleVol = cycleVol, burstBack = burstBack, brkVol = brkVol, brkNominal = brkNominal,
                                  discountYield = discountYield, cpiNoiseLevel = cpiNoiseLevel,
                                  policyGrowth = policyGrowth, yieldBeta = yieldBeta,
@@ -21366,7 +21970,8 @@ $body
       // a blank line first: the gap ledger tool skips REPORTED RECORDS through the next one
       println()
       println("    LEDGER ROWS, ledgered and never graded: the vol exit's surface and parts, the vol " +
-              s"coupling, and the declines, on ${anchors.volStateWindow}; the one-day reversion and the downside gap on the " +
+              "coupling, the declines, the volatility's response and the absolute return's autocorrelation by lag, " +
+              s"on ${anchors.volStateWindow}; the one-day reversion, the downside gap and the modern response on the " +
               s"sessions after $UnlagCut")
       verdict.ledger.foreach { r =>
         val flag = if r.miss then "  outside" else ""

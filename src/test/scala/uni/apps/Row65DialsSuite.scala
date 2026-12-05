@@ -214,7 +214,8 @@ class Row65DialsSuite extends FunSuite:
     MarketSim.Releases.foreach((v, w) => assert(off(w), s"release $v"))
     // the vol line's solve carries them (PLAN row 65): the S&P recipes from 0.25.0 on, the Nasdaq's
     // from 0.25.1 (the drawdown term alone)
-    val on = Set("0.25.0-sp500", "0.25.1-sp500", "0.25.1-nasdaq", "0.25.2-sp500", "0.25.2-nasdaq")
+    val on = Set("0.25.0-sp500", "0.25.1-sp500", "0.25.1-nasdaq", "0.25.2-sp500", "0.25.2-nasdaq", "0.26.0-sp500",
+                 "0.26.0-nasdaq")
     MarketSim.Recipes.foreach((n, w, _) => assertEquals(off(w), !on.contains(n), s"recipe $n"))
   }
 
@@ -310,12 +311,13 @@ class Row65DialsSuite extends FunSuite:
     assert(r.exists(_(d) > 0.0) && r.exists(_(g) > 0.0))
   }
 
-  // THE DEPTH MEMORY (`WorldExt.depthMem`): off in every recipe but 0.25.2-nasdaq and its keys
+  // THE DEPTH MEMORY (`WorldExt.depthMem`): off in every recipe but the Nasdaq's from 0.25.2 on and its keys
   // unwritten then; its companions inert while its strength is 0; on it moves the path and the
   // digest and consumes no draw; values outside its domain are refused.  The Rust twin's
   // `the_depth_memory_ties_volatility_to_the_remembered_depth`.
   test("the depth memory ties volatility to the remembered depth") {
-    MarketSim.Recipes.foreach((n, w, _) => assertEquals(w.ext.depthMem > 0.0, n == "0.25.2-nasdaq", n))
+    MarketSim.Recipes.foreach((n, w, _) =>
+      assertEquals(w.ext.depthMem > 0.0, Set("0.25.2-nasdaq", "0.26.0-nasdaq").contains(n), n))
     val w = recipe("0.25.1-nasdaq")
     assert(w.ext.drawdownVol > 0.0)
     val base = MarketSim.simulate(w, 3, MarketSim.DefaultSeed).price
