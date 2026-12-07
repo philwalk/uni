@@ -311,6 +311,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE MACRO MEMBERS' NOISE. `world` holds `macroSpreadSd` and `macroIvolPhi` each only
 // while it is set and the panel is on, after the satellite's keys. A file with them unset is
 // byte-identical to the file before them.
+// Within 32: THE CONDITIONS INDEX'S CROWD WEIGHT. `world` holds `macroCondCrowd` only while it is set
+// and the panel is on, after the macro noise keys. A file with it unset is byte-identical to the
+// file before it.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -837,7 +840,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 217] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 218] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1013,6 +1016,7 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 217] = [
     |w| non_neg_refusal("-satidiobeta", w.sat_idio_beta),
     |w| non_neg_refusal("-macrospreadsd", w.macro_spread_sd),
     |w| below_one_refusal("-macroivolphi", w.macro_ivol_phi),
+    |w| non_neg_refusal("-macrocondcrowd", w.macro_cond_crowd),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1752,6 +1756,7 @@ pub fn default_world() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -1999,6 +2004,7 @@ fn v0_19_2() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2189,6 +2195,7 @@ fn v0_24_1() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2493,6 +2500,7 @@ pub fn recipes() -> Vec<(&'static str, World, &'static str)> {
     rows.extend(rows_0251(nq_0244));
     rows.extend(rows_0252(nq_0244));
     rows.extend(rows_0260(nq_0244));
+    rows.extend(rows_0261(nq_0244));
     rows
 }
 
@@ -3226,6 +3234,23 @@ fn recipe_0260_sp500(mut w: World) -> World {
     w
 }
 
+/// The 0.26.1 recipes: the 0.26.0 recipes with the conditions index's crowd weight (`macro_cond_crowd`
+/// 120), member 0 of `0.26.1-sp500.json` and of `0.26.1-nasdaq.json`.
+fn rows_0261(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
+    rows_0260(nq_0244)
+        .into_iter()
+        .map(|(n, mut w, a)| {
+            w.macro_cond_crowd = 120.0;
+            let name = if n == "0.26.0-sp500" {
+                "0.26.1-sp500"
+            } else {
+                "0.26.1-nasdaq"
+            };
+            (name, w, a)
+        })
+        .collect()
+}
+
 /// The 0.26.0 recipes.
 fn rows_0260(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
     vec![
@@ -3520,6 +3545,7 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4455,6 +4481,7 @@ fn v0_23_0() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4683,6 +4710,7 @@ fn v0_22_1() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4913,6 +4941,7 @@ fn v0_22_0() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5143,6 +5172,7 @@ fn v0_21_0() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5373,6 +5403,7 @@ fn v0_20_0() -> World {
         sat_idio_beta: 0.0,
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
+        macro_cond_crowd: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -6579,6 +6610,15 @@ pub struct World {
     /// 0.94 and 0.82, at 0.048 and 0.885 the record sits at the middle of both.
     pub macro_spread_sd: f64,
     pub macro_ivol_phi: f64,
+    /// THE CONDITIONS INDEX'S CROWD WEIGHT. The panel's conditions index is the leverage ratio over
+    /// its mean plus this weight times the trend crowd's share over its home, plus its measurement
+    /// component. 0 is unset and reads the panel's constant (2), bit-identical; inert while the
+    /// panel is off; no draw is added and nothing reaches a price. What it is for: the record's
+    /// index (NFCILEVERAGE) keeps 0.985 of itself over four weeks, and on QQQ a 20% peak within a
+    /// quarter is 1.44 times likelier while it ranks in its top tenth; at the constant the
+    /// Nasdaq set's pooled histories read 0.990 and 1.18 with the record at their 7th percentile
+    /// on the first, at 120 they read 0.985 and 1.32 with the record at the middle.
+    pub macro_cond_crowd: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -9272,6 +9312,11 @@ fn derive_macro(
     }
     let mut dd_s = 0.0f64;
     let (spread_sd, ivol_phi, ivol_sd) = macro_noise(w);
+    let cond_crowd = if w.macro_cond_crowd > 0.0 {
+        w.macro_cond_crowd
+    } else {
+        macro_k::COND_CROWD
+    };
     for i in 0..n {
         e_s = macro_k::SPREAD_PHI * e_s + spread_sd * rng.randn();
         e_c = macro_k::COND_PHI * e_c + macro_k::COND_SD * rng.randn();
@@ -9364,7 +9409,7 @@ fn derive_macro(
         // the state the model's big declines follow — over its mean, plus the crowd's share
         cond[i] = macro_k::COND_BASE
             + macro_k::COND_LEV * (m.lev[i] - macro_k::LEV_MEAN)
-            + macro_k::COND_CROWD * (m.w_trend[i] - w.trend_share)
+            + cond_crowd * (m.w_trend[i] - w.trend_share)
             + e_c;
         // a forward-looking vol prices the amplification it expects over its horizon, not the
         // session's: the spiral's stress index decays at 0.96 a session, and its 21-session
@@ -35372,6 +35417,7 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     let sat_idio_beta = written_companion(w.sat_beta_sd > 0.0, w.sat_idio_beta, 0.0);
     let macro_spread_sd = written_companion(w.macro_panel > 0, w.macro_spread_sd, 0.0);
     let macro_ivol_phi = written_companion(w.macro_panel > 0, w.macro_ivol_phi, 0.0);
+    let macro_cond_crowd = written_companion(w.macro_panel > 0, w.macro_cond_crowd, 0.0);
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -36001,6 +36047,44 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             ][..],
             "macroIvolPhi",
             macro_ivol_phi,
+            0.0,
+        ),
+        (
+            &[
+                "macroIvolPhi",
+                "macroSpreadSd",
+                "satIdioBeta",
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "macroCondCrowd",
+            macro_cond_crowd,
             0.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
@@ -37353,6 +37437,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("satIdioBeta", "0"),
     ("macroSpreadSd", "0"),
     ("macroIvolPhi", "0"),
+    ("macroCondCrowd", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -37380,7 +37465,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
 /// against and its file's text. `-worldset NAME` reads one as `-atrelease` reads a recipe, so a
 /// client that installs the published crate can name the set its pin was released with. The
 /// texts are the files under `test-data/worlds/`, byte for byte (`release_sets_are_the_files`).
-const RELEASE_SETS: [(&str, &str, &str); 4] = [
+const RELEASE_SETS: [(&str, &str, &str); 6] = [
     (
         "0.25.2-sp500",
         "sp500",
@@ -37401,6 +37486,16 @@ const RELEASE_SETS: [(&str, &str, &str); 4] = [
         "nasdaq",
         include_str!("market_sim_sets/0.26.0-nasdaq.json"),
     ),
+    (
+        "0.26.1-sp500",
+        "sp500",
+        include_str!("market_sim_sets/0.26.1-sp500.json"),
+    ),
+    (
+        "0.26.1-nasdaq",
+        "nasdaq",
+        include_str!("market_sim_sets/0.26.1-nasdaq.json"),
+    ),
 ];
 
 /// THE CARRIED SETS' VERDICTS, a table a set: one line a graded row, the record against the set's
@@ -37408,7 +37503,7 @@ const RELEASE_SETS: [(&str, &str, &str); 4] = [
 /// band, the pool's width over one member's), written at release from the set's judge reads. The
 /// texts are the files under `test-data/worlds/`, byte for byte
 /// (`release_set_verdicts_are_the_files`).
-const RELEASE_SET_VERDICTS: [(&str, &str); 4] = [
+const RELEASE_SET_VERDICTS: [(&str, &str); 6] = [
     (
         "0.25.2-sp500",
         include_str!("market_sim_sets/0.25.2-sp500.verdict.tsv"),
@@ -37425,13 +37520,21 @@ const RELEASE_SET_VERDICTS: [(&str, &str); 4] = [
         "0.26.0-nasdaq",
         include_str!("market_sim_sets/0.26.0-nasdaq.verdict.tsv"),
     ),
+    (
+        "0.26.1-sp500",
+        include_str!("market_sim_sets/0.26.1-sp500.verdict.tsv"),
+    ),
+    (
+        "0.26.1-nasdaq",
+        include_str!("market_sim_sets/0.26.1-nasdaq.verdict.tsv"),
+    ),
 ];
 
 /// Each carried set's per-member table: the member's pooled reading of the realism band `no
 /// collapse` against its edge and the share of the bound's allowance it uses and, from
 /// `0.26.0-nasdaq` on, its mechanism margin over its own margin reads (`MEMBER_MECHANISM_COLUMNS`)
 /// and, in the 0.26.0 sets, its placement over its own judge reads (`MEMBER_PLACEMENT_COLUMNS`).
-const RELEASE_SET_MEMBERS: [(&str, &str); 4] = [
+const RELEASE_SET_MEMBERS: [(&str, &str); 6] = [
     (
         "0.25.2-sp500",
         include_str!("market_sim_sets/0.25.2-sp500.members.tsv"),
@@ -37447,6 +37550,14 @@ const RELEASE_SET_MEMBERS: [(&str, &str); 4] = [
     (
         "0.26.0-nasdaq",
         include_str!("market_sim_sets/0.26.0-nasdaq.members.tsv"),
+    ),
+    (
+        "0.26.1-sp500",
+        include_str!("market_sim_sets/0.26.1-sp500.members.tsv"),
+    ),
+    (
+        "0.26.1-nasdaq",
+        include_str!("market_sim_sets/0.26.1-nasdaq.members.tsv"),
     ),
 ];
 
@@ -38742,6 +38853,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut sat_idio_beta = dw.sat_idio_beta;
     let mut macro_spread_sd = dw.macro_spread_sd;
     let mut macro_ivol_phi = dw.macro_ivol_phi;
+    let mut macro_cond_crowd = dw.macro_cond_crowd;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -39057,6 +39169,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-satidiobeta" => sat_idio_beta = req_f64(&mut it, "-satidiobeta"),
             "-macrospreadsd" => macro_spread_sd = req_f64(&mut it, "-macrospreadsd"),
             "-macroivolphi" => macro_ivol_phi = req_f64(&mut it, "-macroivolphi"),
+            "-macrocondcrowd" => macro_cond_crowd = req_f64(&mut it, "-macrocondcrowd"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -39406,6 +39519,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         sat_idio_beta,
         macro_spread_sd,
         macro_ivol_phi,
+        macro_cond_crowd,
         belief_leak,
         slow_share,
         slow_vol,
@@ -44248,10 +44362,11 @@ mod contract_tests {
         for (n, w, _) in recipes() {
             let four = [w.vol_track, w.vol_rho, w.infl_link, w.era_sd];
             assert!(
-                four.iter().all(|x| (*x > 0.0) == (n == "0.26.0-sp500")),
+                four.iter()
+                    .all(|x| (*x > 0.0) == ["0.26.0-sp500", "0.26.1-sp500"].contains(&n)),
                 "{n}"
             );
-            assert!((w.day_after > 0.0) == n.starts_with("0.26.0-"), "{n}");
+            assert!((w.day_after > 0.0) == n.starts_with("0.26."), "{n}");
         }
     }
 
@@ -44351,7 +44466,7 @@ mod contract_tests {
     #[test]
     fn the_satellite_beta_state_is_optional_and_moves_the_satellite_alone() {
         for (n, w, _) in recipes() {
-            assert!((w.sat_beta_sd > 0.0) == n.starts_with("0.26.0-"), "{n}");
+            assert!((w.sat_beta_sd > 0.0) == n.starts_with("0.26."), "{n}");
             assert!(w.sat_beta_half == 3.0, "{n}");
         }
         let w = satellite_world();
@@ -44380,7 +44495,7 @@ mod contract_tests {
     #[test]
     fn the_satellite_residual_tie_is_optional_and_moves_the_satellite_alone() {
         for (n, w, _) in recipes() {
-            assert!((w.sat_idio_beta > 0.0) == n.starts_with("0.26.0-"), "{n}");
+            assert!((w.sat_idio_beta > 0.0) == n.starts_with("0.26."), "{n}");
         }
         let w = satellite_world();
         let off = simulate(&w, 3, DEFAULT_SEED);
@@ -44437,8 +44552,8 @@ mod contract_tests {
     #[test]
     fn the_macro_noise_keys_are_optional_and_move_their_members_alone() {
         for (n, w, _) in recipes() {
-            assert!((w.macro_spread_sd > 0.0) == n.starts_with("0.26.0-"), "{n}");
-            assert!((w.macro_ivol_phi > 0.0) == n.starts_with("0.26.0-"), "{n}");
+            assert!((w.macro_spread_sd > 0.0) == n.starts_with("0.26."), "{n}");
+            assert!((w.macro_ivol_phi > 0.0) == n.starts_with("0.26."), "{n}");
         }
         let mut w = satellite_world();
         w.macro_panel = 1;
@@ -44474,6 +44589,58 @@ mod contract_tests {
             |v: &mut World| v.macro_ivol_phi = 1.0,
             |v: &mut World| v.macro_ivol_phi = -0.1,
             |v: &mut World| v.macro_ivol_phi = f64::NAN,
+        ] {
+            let mut x = w;
+            bad(&mut x);
+            assert!(world_domain_refusal(&x).is_some());
+        }
+    }
+
+    /// The conditions index's crowd weight: set in the 0.26.1 recipes alone; unset it reads the panel's constant;
+    /// set, the conditions index moves alone and the price does not, to the bit; inert and unwritten with the panel
+    /// off; written after the macro noise keys and loaded either way; values outside the domain are refused.
+    #[test]
+    fn the_cond_crowd_key_is_optional_and_moves_the_conditions_index_alone() {
+        for (n, w, _) in recipes() {
+            assert!(
+                (w.macro_cond_crowd > 0.0) == n.starts_with("0.26.1-"),
+                "{n}"
+            );
+        }
+        let mut w = satellite_world();
+        w.macro_panel = 1;
+        w.macro_cond_crowd = 0.0;
+        let base = simulate(&w, 3, DEFAULT_SEED);
+        let m = base.macro_panel.as_ref().expect("a panel");
+        let mut on = w;
+        on.macro_cond_crowd = 120.0;
+        let q = simulate(&on, 3, DEFAULT_SEED);
+        let n = q.macro_panel.as_ref().expect("a panel");
+        assert!(
+            q.price == base.price && n.ivol == m.ivol && n.spread == m.spread && n.cond != m.cond
+        );
+        assert_ne!(world_digest(&on), world_digest(&w));
+        let mut off = on;
+        off.macro_panel = 0;
+        let mut plain = w;
+        plain.macro_panel = 0;
+        assert_eq!(world_json_body(&off), world_json_body(&plain));
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let at = |b: &[String], k: &str| b.iter().position(|l| l.contains(&format!("\"{k}\"")));
+        let unset = world_json_body(&w);
+        assert!(at(&unset, "macroCondCrowd").is_none());
+        let loaded = world_set_flags(&member_file(&unset), "f.json", 0).expect("loads");
+        assert_eq!(pair(&loaded, "-macrocondcrowd").as_deref(), Some("0"));
+        on.macro_spread_sd = 0.048;
+        on.macro_ivol_phi = 0.885;
+        let b = world_json_body(&on);
+        let phi = at(&b, "macroIvolPhi").expect("the implied vol's key");
+        assert_eq!(at(&b, "macroCondCrowd"), Some(phi + 1));
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        assert_eq!(pair(&got, "-macrocondcrowd"), Some(ef(120.0)));
+        for bad in [
+            |v: &mut World| v.macro_cond_crowd = -0.1,
+            |v: &mut World| v.macro_cond_crowd = f64::NAN,
         ] {
             let mut x = w;
             bad(&mut x);
@@ -51589,7 +51756,7 @@ mod basket_ruler_tests {
                         && rows[0][placed..] == MEMBER_PLACEMENT_COLUMNS),
                 "{name}"
             );
-            assert_eq!(mechanism, name.starts_with("0.26.0-"), "{name}");
+            assert_eq!(mechanism, name.starts_with("0.26."), "{name}");
             assert_eq!(
                 rows.len() - 1,
                 set.matches("\"world\": {").count(),
@@ -52090,6 +52257,7 @@ mod basket_ruler_tests {
                     "0.25.1-sp500",
                     "0.25.2-sp500",
                     "0.26.0-sp500",
+                    "0.26.1-sp500",
                 ]
                 .contains(&n)
             {
@@ -52575,6 +52743,7 @@ mod sector_channel_tests {
                 "0.25.1-sp500",
                 "0.25.2-sp500",
                 "0.26.0-sp500",
+                "0.26.1-sp500",
             ]
             .contains(&n);
             assert_eq!(w.sectors > 0, carries, "recipe {n}");
@@ -52822,7 +52991,14 @@ mod sector_channel_tests {
         let mut worlds: Vec<(&str, World)> = releases();
         worlds.extend(recipes().into_iter().map(|(n, w, _)| (n, w)));
         for (n, w) in &worlds {
-            if ["0.25.1-sp500", "0.25.2-sp500", "0.26.0-sp500"].contains(n) {
+            if [
+                "0.25.1-sp500",
+                "0.25.2-sp500",
+                "0.26.0-sp500",
+                "0.26.1-sp500",
+            ]
+            .contains(n)
+            {
                 assert!(
                     w.sector_beta_lift == 0.06
                         && w.sector_idio_spread == 0.25
@@ -53165,6 +53341,8 @@ mod valuation_cycle_tests {
                 "0.25.2-nasdaq",
                 "0.26.0-sp500",
                 "0.26.0-nasdaq",
+                "0.26.1-sp500",
+                "0.26.1-nasdaq",
             ]
             .contains(&n);
             assert!((w.leg_break_depth > 0.0) == on, "{n}");
@@ -53254,7 +53432,10 @@ mod valuation_cycle_tests {
     #[test]
     fn the_ivol_premium_levels_the_implied_vol_member_alone() {
         for (n, w, _) in recipes() {
-            assert!((w.ivol_premium > 0.0) == (n == "0.26.0-nasdaq"), "{n}");
+            assert!(
+                (w.ivol_premium > 0.0) == ["0.26.0-nasdaq", "0.26.1-nasdaq"].contains(&n),
+                "{n}"
+            );
         }
         let mut off = default_world();
         off.macro_panel = 1;
@@ -53304,7 +53485,7 @@ mod valuation_cycle_tests {
     #[test]
     fn the_depth_memory_ties_volatility_to_the_remembered_depth() {
         for (n, w, _) in recipes() {
-            let on = ["0.25.2-nasdaq", "0.26.0-nasdaq"].contains(&n);
+            let on = ["0.25.2-nasdaq", "0.26.0-nasdaq", "0.26.1-nasdaq"].contains(&n);
             assert!((w.depth_mem > 0.0) == on, "{n}");
         }
         let (_, w, _) = recipes()
@@ -54518,7 +54699,9 @@ mod lin_vol_tests {
                     "0.25.2-sp500",
                     "0.25.2-nasdaq",
                     "0.26.0-sp500",
-                    "0.26.0-nasdaq"
+                    "0.26.0-nasdaq",
+                    "0.26.1-sp500",
+                    "0.26.1-nasdaq"
                 ]
                 .contains(&n),
                 "recipe {n}"
@@ -54880,7 +55063,7 @@ mod collapse_tests {
         let w = recipe("0.25.1-nasdaq");
         assert!(w.boom_vol == 0.0, "the frozen world carries none of it");
         for (n, r, _) in recipes() {
-            let on = n.starts_with("0.25.2-") || n.starts_with("0.26.0-");
+            let on = n.starts_with("0.25.2-") || n.starts_with("0.26.");
             assert_eq!(r.boom_vol > 0.0, on, "recipe {n}");
         }
         let base = simulate(&w, 20, 7).price;
@@ -54917,7 +55100,7 @@ mod collapse_tests {
     #[test]
     fn the_bear_states_dials_are_inert_off_and_move_the_path() {
         for (n, r, _) in recipes() {
-            let on = n.starts_with("0.25.2-") || n.starts_with("0.26.0-");
+            let on = n.starts_with("0.25.2-") || n.starts_with("0.26.");
             assert!(
                 (r.bear_news > 0.0) == on && (r.bear_flip > 0.0) == on,
                 "recipe {n}"

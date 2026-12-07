@@ -1,3 +1,17 @@
+## v0.26.1 — unreleased
+
+**The conditions index's crowd weight.** The world key `macroCondCrowd` (`-macrocondcrowd`) is the weight of the
+trend-followers' excess share in the macro panel's conditions index. Unset (0) it reads the panel's constant, 2,
+and is bit-identical; it is inert with the panel off, adds no draw and reaches no price. The sets `0.26.1-nasdaq`
+(66 members) and `0.26.1-sp500` (59 members) are the 0.26.0 sets' members and weights with the key at 120, every
+member re-judged. The record's index keeps 0.985 of itself over 20 sessions; the pooled histories read 0.994
+(Nasdaq) and 0.990 (S&P) at the constant, the record at their 7th and 5th percentiles, and 0.984 in both with the
+key, the record at their 52nd. The Nasdaq's hazard row (the odds of a peak after a high index, record 1.44) reads
+1.33 in place of 1.20; the S&P's stays at 1.84 against the record's 2.72, an open item. The whitened surprise
+falls from 425.1 to 408.9 (Nasdaq) and from 455.3 to 445.6 (S&P) at equal member counts; no row is lost, and the
+verdict tables' `FAIL`, `OFF` and `WIDE` counts are those of the 0.26.0 sets. A member's price path and every row
+outside the conditions index's are unchanged to the bit. The 0.26.0 sets stay carried. Rust only.
+
 ## v0.26.0 — 2026-12-05
 
 **The macro members' noise.** Two world keys set the persistent measurement component of two members of the macro

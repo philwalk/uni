@@ -12,14 +12,14 @@ actually moves, and when the choice matters.
 
 ## The short version
 
-**A release's product is its set, not one world.** `0.26.0-nasdaq` (67 worlds) and `0.26.0-sp500` (59) each name a set of
-judged worlds, carried in the binary (`0.25.2-nasdaq` and `0.25.2-sp500` are carried too, for a pin already made on them). Pin the set and draw your worlds from it by weight; the recipe of the same
+**A release's product is its set, not one world.** `0.26.1-nasdaq` (66 worlds) and `0.26.1-sp500` (59) each name a set of
+judged worlds, carried in the binary (the `0.26.0` and `0.25.2` sets are carried too, for a pin already made on them). Pin the set and draw your worlds from it by weight; the recipe of the same
 name (`-atrelease`) is the set's member 0, one world's look at it, and a study run on it alone reads one world's
 idiosyncrasies as the market's.
 
 ```
-market_sim.exe -worldsetverdict 0.26.0-nasdaq                        # what the set gets right and wrong, row by row
-market_sim.exe -worldsetrun 0.26.0-nasdaq 128 -emit world-{draw}.tsv   # 128 worlds of the weighted draw
+market_sim.exe -worldsetverdict 0.26.1-nasdaq                        # what the set gets right and wrong, row by row
+market_sim.exe -worldsetrun 0.26.1-nasdaq 128 -emit world-{draw}.tsv   # 128 worlds of the weighted draw
 ```
 
 Every world parameter is a CLI flag. There is no separate configuration mechanism:
@@ -318,7 +318,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.26.0 sets**, `0.26.0-sp500.json` (59 members) and `0.26.0-nasdaq.json` (66 members), are 0.25.2 sets' members with the volatility's response (all five mechanisms in the S&P's members, the day-after response in the Nasdaq's, the same values in every member) and the volatility dials stepped together on each set's excess over the floor, every member re-judged at those values and clear of the margin on both spreads, and with the satellite's beta state (`satBetaSd` 0.195) and the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885), so that the satellite leg's beta and volatility ratio vary across a world's histories as the record's resamples do; the Nasdaq's members also carry the implied vol's own premium (`ivolPremium` 0.9492). In both, the volatility's response rows and the absolute return's autocorrelation by lag hold the record inside the pool, and no row has the record outside the pool's central 95% (the CHANGELOG has the rows given up). **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.26.1 sets**, `0.26.1-sp500.json` (59 members) and `0.26.1-nasdaq.json` (66 members), are the 0.26.0 sets' members and weights with the conditions index's crowd weight (`macroCondCrowd` 120), every member re-judged, so that the index keeps as much of itself over 20 sessions as the record's does; price paths and every row outside the conditions index's are the 0.26.0 sets'. **The 0.26.0 sets**, `0.26.0-sp500.json` (59 members) and `0.26.0-nasdaq.json` (66 members), are 0.25.2 sets' members with the volatility's response (all five mechanisms in the S&P's members, the day-after response in the Nasdaq's, the same values in every member) and the volatility dials stepped together on each set's excess over the floor, every member re-judged at those values and clear of the margin on both spreads, and with the satellite's beta state (`satBetaSd` 0.195) and the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885), so that the satellite leg's beta and volatility ratio vary across a world's histories as the record's resamples do; the Nasdaq's members also carry the implied vol's own premium (`ivolPremium` 0.9492). In both, the volatility's response rows and the absolute return's autocorrelation by lag hold the record inside the pool, and no row has the record outside the pool's central 95% (the CHANGELOG has the rows given up). **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -391,7 +391,7 @@ A carried set's name always reads the carried set, whatever the working director
 set's anchors (`-anchors` after it overrides); a file of that exact name is reached as `./0.25.2-nasdaq`.
 `-worldsetdump` prints the set's file and nothing else, which is how a client without the repository
 counts the members and reads their `coverageWeight`s. This release carries `0.25.2-sp500`,
-`0.25.2-nasdaq`, `0.26.0-sp500` and `0.26.0-nasdaq`; an earlier release's set is read from its file.
+`0.25.2-nasdaq`, `0.26.0-sp500`, `0.26.0-nasdaq`, `0.26.1-sp500` and `0.26.1-nasdaq`; an earlier release's set is read from its file.
 
 **A set's verdict.** `-worldsetverdict NAME` prints the carried set's verdict table after one comment line
 with the set file's digest (below), and nothing else: one line a graded row, the record against the set's histories three ways, under a header that states the rules. After it
@@ -439,7 +439,9 @@ The pool weighs each history by its member's `coverageWeight`, as a draw by `-wo
 passes by being wide shows in the width column, and a pool centred off the record shows in the centre column
 whatever its width. A row that reads the longest spell of a kind in the history (`bond stress spell max sessions`,
 `cpi deflation spell max months`, `rate floor stay max years`) takes the typical member's own spread as its band,
-marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.0-sp500` (59 members, 183
+marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.1-sp500` (59 members, 183
+rows) reads member `FAIL` on 2 rows, centre `OFF` on 13 and `WIDE` on 1; `0.26.1-nasdaq` (66 members, 164 rows) 5, 5
+and 2; `0.26.0-sp500` (59 members, 183
 rows) reads member `FAIL` on 2 rows, centre `OFF` on 13 and `WIDE` on 1; `0.26.0-nasdaq` (66 members, 164 rows) 5, 5
 and 2; `0.25.2-sp500` (80 members, 174 rows) 1, 7 and 1; `0.25.2-nasdaq` (80 members, 154 rows) 5, 3 and 3. Every `OFF` and `FAIL` row is an open item, named
 in the table. The table is written at release from the set's judge reads; it is the Rust binary's.
@@ -1878,7 +1880,12 @@ How it is read:
   set, after the satellite's keys. Not searched | 0 (unset) | | `-macroivolphi` | the persistence of the implied
   vol's measurement component, its stationary sd kept (the record's implied vol keeps 0.771 of itself over 20
   sessions; pooled histories read 0.81 to 0.82 at the constant, 0.77 at 0.885). At least 0 and below 1; unset
-  (0) reads the constant, 0.97; inert with `-macro` 0. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
+  (0) reads the constant, 0.97; inert with `-macro` 0. Not searched | 0 (unset) | | `-macrocondcrowd` | THE
+  CONDITIONS INDEX'S CROWD WEIGHT: the weight of the trend-followers' excess share in the panel's conditions
+  index. The record's index keeps 0.985 of itself over 20 sessions; a set's pooled histories read 0.99 at the
+  panel's constant and 0.984 at 120, where the Nasdaq's hazard row also reads 1.33 in place of 1.20 (record
+  1.44). Unset (0) reads the constant, 2, and is bit-identical; inert with `-macro` 0; no draw added, nothing
+  reaches a price; its key written only while set, after `macroIvolPhi`. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
   session from the exact Brownian-bridge extremes at the session's own vol state re-levelled onto the
   world's realized volatility, times this dial — the range scales with the session's noise, not with
   \|return\|, which is what makes it detectably real (record corr(lnH/L, \|r\|) is only 0.70–0.72). Anchored
@@ -3177,6 +3184,10 @@ absolute returns at 250 sessions 0.071 against 0.046 (the record's 0.148); the s
 against 1.69 and its ledger 28.22 against 27.43, `log vol sd` given up, no row lost, no set miss. Pin
 the set `0.25.2-nasdaq` in place of `0.25.1-nasdaq` and draw worlds from it; this recipe is its member 0, a single
 world.
+
+**`0.26.1-sp500`** and **`0.26.1-nasdaq`** are member 0 of the `0.26.1` sets: the `0.26.0` recipes with the
+conditions index's crowd weight (`-macrocondcrowd` 120). Pin the sets `0.26.1-sp500` and `0.26.1-nasdaq` in place of
+the `0.26.0` sets; a client that reads no conditions index draws the same worlds from either.
 
 **`0.26.0-sp500`** is member 0 of the `0.26.0` S&P set, a typical member: a `0.25.2-sp500` member with the
 volatility's response (`-voltrack` 11.23, `-volrho` 0.908, `-infllink` 4.12, `-erasd` 0.404, `-dayafter` 0.199 and
