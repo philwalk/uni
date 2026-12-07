@@ -210,7 +210,10 @@ object Proc {
         if timedOut then { outT.join(timeoutJoinGraceMs); errT.join(timeoutJoinGraceMs) }
         else            { outT.join();                    errT.join() }
         status
-      catch case e: java.io.IOException => err(e.getMessage); -1
+      catch
+        case e: java.io.IOException =>
+          err(e.getMessage)
+          -1
 
   def proc(cmd: String*): ProcBuilder = new ProcBuilder(cmd.toSeq)
 

@@ -151,6 +151,14 @@ class ProcSuite extends FunSuite:
     assert(true)
   }
 
+  test("ProcBuilder.stream: returns the child's exit status") {
+    val buf = collection.mutable.ListBuffer.empty[String]
+    assertEquals(proc("echo", "stream-test").stream(line => buf += line), 0)
+    assert(buf.exists(_.contains("stream-test")), s"expected stream-test in: $buf")
+    assertEquals(proc("true").stream(_ => ()), 0)
+    assertEquals(proc("false").stream(_ => ()), 1)
+  }
+
   // ============================================================================
   // Int extensions: !! / orElse / orFail / failFast
   // ============================================================================

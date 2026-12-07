@@ -25,6 +25,9 @@ reaches a price: a member's closes, weights and every row outside the bars' are 
 `logHigh`, `logLow` and `logVolume` differ from the 0.26.0 set's. An earlier Nasdaq recipe or set now reads the
 range level as a graded row. Rust only.
 
+**Fixed: `ProcBuilder.stream` returned -1 on every run** (Scala, #45). It now returns the child's exit status, as the
+Rust `stream` and the streaming `run` already did; -1 still means the program could not be started.
+
 ## v0.26.0 — 2026-12-05
 
 **The macro members' noise.** Two world keys set the persistent measurement component of two members of the macro
