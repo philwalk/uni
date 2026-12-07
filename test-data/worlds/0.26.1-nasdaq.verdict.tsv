@@ -1,4 +1,4 @@
-# THE SET VERDICT of 0.26.1-nasdaq: 66 members, 164 graded rows, each member's histories of the record's length
+# THE SET VERDICT of 0.26.1-nasdaq: 66 members, 165 graded rows, each member's histories of the record's length
 # (four reads of 200), pooled by coverageWeight. One line a row, three questions:
 #   member  could the record come from each world on its own? The record's percentile in each member's own
 #           histories; a member is implausible on the row with the record outside its central 99%. The row FAILS
@@ -10,7 +10,7 @@
 #           longest spell.
 #   width   is the pool wider than one world? The pool's 5-95% range over the typical member's own. WIDE above
 #           1.5; reported, not a failure.
-# This set: member FAIL on 5 rows, centre OFF on 5, width WIDE on 2.
+# This set: member FAIL on 5 rows, centre OFF on 4, width WIDE on 2.
 row	record	band half-width	band	pool median	pool p5	pool p95	record at pool %	centre	centre verdict	members outside 99% (of 66; fails at 4)	member verdict	width	width verdict
 bond10 excess return pts/yr	1.13969	2.34823	record resample	1.68034	-1.58017	4.08079	37.5	-0.23	pass	0	pass	1.07	ok
 dividend yield %	0.78	0.174118	record resample	0.779576	0.626239	1.0068	50.2	+0.00	pass	0	pass	0.99	ok
@@ -70,10 +70,11 @@ satellite d5 ratio	1.339	0.220203	record resample	1.24239	1.02467	1.5395	72.2	+0
 tips depth vs vol	1.83304	1.79286	record resample	2.54377	0.512662	5.16099	32.4	-0.40	pass	0	pass	1.10	ok
 under water 20% % long	39.6805	24.6719	record resample	28.5998	7.24206	57.1499	74.4	+0.45	pass	0	pass	1.08	ok
 worst crash %	-83	28.0646	record resample	-68.402	-92.1848	-34.2815	27.6	-0.52	pass	0	pass	1.00	ok
-bar range clustering	0.71	0.078317	record resample	0.639284	0.509696	0.738428	86.7	+0.90	pass	0	pass	1.06	ok
-bar range down/up	1.142	0.0299187	record resample	1.15229	1.11021	1.21607	36.6	-0.34	pass	0	pass	1.03	ok
-bar volume sd	0.416	0.041287	record resample	0.437405	0.408478	0.470808	11.7	-0.52	pass	3	pass	1.31	ok
-bar volume vs range	0.49	0.139146	record resample	0.539927	0.38062	0.625401	26.9	-0.36	pass	0	pass	0.96	ok
+bar range clustering	0.71	0.078317	record resample	0.645789	0.514384	0.745146	84.0	+0.82	pass	0	pass	1.06	ok
+bar range down/up	1.142	0.0299187	record resample	1.1402	1.09882	1.20295	52.3	+0.06	pass	0	pass	1.04	ok
+bar range vs cc vol	1.118	0.0565156	record resample	1.14168	0.993723	1.25321	39.7	-0.42	pass	0	pass	1.13	ok
+bar volume sd	0.416	0.041287	record resample	0.422809	0.393924	0.45607	35.9	-0.16	pass	0	pass	1.33	ok
+bar volume vs range	0.49	0.139146	record resample	0.553187	0.388767	0.640224	23.1	-0.45	pass	0	pass	0.96	ok
 bond10 vol per duration	0.917391	0.10316	record resample	0.963888	0.775338	1.74224	39.2	-0.45	pass	1	pass	1.21	ok
 downside vol excess %	-0.716855	3.90859	record resample	0.635913	-2.90659	4.39668	26.2	-0.35	pass	1	pass	1.17	ok
 equity vol %	26.9016	5.71179	record resample	25.0174	18.4716	33.4105	64.7	+0.33	pass	0	pass	1.08	ok
@@ -85,7 +86,7 @@ typical-year vol %	19.9667	3.44335	record resample	20.2532	16.1254	26.8453	46.3	
 up-day vol slope in falls	-1.57937	1.05845	record resample	-0.857902	-2.2252	0.0279954	16.3	-0.68	pass	0	pass	1.09	ok
 3y p95 excess long	0.613453	0.236742	record resample	0.710698	0.371326	1.49759	39.3	-0.41	pass	0	pass	1.21	ok
 annual autocorr long	0.015199	0.225388	record resample	0.126822	-0.171354	0.35069	27.6	-0.50	pass	0	pass	1.07	ok
-bar overnight share	0.28	0.049654	record resample	0.335855	0.255869	0.480314	14.4	-1.12	OFF	0	pass	1.18	ok
+bar overnight share	0.28	0.049654	record resample	0.282418	0.207873	0.439709	48.4	-0.05	pass	0	pass	1.19	ok
 bond stress spells per century	2.80031	5.60062	record resample	0	0	14.2871	75.5	+0.50	pass	0	pass	1.00	ok
 bond stress spell max sessions	4	12.5	within-world	0	0	32	72.1	+0.32	pass	0	pass	1.28	ok
 breakeven monthly change sd pp	0.167265	0.0421465	record resample	0.158657	0.10506	0.342394	57.8	+0.20	pass	0	pass	1.22	ok

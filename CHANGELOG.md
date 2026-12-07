@@ -12,6 +12,19 @@ falls from 425.1 to 408.9 (Nasdaq) and from 455.3 to 445.6 (S&P) at equal member
 verdict tables' `FAIL`, `OFF` and `WIDE` counts are those of the 0.26.0 sets. A member's price path and every row
 outside the conditions index's are unchanged to the bit. The 0.26.0 sets stay carried. Rust only.
 
+**The Nasdaq's bars on QQQ's own bar statistics.** `0.26.1-nasdaq` carries its four bar dials where each one's
+record statistic sits in the set's pooled histories: `overnight` 0.16 (0.22 before), `rangeScale` 0.765 (0.78),
+`rangeDown` 0.115 (0.13) and `volIdio` 0.25 (0.27). The overnight share of variance reads 0.28 against the record's
+0.28 (0.34 before, the record at the pool's 14th percentile and now its 48th), the volume's sd 0.42 against 0.416
+(the record at the 12th and now the 36th), the range's down/up 1.14 against 1.142, and volume's intraday down/up
+gap 0.095 against 0.096. The range's level, `bar range vs cc vol`, is now graded on the Nasdaq against QQQ's 1.118
+(`bars-2026-11-02.tsv`, row `w1999 rangeMeanOverCcvol`); the pooled histories read 1.14, the record at their 40th
+percentile. The set's whitened surprise falls from 408.9 to 395.6 on the 164 rows graded before; one row fewer
+reads centre `OFF` (4), no row is lost. Range clustering stays an open item (record 0.71, pool 0.65). No bar dial
+reaches a price: a member's closes, weights and every row outside the bars' are unchanged to the bit; `logOpen`,
+`logHigh`, `logLow` and `logVolume` differ from the 0.26.0 set's. An earlier Nasdaq recipe or set now reads the
+range level as a graded row. Rust only.
+
 ## v0.26.0 — 2026-12-05
 
 **The macro members' noise.** Two world keys set the persistent measurement component of two members of the macro

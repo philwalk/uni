@@ -3236,6 +3236,10 @@ fn recipe_0260_sp500(mut w: World) -> World {
 
 /// The 0.26.1 recipes: the 0.26.0 recipes with the conditions index's crowd weight (`macro_cond_crowd`
 /// 120), member 0 of `0.26.1-sp500.json` and of `0.26.1-nasdaq.json`.
+/// The Nasdaq's carries its four bar dials where QQQ's own bar statistics sit in the set's pooled
+/// histories: `overnight` 0.16 (overnight share 0.28), `range_scale` 0.765 (range level 1.118),
+/// `range_down` 0.115 (volume's intraday down/up gap 0.096, the range's down/up 1.142) and `vol_idio`
+/// 0.25 (volume sd 0.416). No bar dial reaches a price.
 fn rows_0261(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
     rows_0260(nq_0244)
         .into_iter()
@@ -3244,6 +3248,10 @@ fn rows_0261(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
             let name = if n == "0.26.0-sp500" {
                 "0.26.1-sp500"
             } else {
+                w.overnight = 0.16;
+                w.range_scale = 0.765;
+                w.range_down = 0.115;
+                w.vol_idio = 0.25;
                 "0.26.1-nasdaq"
             };
             (name, w, a)
@@ -27270,14 +27278,14 @@ fn macro_row_histories(
 }
 
 /// The channel rows against the set's OWN index: the bars on the index's record window (SPY
-/// w1993, 8,467 sessions; QQQ w1999, 6,930), records from bars-2026-11-02.tsv (QQQ has no range vs
-/// cc vol record); the sectors whole, against French's ten US industries, which are the S&P's own
+/// w1993, 8,467 sessions; QQQ w1999, 6,930), records from bars-2026-11-02.tsv (QQQ's range vs
+/// cc vol record from 0.26.1 on); the sectors whole, against French's ten US industries, which are the S&P's own
 /// market and not the Nasdaq's, so the Nasdaq reads them ungraded; the satellite leg on its
 /// record window (`SAT_SESSIONS`), the QQQ/SPY relation both sets grade; and the dividend yield,
 /// each history's mean over the record's years against the set's anchored yield, when the dial is
 /// on.
 /// The bar rows' records (`BAR_ROWS`' order) from `bars-2026-11-02.tsv`: the S&P's on SPY
-/// (`w1993`), the Nasdaq's on QQQ (`w1999`, which carries no range-over-vol record). The down/up
+/// (`w1993`), the Nasdaq's on QQQ (`w1999`, its range-over-vol record from 0.26.1 on). The down/up
 /// range is the fixture's `rangeDownupIntraday`: a model bar spans the prior close to the close and
 /// its range is split by that bar's own return, which on the record is the open-to-close move.
 /// `bar_record_tests` re-derives both from the fixture.
@@ -27289,8 +27297,9 @@ const BAR_RECORDS_SP500: [Option<f64>; 6] = [
     Some(0.54),
     Some(0.33),
 ];
+// The Nasdaq's range level is graded from 0.26.1 on: QQQ's 1.118 (`w1999 rangeMeanOverCcvol`).
 const BAR_RECORDS_NASDAQ: [Option<f64>; 6] = [
-    None,
+    Some(1.118),
     Some(0.71),
     Some(1.142),
     Some(0.416),

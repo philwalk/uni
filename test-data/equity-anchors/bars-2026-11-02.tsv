@@ -56,6 +56,9 @@ const	volPhi	0.97	-
 const	volSlowShare	0.55	-
 w1993	overnightShare	0.33	0.10
 w1999	overnightShare	0.28	0.10
+# QQQ's range level (2026-12-06), mean ln(H/L) over the sd of r on the w1999 window; the w1993 pipeline
+# reproduces 1.10 on SPY. Moving-block resamples at 756 sessions spread it by 0.034.
+w1999	rangeMeanOverCcvol	1.118	-
 w1993	parkinson	0.83	-
 w1999	parkinson	0.85	-
 w1993	corrRangeAbsR	0.72	-
