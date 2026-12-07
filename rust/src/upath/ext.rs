@@ -32,7 +32,10 @@
               Scala counterpart exists."
 )]
 
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::OnceLock;
 
 use crate::upath::PathContext;
 use crate::upath::PathError;
@@ -53,6 +56,8 @@ use crate::upath::resolve::resolve_pathstr;
 pub struct UPath {
     ctx: Arc<PathContext>,
     s: String,
+    /// The native rendering, built on first use: what `AsRef<Path>` and `Deref` lend out.
+    native: OnceLock<PathBuf>,
 }
 
 impl UPath {
@@ -77,13 +82,37 @@ impl UPath {
             return Ok(Self {
                 ctx: Arc::clone(ctx),
                 s: badpath::bad_pathstr(effective),
+                native: OnceLock::new(),
             });
         }
         let win = resolve_pathstr(ctx, effective, &[])?;
         Ok(Self {
             ctx: Arc::clone(ctx),
             s: java_normalize(&win),
+            native: OnceLock::new(),
         })
+    }
+
+    /// [`Self::resolve`] made total: the rare string resolution rejects comes back as a
+    /// BadPath member, as an unrepresentable one already does.
+    pub(crate) fn resolve_total(ctx: &Arc<PathContext>, input: &str) -> Self {
+        Self::resolve(ctx, input).unwrap_or_else(|_| Self {
+            ctx: Arc::clone(ctx),
+            s: badpath::bad_pathstr(input),
+            native: OnceLock::new(),
+        })
+    }
+
+    /// The native form as a borrowed `std` path.
+    pub(crate) fn native(&self) -> &Path {
+        self.native.get_or_init(|| PathBuf::from(self.localpath()))
+    }
+
+    /// This path relative to `base`, when it lies at or below it.
+    pub(crate) fn below(&self, base: &Self) -> Option<Self> {
+        relativize(base, self)
+            .filter(|rel| !rel.starts_with(".."))
+            .map(|rel| self.with(&rel))
     }
 
     /// Forward-slash form. `PathExts.posx`.
@@ -352,6 +381,7 @@ impl UPath {
         Self {
             ctx: Arc::clone(&self.ctx),
             s: no_trailing_slash(s),
+            native: OnceLock::new(),
         }
     }
 }

@@ -25,6 +25,60 @@ reaches a price: a member's closes, weights and every row outside the bars' are 
 `logHigh`, `logLow` and `logVolume` differ from the 0.26.0 set's. An earlier Nasdaq recipe or set now reads the
 range level as a graded row. Rust only.
 
+**`UPath` answers to the `std` and `pathlib` names** (Rust). A script can be written by guessing from
+`std::path` / `std::fs` or from Python's `pathlib` / `os.path`; the Scala spellings are unchanged.
+- Construction is total and needs no context: `UPath::new(s)`, `UPath::from(s)`, `s.parse()`, `UPath::cwd()`,
+  `UPath::home()`. `UPath::resolve(ctx, s)` remains the form with an explicit context and an error.
+- `UPath` is `AsRef<Path>`, `AsRef<OsStr>` and derefs to `Path` in native form: `fs::read_dir(&p)`,
+  `File::open(&p)`, `Command::arg(&p)`, `p.metadata()`. `Display` and `p.display()` print forward slashes.
+  `Eq`, `Ord` and `Hash` are on that text.
+- `join` / `joinpath` / `p / "child"`; `file_name` `file_stem` `name` `stem` `suffix` `basename` `dirname`;
+  `with_file_name` `with_extension` `with_name` `with_suffix` `with_stem`; `is_file` `is_dir` `is_symlink`
+  `samefile` `size`; `absolute` `canonicalize` `relative_to`.
+- `read_to_string` `read` `read_text` `read_bytes` `write_text` `write_bytes`; `create_dir` `create_dir_all`
+  `mkdir` `makedirs` `remove_file` `unlink` `remove_dir` `rmdir` `remove_dir_all` `rmtree` `touch` `rename`
+  `copy`, all returning `io::Result`; `iterdir` `listdir`.
+- New: `glob(pattern)` and `rglob(pattern)` with `*`, `?`, `[a-z]`, `[!a-z]` and `**`, sorted like `paths`.
+- `filesTree` and `filesTreeIter`, the two `JFile` tree names the port lacked.
+- `extension()` and `parent()` keep their Scala-mirroring signatures.
+
+**`np`: NumPy's functions under NumPy's names**, on `Array[Double]` (`uni.data.np`) and `&[f64]` (`uni::np`),
+bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 518 reference cases
+(`test-data/numpy-array-parity/numpy-reference.txt`, from `py/gen_numpy_array_reference.py`).
+- Selection: `where` (`where_` in Rust; arrays or single values) `nonzero` `flatnonzero` `concatenate` `roll`
+  `take` `delete` `diff` `clip` `sort` `argsort` `argsort_desc` `unique` `lexsort` `searchsorted`.
+- Reductions and scans: `sum` `mean` `var` `std` (with `ddof`) `nansum` `nanmean` `max` `min` `argmax` `argmin`
+  `median` `percentile` `cumsum` `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`.
+  Sums are in NumPy's pairwise order, so they are NumPy's bits and can differ from `Mat.sum`'s in the last one.
+- Statistics: `rankdata` (SciPy's five methods) `corrcoef(a, b)` `spearmanr` `median_abs_deviation` `interp`
+  `nan_to_num`, and the incremental `expanding_median` / `expanding_mad`.
+- `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count`;
+  `take_along_axis` on a matrix.
+- `log` `log1p` `exp` `expm1`, on a value or an array, are fdlibm's: `StrictMath` in Scala and
+  `uni::fdlibm` in Rust, identical to the bit (`test-data/fdlibm-parity`) and within an ulp of NumPy's.
+  `ln_strict` moved to `uni::fdlibm` and no longer needs the `market-sim` feature; `market_sim::ln_strict`
+  still resolves.
+- Order is NumPy's: NaN last, `-0.0` equal to `0.0`, every sort stable.
+
+**Rust `MatD`: a snake_case alias of every camelCase method** (`value_counts`, `sum_axis`, `nan_to_num`,
+`apply_rows_all`, …, 70 in all) and `tolist()`. Each forwards to the camelCase method, which stays.
+
+**`NumPyRNG` / `NumPyRng` gain NumPy's own draws**, in both twins and pinned to NumPy 2.5.5 output
+(`test-data/numpy-rng-parity/numpy-reference.txt`, from `py/gen_numpy_rng_reference.py`). Existing streams are
+unchanged.
+- `integers(low, high)` is `rng.integers(low, high)` draw for draw: Lemire's multiply-shift with the rejection step
+  on buffered 32-bit halves, and a 64-bit draw for ranges past 2^32. `nextBoundedInt` / `next_bounded_u32` keeps
+  its stream, which omits the rejection.
+- `shuffle`, `permutation`, `choice`, `normal(mean, sd)` and the vector forms (`integers(low, high, n)`,
+  `normal(mean, sd, n)`, `randn(n)` in Scala; `integers_n`, `normal_n`, `randn_n` in Rust) match NumPy's.
+  `shuffle` matches NumPy on an array; NumPy shuffles a Python list the same way.
+- `index(len)`, `coin()`, `nextUInt32()` / `next_u32()`, and the aliases `defaultRng(seed)` / `default_rng(seed)`,
+  `random()` (+ `random(n)` / `random_n(size)`) and `standardNormal()` / `standard_normal()` (+ the vector forms).
+  Rust arguments carry NumPy's names (`loc`, `scale`, `size`).
+- `rng.spawn(n)` is NumPy's `rng.spawn(n)`: children with unrelated streams, numbered on across calls.
+  `NumPyRNG.withKey(seed, key)` / `NumPyRng::with_key(seed, key)` builds child `key` directly, seeding as
+  `default_rng(SeedSequence(seed, spawn_key=(key,)))`. Neither is `default_rng([seed, key])`.
+
 **Fixed: `ProcBuilder.stream` returned -1 on every run** (Scala, #45). It now returns the child's exit status, as the
 Rust `stream` and the streaming `run` already did; -1 still means the program could not be started.
 

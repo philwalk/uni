@@ -19,10 +19,26 @@ package uni.data
  *  Converts a simple integer seed into the full 128-bit PCG64 state.
  */
 // Update NumPyRNG to use SeedSequence
-class NumPyRNG(seed: Long = 0L) {
+class NumPyRNG private (seed: Long, spawnKey: Vector[Long]) {
   import NumPyRNG._
-  
-  private val (initState, initInc) = getOrComputeInitialState(seed)
+
+  /** Seeds exactly as `np.random.default_rng(seed)` does. */
+  def this(seed: Long) = this(seed, Vector.empty)
+  def this() = this(0L)
+
+  private val (initState, initInc) =
+    if spawnKey.isEmpty then getOrComputeInitialState(seed)
+    else SeedSequenceModule.getInitialStateSpawned(seed, spawnKey)
+
+  private var spawned = 0L
+
+  /** `n` child generators with unrelated streams: NumPy's `rng.spawn(n)`. A later call
+   *  continues the numbering, and child `k` of a freshly seeded generator is
+   *  `NumPyRNG.withKey(seed, k)`. */
+  def spawn(n: Int): Vector[NumPyRNG] =
+    val first = spawned
+    spawned += n
+    Vector.tabulate(n)(i => new NumPyRNG(seed, spawnKey :+ (first + i)))
 
   // Represent 128-bit PCG state as two Long values — zero heap allocation in hot path.
   private var stateLo: Long = initState.toLong          // low  64 bits
@@ -81,29 +97,120 @@ class NumPyRNG(seed: Long = 0L) {
   
   def nextBoundedInt(bound: Int): Int = {
     require(bound > 0, "bound must be positive")
-    
-    // Only get new raw value when using lower bits
-    val raw = if (useUpper) {
-      cachedRaw  // Reuse cached value
-    } else {
-      val fresh = nextLong()
-      cachedRaw = fresh  // Cache for next call
-      fresh
-    }
-    
-    // Extract the appropriate 32 bits
-    val bits32 = if (useUpper) {
-      ((raw >>> 32) & 0xFFFFFFFFL).toLong
-    } else {
-      (raw & 0xFFFFFFFFL).toLong
-    }
-    
-    useUpper = !useUpper  // Toggle for next call
-    
-    // 32-bit Lemire algorithm
-    val m = bits32 * bound
-    ((m >>> 32) & 0xFFFFFFFFL).toInt
+    // 32-bit Lemire multiply-shift without the rejection step: the stream leaves NumPy's
+    // on about `bound` draws in 2^32. `integers` is NumPy's.
+    val m = nextUInt32() * bound
+    ((m >>> 32) & Mask32).toInt
   }
+
+  /** The next 32 bits, in a Long. One 64-bit draw serves two calls, low half then high
+   *  half, as NumPy's `next_uint32` buffers it; the unused half survives calls to the
+   *  other methods. */
+  def nextUInt32(): Long =
+    val half =
+      if useUpper then cachedRaw >>> 32
+      else
+        cachedRaw = nextLong()
+        cachedRaw & Mask32
+    useUpper = !useUpper
+    half
+
+  /** Uniform in [0, max], `max` read as unsigned: NumPy's Lemire multiply-shift with its
+   *  rejection step, on 32-bit halves while `max` fits them and on whole draws beyond. */
+  private def boundedInclusive(max: Long): Long =
+    import java.lang.Long.{compareUnsigned, remainderUnsigned}
+    if max == 0L then 0L
+    else if max == Mask32 then nextUInt32()
+    else if compareUnsigned(max, Mask32) < 0 then
+      val span = max + 1
+      var m = nextUInt32() * span
+      if (m & Mask32) < span then
+        val threshold = (Mask32 - max) % span
+        while (m & Mask32) < threshold do m = nextUInt32() * span
+      m >>> 32
+    else if max == -1L then nextLong()
+    else
+      val span = max + 1
+      var raw = nextLong()
+      if compareUnsigned(raw * span, span) < 0 then
+        val threshold = remainderUnsigned(~max, span)
+        while compareUnsigned(raw * span, threshold) < 0 do raw = nextLong()
+      umHigh(raw, span)
+
+  /** Uniform in [0, max] by masked rejection: NumPy's `random_interval`, which its
+   *  `shuffle` and `permutation` draw indices with. */
+  private def interval(max: Long): Long =
+    if max == 0L then 0L
+    else
+      val mask = -1L >>> java.lang.Long.numberOfLeadingZeros(max)
+      val narrow = java.lang.Long.compareUnsigned(max, Mask32) <= 0
+      var value = if narrow then nextUInt32() & mask else nextLong() & mask
+      while java.lang.Long.compareUnsigned(value, max) > 0 do
+        value = if narrow then nextUInt32() & mask else nextLong() & mask
+      value
+
+  /** Uniform integer in [low, high): NumPy's `rng.integers(low, high)`, the same stream
+   *  draw for draw, over any range a pair of Longs can name. */
+  def integers(low: Long, high: Long): Long =
+    require(low < high, "integers needs low < high")
+    low + boundedInclusive(high - 1 - low)
+
+  /** `n` draws of `integers(low, high)`: NumPy's `rng.integers(low, high, n)`. */
+  def integers(low: Long, high: Long, n: Int): Array[Long] =
+    Array.fill(n)(integers(low, high))
+
+  /** Uniform index in [0, len). */
+  def index(len: Int): Int =
+    require(len > 0, "index needs a non-empty range")
+    boundedInclusive(len - 1L).toInt
+
+  /** A uniformly chosen element: NumPy's `rng.choice(items)`. */
+  def choice[T](items: IndexedSeq[T]): T = items(index(items.length))
+
+  /** A fair coin: `rng.integers(0, 2) == 0`. */
+  def coin(): Boolean = index(2) == 0
+
+  /** Shuffles in place: NumPy's `rng.shuffle(items)`, the same order for the same seed. */
+  def shuffle[T](items: Array[T]): Unit =
+    var i = items.length - 1
+    while i >= 1 do
+      val j = interval(i.toLong).toInt
+      val held = items(i)
+      items(i) = items(j)
+      items(j) = held
+      i -= 1
+
+  /** The indices 0 until n shuffled: NumPy's `rng.permutation(n)`. */
+  def permutation(n: Int): Array[Int] =
+    val order = Array.range(0, n)
+    shuffle(order)
+    order
+
+  /** A shuffled copy: NumPy's `rng.permutation(x)`. */
+  def permutation[T](items: IndexedSeq[T]): IndexedSeq[T] =
+    permutation(items.length).toIndexedSeq.map(items)
+
+  /** Normal with mean `loc` and standard deviation `scale`: NumPy's `rng.normal(loc, scale)`. */
+  def normal(loc: Double, scale: Double): Double = loc + scale * randn()
+
+  /** `size` draws of `normal(loc, scale)`: NumPy's `rng.normal(loc, scale, size)`. */
+  def normal(loc: Double, scale: Double, size: Int): Array[Double] =
+    Array.fill(size)(normal(loc, scale))
+
+  /** `n` draws of `randn()`: NumPy's `rng.standard_normal(n)`. */
+  def randn(n: Int): Array[Double] = Array.fill(n)(randn())
+
+  /** Alias for `randn()`. NumPy's `rng.standard_normal()`. */
+  def standardNormal(): Double = randn()
+
+  /** `n` draws of `randn()`. NumPy's `rng.standard_normal(n)`. */
+  def standardNormal(n: Int): Array[Double] = randn(n)
+
+  /** Alias for `nextDouble()`. NumPy's `rng.random()`. */
+  def random(): Double = nextDouble()
+
+  /** `n` draws of `nextDouble()`: NumPy's `rng.random(n)`. */
+  def random(n: Int): Array[Double] = Array.fill(n)(nextDouble())
 
   // Ziggurat constants for standard normal.
   //
@@ -371,7 +478,17 @@ class NumPyRNG(seed: Long = 0L) {
 // Pre-computed PCG64 initial states for seeds 0-100
 // Generated for NumPy compatibility
 object NumPyRNG {
-  
+  private val Mask32 = 0xFFFFFFFFL
+
+  /** The generator of one unit of parallel work: seeds as
+   *  `np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(key,)))` does, which is
+   *  child `key` of `SeedSequence(seed).spawn(n)`. Streams of different keys are unrelated. */
+  def withKey(seed: Long, key: Long): NumPyRNG =
+    new NumPyRNG(seed, Vector(key))
+
+  /** Alias for `NumPyRNG(seed)`. `np.random.default_rng(seed)`. */
+  def defaultRng(seed: Long): NumPyRNG = new NumPyRNG(seed)
+
   private def getOrComputeInitialState(seed: Long): (BigInt, BigInt) = {
     getInitialStateNumpy242(seed)
   }
@@ -770,8 +887,14 @@ object SeedSequenceModule {
     if seed < 0L then
       throw new IllegalArgumentException(s"seed [$seed] must be non-negative")
 
-    val ss = new SeedSequenceModule.SeedSequence(entropy = BigInt(seed))   // keep signed value exactly like NumPy
+    initialState(new SeedSequence(entropy = BigInt(seed)))
 
+  /** The state `np.random.default_rng(SeedSequence(seed, spawn_key=key))` starts from. */
+  def getInitialStateSpawned(seed: Long, key: Seq[Long]): (BigInt, BigInt) =
+    require(seed >= 0L && key.forall(_ >= 0L), s"seed [$seed] and key $key must be non-negative")
+    initialState(new SeedSequence(entropy = BigInt(seed), spawnKey = key.map(BigInt(_))))
+
+  private def initialState(ss: SeedSequence): (BigInt, BigInt) =
     // NumPy: generate_state(4, dtype=uint64)
     val words = ss.generateStateUInt64(4) // Array[Long], but logically uint64
     // Interpret as unsigned 64-bit, then pack like pcg64_set_seed:

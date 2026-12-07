@@ -76,6 +76,83 @@ seeded draw is the same number in all three languages.
 | Normal | `MatD.normal(mu, sd, r, c)` | `MatD::normal(&mut rng, mu, sd, r, c)` | `rng.normal(mu, sd, (r, c))` |
 | One draw | `NumPyRNG(seed).randn()` | `rng.randn()`, `rng.uniform(lo, hi)`, `rng.next_f64()` | — |
 
+Draws on the generator itself carry NumPy's names and match NumPy draw for draw:
+
+| Operation | uni Scala | uni Rust | NumPy |
+|---|---|---|---|
+| Generator | `NumPyRNG(42)`, `NumPyRNG.defaultRng(42)` | `NumPyRng::new(42)`, `NumPyRng::default_rng(42)` | `np.random.default_rng(42)` |
+| Integer in `[low, high)` | `rng.integers(low, high)` | `rng.integers(low, high)` | `rng.integers(low, high)` |
+| `n` integers | `rng.integers(low, high, n)` | `rng.integers_n(low, high, n)` | `rng.integers(low, high, n)` |
+| Index, element, coin | `rng.index(len)`, `rng.choice(xs)`, `rng.coin()` | `rng.index(len)`, `rng.choice(&xs)`, `rng.coin()` | `rng.integers(0, len)`, `rng.choice(xs)`, `rng.integers(0, 2) == 0` |
+| Shuffle in place | `rng.shuffle(arr)` | `rng.shuffle(&mut xs)` | `rng.shuffle(xs)` |
+| Permutation of `0..n` | `rng.permutation(n)` | `rng.permutation(n)` | `rng.permutation(n)` |
+| Uniform `[0, 1)` | `rng.random()`, `rng.random(n)` | `rng.random()`, `rng.random_n(n)` | `rng.random()`, `rng.random(n)` |
+| Standard normal | `rng.standardNormal()`, `rng.standardNormal(n)`, `rng.randn(n)` | `rng.standard_normal()`, `rng.standard_normal_n(n)`, `rng.randn_n(n)` | `rng.standard_normal()`, `rng.standard_normal(n)` |
+| Normal | `rng.normal(loc, scale)`, `rng.normal(loc, scale, n)` | `rng.normal(loc, scale)`, `rng.normal_n(loc, scale, n)` | `rng.normal(loc, scale)`, `rng.normal(loc, scale, n)` |
+| Independent child streams | `rng.spawn(n)` | `rng.spawn(n)` | `rng.spawn(n)` |
+| Child `key` directly | `NumPyRNG.withKey(seed, key)` | `NumPyRng::with_key(seed, key)` | `default_rng(SeedSequence(seed, spawn_key=(key,)))` |
+| Raw 32 bits | `rng.nextUInt32()` | `rng.next_u32()` | — |
+
+`integers` panics unless `low < high`. For one stream per unit of parallel work use `spawn` or
+`with_key`, never `seed + k`.
+
+---
+
+## NumPy on Slices (`uni::np`)
+
+NumPy's functions under NumPy's names, taking `&[f64]` and returning `Vec`s, so a line of
+Python ports as written: `np::where_(&cond, &a, 0.0)`, `np::searchsorted(&a, v, "right")`.
+`where` is a Rust keyword, hence `where_`; an optional Python argument is a second function.
+The Scala twin is `uni.data.np`, same names.
+
+| NumPy / SciPy | `uni::np` |
+|---|---|
+| `np.where(cond, a, b)`, `np.nonzero(x)`, `np.flatnonzero(x)` | `where_(cond, a, b)` (arrays or single values), `nonzero(x)`, `flatnonzero(x)` |
+| `np.concatenate`, `np.roll`, `np.take`, `np.delete`, `np.diff`, `np.clip` | the same names |
+| `np.sort`, `np.argsort(kind="stable")`, `np.argsort(-x, kind="stable")`, `np.unique`, `np.lexsort` | `sort`, `argsort`, `argsort_desc`, `unique`, `lexsort` |
+| `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")`, `v` one value or many |
+| `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, `var_ddof`, `std_ddof` |
+| `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
+| `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
+| `np.cumsum`, `np.maximum.accumulate`, `np.minimum.accumulate` | `cumsum`, `maximum_accumulate`, `minimum_accumulate` |
+| `np.add.reduceat`, `np.maximum.reduceat` | `add_reduceat`, `maximum_reduceat` |
+| `np.nan_to_num(x)`, with `nan=` `posinf=` `neginf=` | `nan_to_num(x)`, `nan_to_num_with(x, nan, posinf, neginf)` |
+| `np.log`, `np.log1p`, `np.exp`, `np.expm1` | the same names, a value or an array |
+| `np.interp(x, xp, fp)` | `interp`, `x` one value or many |
+| `scipy.stats.rankdata(x, method)` | `rankdata(x)`, `rankdata_by(x, "min")` |
+| `np.corrcoef(a, b)[0, 1]`, `scipy.stats.spearmanr(a, b).statistic` | `corrcoef(a, b)`, `spearmanr(a, b)` |
+| `scipy.stats.median_abs_deviation(x, scale)` | `median_abs_deviation(x, scale)`; `NORMAL_SCALE` for `"normal"` |
+| pandas `x.expanding(min_periods).median()`, the same for the MAD | `expanding_median(x, min_periods)`, `expanding_mad(x, min_periods)` |
+| `scipy.optimize.bisect(f, a, b)` | `bisect(f, a, b)`, `bisect_with(f, a, b, xtol, rtol, maxiter)`; an `Option`, empty without a sign change |
+| `np.packbits`, `np.unpackbits` (and `count=`), `np.bitwise_count` | `packbits`, `unpackbits`, `unpackbits_n`, `bitwise_count` |
+| `np.take_along_axis(m, indices, axis)` | `MatD::take_along_axis(&indices, axis)`; `take` for one dimension |
+
+- **To the bit:** every result is NumPy's own, checked against
+  `test-data/numpy-array-parity/numpy-reference.txt`, and the two twins agree to the bit.
+- **Sums are NumPy's**, in its pairwise order, so `np::sum` need not equal `MatD`'s `sum` in the last bit.
+- **`log` `log1p` `exp` `expm1` are fdlibm's**: identical in Rust and Scala (`StrictMath`) and on every
+  platform, within an ulp of NumPy's, which takes them from the platform.
+- **`corrcoef` and `spearmanr`** are `MatD`'s `corrcoef`, a few ulps from NumPy's BLAS result.
+- **Order is NumPy's:** NaN last, `-0.0` equal to `0.0`, every sort stable.
+
+```rust
+use uni::np;
+
+fn main() {
+    let x = [3.0, 1.0, f64::NAN, 2.0, 1.0];
+    let finite: Vec<bool> = x.iter().map(|v| v.is_finite()).collect();
+    let clean = np::where_(&finite, &x, 0.0);            // np.where(np.isfinite(x), x, 0.0)
+    let high = np::maximum_accumulate(&clean);           // np.maximum.accumulate(clean)
+    let at = np::searchsorted(&np::sort(&clean), 2.0, "right");
+    let growth = np::exp(&np::cumsum(&np::log1p(&[0.01, -0.02, 0.03])));
+    println!("{clean:?} {high:?} {at} {:?} {}", np::rankdata(&clean), growth[2]);
+    println!("{} {}", np::nanmean(&x), np::median(&clean));
+}
+```
+
+`MatD` also answers to a snake_case alias of every camelCase method (`value_counts`, `sum_axis`,
+`nan_to_num`, `apply_rows_all`, …) and to `tolist()`.
+
 ---
 
 ## Shape and Info

@@ -223,9 +223,8 @@ impl Charset {
 impl UPath {
     /// This path as a `std::path::PathBuf`, in native form.
     ///
-    /// The bridge to `std::fs`. There are deliberately no wrappers for `exists`,
-    /// `len`, `read_dir` and the rest: they are one-liners on the other side of
-    /// this call, and re-exporting them would add surface without adding meaning.
+    /// An owned copy of what `AsRef<Path>` and `Deref` lend: a `UPath` passes to `std::fs`
+    /// as it is.
     #[must_use]
     pub fn as_std_path(&self) -> PathBuf {
         PathBuf::from(self.localpath())

@@ -778,6 +778,33 @@ impl MatD {
     }
 }
 
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl MatD {
+    /// Alias for [`Self::normOrd`].
+    #[must_use]
+    pub fn norm_ord(&self, ord: NormOrd) -> f64 {
+        self.normOrd(ord)
+    }
+
+    /// Alias for [`Self::qrDecomposition`].
+    #[must_use]
+    pub fn qr_decomposition(&self) -> (Self, Self) {
+        self.qrDecomposition()
+    }
+
+    /// Alias for [`Self::leastSquares`].
+    #[must_use]
+    pub fn least_squares(a: &Self, b: &Self) -> LeastSquaresResult {
+        Self::leastSquares(a, b)
+    }
+
+    /// Alias for [`Self::matrixRank`].
+    #[must_use]
+    pub fn matrix_rank(&self, tol: Option<f64>) -> usize {
+        self.matrixRank(tol)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::NormOrd;

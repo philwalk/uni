@@ -316,6 +316,21 @@ impl MatD {
     }
 }
 
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl MatD {
+    /// Alias for [`Self::leakyRelu`].
+    #[must_use]
+    pub fn leaky_relu(&self, alpha: f64) -> Self {
+        self.leakyRelu(alpha)
+    }
+
+    /// Alias for [`Self::logSoftmax`].
+    #[must_use]
+    pub fn log_softmax(&self, axis: usize) -> Self {
+        self.logSoftmax(axis)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

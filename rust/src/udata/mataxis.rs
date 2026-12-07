@@ -79,7 +79,7 @@ impl MatD {
     /// three times the traffic of a whole-matrix sum whose accumulator lives in a
     /// register, and it measured ~3.5x slower on the Scala side for exactly that reason.
     /// Each column still accumulates in increasing row order, so this is bit-identical.
-    fn col_sums(&self, c0: usize, slot: &mut [f64]) {
+    fn col_sums_into(&self, c0: usize, slot: &mut [f64]) {
         let n = slot.len();
         let mut jb = 0usize;
         while jb + 8 <= n {
@@ -120,7 +120,7 @@ impl MatD {
 
     /// Row sums for the rows starting at `r0`. Rows are independent sequential folds, so
     /// splitting by row is bit-identical by construction.
-    fn row_sums(&self, r0: usize, slot: &mut [f64]) {
+    fn row_sums_into(&self, r0: usize, slot: &mut [f64]) {
         for (k, out) in slot.iter_mut().enumerate() {
             let i = r0 + k;
             let mut acc = 0.0f64;
@@ -166,10 +166,10 @@ impl MatD {
             if parallel && cols >= 8 {
                 let step = cols.div_ceil(MAX_LANE_CHUNKS.min((cols / 8).max(1)));
                 acc.par_chunks_mut(step).enumerate().for_each(|(k, slot)| {
-                    self.col_sums(k * step, slot);
+                    self.col_sums_into(k * step, slot);
                 });
             } else {
-                self.col_sums(0, &mut acc);
+                self.col_sums_into(0, &mut acc);
             }
             acc
         } else {
@@ -177,10 +177,10 @@ impl MatD {
             if parallel && rows >= 8 {
                 let step = rows.div_ceil(MAX_LANE_CHUNKS.min((rows / 8).max(1)));
                 out.par_chunks_mut(step).enumerate().for_each(|(k, slot)| {
-                    self.row_sums(k * step, slot);
+                    self.row_sums_into(k * step, slot);
                 });
             } else {
-                self.row_sums(0, &mut out);
+                self.row_sums_into(0, &mut out);
             }
             out
         };
@@ -379,7 +379,7 @@ impl MatD {
         if axis == 0 {
             let n = rows as f64;
             let mut mu = vec![0.0f64; cols];
-            over_lanes(total, &mut mu, |c0, slot| self.col_sums(c0, slot));
+            over_lanes(total, &mut mu, |c0, slot| self.col_sums_into(c0, slot));
             for m in mu.iter_mut() {
                 *m /= n;
             }
@@ -564,6 +564,59 @@ impl MatD {
     /// Mean down rows → one mean per column — Scala's `colMeans`, i.e. `mean(0)`.
     pub fn colMeans(&self) -> RVecD {
         RVecD::fromMat(self.meanAxis(0))
+    }
+}
+
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl MatD {
+    /// Alias for [`Self::sumAxis`].
+    pub fn sum_axis(&self, axis: usize) -> Self {
+        self.sumAxis(axis)
+    }
+
+    /// Alias for [`Self::meanAxis`].
+    pub fn mean_axis(&self, axis: usize) -> Self {
+        self.meanAxis(axis)
+    }
+
+    /// Alias for [`Self::minAxis`].
+    pub fn min_axis(&self, axis: usize) -> Self {
+        self.minAxis(axis)
+    }
+
+    /// Alias for [`Self::maxAxis`].
+    pub fn max_axis(&self, axis: usize) -> Self {
+        self.maxAxis(axis)
+    }
+
+    /// Alias for [`Self::stdAxis`].
+    pub fn std_axis(&self, axis: usize) -> Self {
+        self.stdAxis(axis)
+    }
+
+    /// Alias for [`Self::cumsumAxis`].
+    pub fn cumsum_axis(&self, axis: usize) -> Self {
+        self.cumsumAxis(axis)
+    }
+
+    /// Alias for [`Self::rowSums`].
+    pub fn row_sums(&self) -> CVecD {
+        self.rowSums()
+    }
+
+    /// Alias for [`Self::colSums`].
+    pub fn col_sums(&self) -> RVecD {
+        self.colSums()
+    }
+
+    /// Alias for [`Self::rowMeans`].
+    pub fn row_means(&self) -> CVecD {
+        self.rowMeans()
+    }
+
+    /// Alias for [`Self::colMeans`].
+    pub fn col_means(&self) -> RVecD {
+        self.colMeans()
     }
 }
 

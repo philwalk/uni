@@ -185,6 +185,7 @@ fn sum_range(a: &[f64], from: usize, until: usize) -> f64 {
 /// index order. For a caller already running across cores, which would pay `sum_d`'s parallel
 /// split on every call, and for a sum of a function of the elements, which would otherwise need
 /// them written out first.
+#[cfg(any(feature = "market-sim", test))]
 pub(crate) fn sum_d_serial_by(n: usize, f: impl Fn(usize) -> f64) -> f64 {
     let range = |from: usize, until: usize| -> f64 {
         let (mut s0, mut s1, mut s2, mut s3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
@@ -1696,6 +1697,132 @@ macro_rules! scalar_on_the_left {
 scalar_on_the_left!(Add, add, +);
 scalar_on_the_left!(Sub, sub, -);
 scalar_on_the_left!(Mul, mul, *);
+
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl MatD {
+    /// Alias for [`Self::fromArray2`].
+    #[must_use]
+    pub fn from_array2(a: &ndarray::Array2<f64>) -> Self {
+        Self::fromArray2(a)
+    }
+
+    /// Alias for [`Self::eyeK`].
+    #[must_use]
+    pub fn eye_k(n: usize, k: i64) -> Self {
+        Self::eyeK(n, k)
+    }
+
+    /// Alias for [`Self::zerosLike`].
+    #[must_use]
+    pub fn zeros_like(m: &Self) -> Self {
+        Self::zerosLike(m)
+    }
+
+    /// Alias for [`Self::onesLike`].
+    #[must_use]
+    pub fn ones_like(m: &Self) -> Self {
+        Self::onesLike(m)
+    }
+
+    /// Alias for [`Self::fullLike`].
+    #[must_use]
+    pub fn full_like(m: &Self, value: f64) -> Self {
+        Self::fullLike(m, value)
+    }
+}
+
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl<T: Clone> Mat<T> {
+    /// Alias for [`Self::isEmpty`].
+    pub fn is_empty(&self) -> bool {
+        self.isEmpty()
+    }
+
+    /// Alias for [`Self::isContiguous`].
+    pub fn is_contiguous(&self) -> bool {
+        self.isContiguous()
+    }
+
+    /// Alias for [`Self::isStandardContiguous`].
+    pub fn is_standard_contiguous(&self) -> bool {
+        self.isStandardContiguous()
+    }
+
+    /// Alias for [`Self::atFlat`].
+    pub fn at_flat(&self, i: usize) -> T {
+        self.atFlat(i)
+    }
+
+    /// Alias for [`Self::toArray`].
+    pub fn to_array(&self) -> Vec<T> {
+        self.toArray()
+    }
+
+    /// Alias for [`Self::matCopy`].
+    pub fn mat_copy(&self) -> Self {
+        self.matCopy()
+    }
+
+    /// Alias for [`Self::broadcastTo`].
+    pub fn broadcast_to(&self, targetRows: usize, targetCols: usize) -> Self {
+        self.broadcastTo(targetRows, targetCols)
+    }
+
+    /// Alias for [`Self::applyRowsCols`].
+    pub fn apply_rows_cols(&self, rows: Range<usize>, cols: Range<usize>) -> Self {
+        self.applyRowsCols(rows, cols)
+    }
+
+    /// Alias for [`Self::applyRowsAll`].
+    pub fn apply_rows_all(&self, rows: Range<usize>) -> Self {
+        self.applyRowsAll(rows)
+    }
+
+    /// Alias for [`Self::applyAllCols`].
+    pub fn apply_all_cols(&self, cols: Range<usize>) -> Self {
+        self.applyAllCols(cols)
+    }
+
+    /// Alias for [`Self::applyAllCol`].
+    pub fn apply_all_col(&self, col: usize) -> Self {
+        self.applyAllCol(col)
+    }
+
+    /// Alias for [`Self::applyRowAll`].
+    pub fn apply_row_all(&self, row: usize) -> Self {
+        self.applyRowAll(row)
+    }
+
+    /// Alias for [`Self::applyRowsCol`].
+    pub fn apply_rows_col(&self, rows: Range<usize>, col: usize) -> Self {
+        self.applyRowsCol(rows, col)
+    }
+
+    /// Alias for [`Self::applyRowCols`].
+    pub fn apply_row_cols(&self, row: usize, cols: Range<usize>) -> Self {
+        self.applyRowCols(row, cols)
+    }
+
+    /// Alias for [`Self::applyRowsIdx`].
+    pub fn apply_rows_idx(&self, rowIndices: &[usize]) -> Self {
+        self.applyRowsIdx(rowIndices)
+    }
+
+    /// Alias for [`Self::applyIdxCols`].
+    pub fn apply_idx_cols(&self, colIndices: &[usize]) -> Self {
+        self.applyIdxCols(colIndices)
+    }
+
+    /// Alias for [`Self::applyIdxIdx`].
+    pub fn apply_idx_idx(&self, rowIndices: &[usize], colIndices: &[usize]) -> Self {
+        self.applyIdxIdx(rowIndices, colIndices)
+    }
+
+    /// Alias for [`Self::toArray`]: NumPy's `m.tolist()`, flattened.
+    pub fn tolist(&self) -> Vec<T> {
+        self.toArray()
+    }
+}
 
 #[cfg(test)]
 mod tests {

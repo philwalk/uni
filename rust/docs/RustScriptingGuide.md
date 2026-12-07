@@ -107,6 +107,56 @@ fn main() {
 | `p.mkdirs`, `p.delete`, `p.copyTo(dest)`, `p.renameTo(dest)` | `mkdirs()`, `delete()`, `copyTo(&dest, overwrite, copyAttributes)` → `Option`, `renameTo(&dest, overwrite)` |
 | exception on failure | `bool` or `Option`; the `try_*` forms return `io::Result` |
 
+### The names you would guess from `std` or `pathlib`
+
+Beside the Scala spellings, `UPath` answers to the `std::path` / `std::fs` and Python
+`pathlib` / `os.path` names, and it is a `std` path wherever one is wanted.
+
+```rust
+use std::fs;
+use uni::upath::UPath;
+
+fn main() {
+    // also UPath::new("/c/tmp"), "/c/tmp".parse::<UPath>()
+    let dir = UPath::from(std::env::temp_dir()) / "uni-scripting-guess";
+    dir.create_dir_all().expect("mkdir");
+    let f = dir.join("notes.txt");
+    f.write_text("hello\n").expect("write");
+
+    println!("{f}  name {}  stem {}  suffix {}", f.name(), f.stem(), f.suffix());
+    println!("{} bytes, is_file {}", f.size(), f.is_file());
+    for p in dir.rglob("*.txt") {
+        println!("{}", p.read_to_string().expect("read").trim_end());
+    }
+    // AsRef<Path> and Deref<Target = Path>: std takes it as it is
+    let entries = fs::read_dir(&dir).expect("read_dir").count();
+    let modified = f.metadata().expect("metadata").modified().is_ok();
+    println!("{entries} entry, mtime readable: {modified}");
+    dir.remove_dir_all().expect("cleanup");
+}
+```
+
+| Wanted | `std` spelling | `pathlib` / `os.path` spelling |
+|---|---|---|
+| a path from a string | `UPath::new(s)`, `UPath::from(s)`, `s.parse()` | `UPath::cwd()`, `UPath::home()` |
+| print it (forward slashes) | `{p}`, `p.display()`, `p.to_string()` | `p.as_posix()` |
+| a child | `p.join("a/b")` | `p.joinpath("a/b")`, `p / "a" / "b"` |
+| name parts | `file_name()`, `file_stem()`, `extension()` | `name()`, `stem()`, `suffix()`, `basename()`, `dirname()` |
+| a renamed sibling | `with_file_name(n)`, `with_extension(e)` | `with_name(n)`, `with_suffix(e)`, `with_stem(s)` |
+| what it is | `exists()`, `is_file()`, `is_dir()`, `is_symlink()`, `metadata()` | `size()`, `samefile(&q)` |
+| absolute forms | `canonicalize()` | `absolute()`, `relative_to(&base)` |
+| read and write | `read_to_string()`, `read()`, `fs::write(&p, ..)` | `read_text()`, `read_bytes()`, `write_text(s)`, `write_bytes(b)` |
+| directories | `create_dir()`, `create_dir_all()`, `remove_dir()`, `remove_dir_all()`, `read_dir()` | `mkdir()`, `makedirs()`, `rmdir()`, `rmtree()`, `iterdir()`, `listdir()` |
+| files | `remove_file()`, `rename(&q)`, `copy(&q)` | `unlink()`, `touch()` |
+| find by pattern | | `glob("*.rs")`, `glob("**/*.rs")`, `rglob("*.rs")` |
+
+Any other `std::path::Path` method (`components`, `starts_with`, `to_string_lossy`, …) is
+callable through `Deref`, on the native form. Two names keep their Scala-mirroring shape:
+`extension()` returns `Result<Option<&str>, _>` and `parent()` returns a `UPath`. `pathlib`'s
+`resolve()` is `canonicalize()`; `UPath::resolve(ctx, s)` is the constructor that takes an
+explicit context. Paths compare, sort and hash on the forward-slash text, as `PathBuf` does;
+`isSameFile` folds case where the platform does.
+
 ---
 
 ## CSV

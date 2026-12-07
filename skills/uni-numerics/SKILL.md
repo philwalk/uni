@@ -31,6 +31,17 @@ reproduces NumPy's sequence, and **bit-identical across the twins**.
 | standard normal | `randn()` | `randn()` |
 | integer in [0,bound) | `nextBoundedInt(b)` | `next_bounded_u32(b)` |
 | raw bits | `nextLong()` / `nextInt()` | `next_u64()` / `next_i32()` |
+| NumPy's `integers(lo, hi)`, unbiased, any range | `integers(lo, hi)`, `integers(lo, hi, n)` | `integers(lo, hi)`, `integers_n(lo, hi, n)` |
+| slice index, element, coin | `index(len)`, `choice(xs)`, `coin()` | same |
+| NumPy's `shuffle` / `permutation` | `shuffle(arr)`, `permutation(n)` | same |
+| NumPy's `normal(mean, sd)` | `normal(mean, sd)`, `normal(mean, sd, n)`, `randn(n)` | `normal`, `normal_n`, `randn_n` |
+| NumPy's spellings of the above | `defaultRng(seed)`, `random()`, `random(n)`, `standardNormal()`, `standardNormal(n)` | `default_rng(seed)`, `random()`, `random_n(n)`, `standard_normal()`, `standard_normal_n(n)` |
+| raw 32 bits, sharing NumPy's buffered half | `nextUInt32()` | `next_u32()` |
+| a stream per unit of parallel work (`rng.spawn`) | `rng.spawn(n)`, `NumPyRNG.withKey(seed, key)` | `rng.spawn(n)`, `NumPyRng::with_key(seed, key)` |
+
+`nextBoundedInt` / `next_bounded_u32` skips Lemire's rejection step and leaves NumPy's stream
+on about `bound` draws in 2^32; new code that must match NumPy uses `integers`. Never derive
+per-unit seeds by arithmetic (`seed + k`): use `spawn` or `withKey`.
 
 **Never use a language-native generator in code that has a twin.** `scala.util.Random`
 is `java.util.Random`, whose `nextGaussian` scales by `StrictMath.log`; Rust's `rand` is
@@ -86,6 +97,18 @@ other and a process holding both segfaults.
   forms — `tprfClosedForm`, `plsClosedForm`, `pls1Fit`, `forecast3prf`, plus the
   in-sample and out-of-sample procedures. Complete on both sides.
 
+- **`uni.data.np` / `uni::np`**: NumPy's functions under NumPy's names on arrays / slices, for
+  porting Python line by line: `where` (`where_` in Rust) `nonzero` `concatenate` `roll` `take`
+  `delete` `diff` `clip` `sort` `argsort` `argsort_desc` `unique` `lexsort` `searchsorted` `sum`
+  `mean` `var` `std` `nansum` `nanmean` `max` `min` `argmax` `argmin` `median` `percentile`
+  `cumsum` `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`
+  `nan_to_num` `interp` `rankdata` `corrcoef` `spearmanr` `median_abs_deviation`
+  `expanding_median` `expanding_mad` `bisect` `packbits` `unpackbits` `bitwise_count`
+  `take_along_axis`. Bit-identical across the twins AND to NumPy / SciPy (518 reference
+  cases), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
+  `np.sum` is not `MatD.sum` in the last bit. Do not mix the two families inside one statistic.
+  Rust's `MatD` also has a snake_case alias of every camelCase method.
+
 **`Ordering[Double]` is `Double.compare`, not IEEE**: NaN ranks highest, `-0.0 < 0.0`,
 and `minimum(NaN, 1) == 1` as in Scala rather than as in NumPy. Rust's `total_cmp` is
 the near-miss that looks right and is not.
@@ -132,6 +155,10 @@ than 1 ulp. Both sides therefore keep their native fast path, and `exp`, `log` a
 - A `log1p` the twins must agree on: `MarketSim.ln1pStrict` / `ln_1p_strict`, fdlibm's
   `log1p`, equal to `StrictMath.log1p` to the bit. `randn`'s tail does not use it yet: it
   stays on the platform call so published worlds' paths do not move.
+- `exp`, `expm1`, `log`, `log1p` the twins must agree on, on a value or an array: `np.exp` and
+  its siblings (`uni::fdlibm::{exp_strict, exp_m1_strict, ln_strict, ln_1p_strict}` /
+  `StrictMath`), fdlibm to the bit, within an ulp of NumPy's. `expDet` / `exp_det` is a
+  different algorithm (about 2 ulp) and stays the simulation's.
 - `floor(x + 0.5)`, written out. Java's `round` and Rust's differ on negative halves,
   and `rint` is banker's rounding.
 

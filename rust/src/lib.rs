@@ -7,8 +7,10 @@ pub mod cli;
 pub mod error;
 #[cfg(feature = "fast-alloc")]
 pub mod fast_alloc;
+pub mod fdlibm;
 #[cfg(feature = "market-sim")]
 pub mod market_sim;
+pub mod np;
 pub mod numpy_rng;
 pub mod t3prf;
 pub mod udata;

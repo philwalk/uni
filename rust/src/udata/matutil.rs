@@ -685,6 +685,168 @@ fn java_math_round(x: f64) -> f64 {
     f
 }
 
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl MatD {
+    /// Alias for [`Self::maximumScalar`].
+    #[must_use]
+    pub fn maximum_scalar(&self, scalar: f64) -> Self {
+        self.maximumScalar(scalar)
+    }
+
+    /// Alias for [`Self::minimumScalar`].
+    #[must_use]
+    pub fn minimum_scalar(&self, scalar: f64) -> Self {
+        self.minimumScalar(scalar)
+    }
+
+    /// Alias for [`Self::powerF`].
+    #[must_use]
+    pub fn power_f(&self, n: f64) -> Self {
+        self.powerF(n)
+    }
+
+    /// Alias for [`Self::containsNaN`].
+    #[must_use]
+    pub fn contains_nan(&self) -> bool {
+        self.containsNaN()
+    }
+
+    /// Alias for [`Self::wherePred`].
+    pub fn where_pred(&self, pred: impl Fn(f64) -> bool) -> Vec<(usize, usize)> {
+        self.wherePred(pred)
+    }
+
+    /// Alias for [`Self::nanToNum`].
+    #[must_use]
+    pub fn nan_to_num(&self, nan: f64, posinf: f64, neginf: f64) -> Self {
+        self.nanToNum(nan, posinf, neginf)
+    }
+
+    /// Alias for [`Self::toContiguous`].
+    #[must_use]
+    pub fn to_contiguous(&self) -> Self {
+        self.toContiguous()
+    }
+
+    /// Alias for [`Self::zipMap`].
+    #[must_use]
+    pub fn zip_map(&self, other: &Self, f: impl Fn(f64, f64) -> f64) -> Self {
+        self.zipMap(other, f)
+    }
+
+    /// Alias for [`Self::mapRows`].
+    #[must_use]
+    pub fn map_rows(&self, f: impl Fn(&Self) -> Self) -> Self {
+        self.mapRows(f)
+    }
+
+    /// Alias for [`Self::mapCols`].
+    #[must_use]
+    pub fn map_cols(&self, f: impl Fn(&Self) -> Self) -> Self {
+        self.mapCols(f)
+    }
+
+    /// Alias for [`Self::filterRows`].
+    #[must_use]
+    pub fn filter_rows(&self, p: impl Fn(&Self) -> bool) -> Self {
+        self.filterRows(p)
+    }
+
+    /// Alias for [`Self::applyAlongAxis`].
+    #[must_use]
+    pub fn apply_along_axis(&self, f: impl Fn(&Self) -> f64, axis: usize) -> Self {
+        self.applyAlongAxis(f, axis)
+    }
+
+    /// Alias for [`Self::addToEachRow`].
+    #[must_use]
+    pub fn add_to_each_row(&self, v: &Self) -> Self {
+        self.addToEachRow(v)
+    }
+
+    /// Alias for [`Self::addToEachCol`].
+    #[must_use]
+    pub fn add_to_each_col(&self, v: &Self) -> Self {
+        self.addToEachCol(v)
+    }
+
+    /// Alias for [`Self::subFromEachRow`].
+    #[must_use]
+    pub fn sub_from_each_row(&self, v: &Self) -> Self {
+        self.subFromEachRow(v)
+    }
+
+    /// Alias for [`Self::subFromEachCol`].
+    #[must_use]
+    pub fn sub_from_each_col(&self, v: &Self) -> Self {
+        self.subFromEachCol(v)
+    }
+
+    /// Alias for [`Self::mulEachRow`].
+    #[must_use]
+    pub fn mul_each_row(&self, v: &Self) -> Self {
+        self.mulEachRow(v)
+    }
+
+    /// Alias for [`Self::mulEachCol`].
+    #[must_use]
+    pub fn mul_each_col(&self, v: &Self) -> Self {
+        self.mulEachCol(v)
+    }
+
+    /// Alias for [`Self::divEachRow`].
+    #[must_use]
+    pub fn div_each_row(&self, v: &Self) -> Self {
+        self.divEachRow(v)
+    }
+
+    /// Alias for [`Self::divEachCol`].
+    #[must_use]
+    pub fn div_each_col(&self, v: &Self) -> Self {
+        self.divEachCol(v)
+    }
+
+    /// Alias for [`Self::repeatAxis`].
+    #[must_use]
+    pub fn repeat_axis(&self, n: usize, axis: usize) -> Self {
+        self.repeatAxis(n, axis)
+    }
+
+    /// Alias for [`Self::vsplitN`].
+    #[must_use]
+    pub fn vsplit_n(&self, n: usize) -> Vec<Self> {
+        self.vsplitN(n)
+    }
+
+    /// Alias for [`Self::hsplitN`].
+    #[must_use]
+    pub fn hsplit_n(&self, n: usize) -> Vec<Self> {
+        self.hsplitN(n)
+    }
+
+    /// Alias for [`Self::splitN`].
+    #[must_use]
+    pub fn split_n(&self, n: usize, axis: usize) -> Vec<Self> {
+        self.splitN(n, axis)
+    }
+
+    /// Alias for [`Self::csvText`].
+    #[must_use]
+    pub fn csv_text(&self, sep: &str, nan_as: &str) -> String {
+        self.csvText(sep, nan_as)
+    }
+
+    /// Alias for [`Self::saveCSV`].
+    pub fn save_csv(&self, path: &UPath, sep: &str, nan_as: &str) -> bool {
+        self.saveCSV(path, sep, nan_as)
+    }
+
+    /// Alias for [`Self::writeCsv`].
+    pub fn write_csv(&self, path: &UPath) -> bool {
+        self.writeCsv(path)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::udata::mat::MatD;

@@ -35,6 +35,7 @@ pub mod csv;
 pub mod delim;
 pub mod ext;
 pub mod hash;
+pub mod idiom;
 pub mod io;
 pub mod matcsv;
 pub mod matresult;

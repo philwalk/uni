@@ -1,0 +1,168 @@
+package uni.data
+
+import munit.FunSuite
+import uni.*
+
+/**
+ * Checks [[np]] against NumPy's and SciPy's own output, committed in
+ * `test-data/numpy-array-parity/numpy-reference.txt` by `py/gen_numpy_array_reference.py`, and the
+ * `StrictMath` reference the Rust twin's `exp` and `expm1` are held to.
+ *
+ * The Rust port checks the same files (`rust/tests/np_numpy.rs`, `rust/src/fdlibm.rs`). A case is a
+ * function name, its arguments and its result as 64-bit words; results marked `~` come from the
+ * platform's libm or BLAS in NumPy and are held to a few ulps, every other to the bit.
+ */
+class NpSuite extends FunSuite:
+
+  private val NaNWord = 0x7ff8000000000000L
+  private val Ulps    = 4L
+
+  private final case class Case(name: String, args: Vector[Array[Long]], approximate: Boolean, want: Array[Long])
+
+  private def lines(relative: String): Vector[String] =
+    val p = s"${sys.props.getOrElse("user.dir", ".")}/$relative".asPath
+    require(p.isFile, s"missing ${p.posx}")
+    p.lines.iterator.map(_.trim).filter(l => l.nonEmpty && !l.startsWith("#")).toVector
+
+  private def wordsOf(fields: Array[String]): Array[Long] = fields.drop(2).map(java.lang.Long.parseUnsignedLong(_, 16))
+
+  private val cases: Vector[Case] =
+    lines("test-data/numpy-array-parity/numpy-reference.txt").foldLeft(Vector.empty[Case]): (done, line) =>
+      val fields = line.split(' ')
+      fields(0) match
+        case "case" => done :+ Case(fields(1), Vector.empty, false, Array.empty)
+        case "arg"  => done.init :+ done.last.copy(args = done.last.args :+ wordsOf(fields))
+        case "out"  => done.init :+ done.last.copy(approximate = fields(1) == "~", want = wordsOf(fields))
+        case other  => fail(s"unknown record $other: $line")
+
+  private def floats(words: Array[Long]): Array[Double]   = words.map(java.lang.Double.longBitsToDouble)
+  private def places(words: Array[Long]): Array[Int]      = words.map(_.toInt)
+  private def flags(words: Array[Long]): Array[Boolean]   = words.map(_ != 0L)
+  private def fromFloats(values: Array[Double]): Array[Long] =
+    values.map(v => if v.isNaN then NaNWord else java.lang.Double.doubleToRawLongBits(v))
+  private def fromPlaces(values: Array[Int]): Array[Long]    = values.map(_.toLong)
+  private def fromFlags(values: Array[Boolean]): Array[Long] = values.map(b => if b then 1L else 0L)
+
+  private def root(tag: String, lo: Double, hi: Double): Double =
+    val f: Double => Double = tag match
+      case "cubic"    => v => v * v * v - v - 2.0
+      case "square"   => v => v * v - 2.0
+      case "line"     => v => 3.0 * v - 1.0
+      case "falling"  => v => 0.5 - v * v * v
+      case "endpoint" => v => v - 1.0
+      case other      => fail(s"fixture names root function $other, which this test does not define")
+    np.bisect(f, lo, hi).getOrElse(fail(s"no sign change for $tag"))
+
+  /** The words [[np]] returns for the case, computed as the generator script computes them. */
+  private def compute(function: String, tag: String, a: Vector[Array[Long]]): Array[Long] =
+    def f(i: Int): Array[Double] = floats(a(i))
+    def scalar(i: Int): Double   = java.lang.Double.longBitsToDouble(a(i)(0))
+    def count(i: Int): Int       = a(i)(0).toInt
+    def one(v: Double): Array[Long] = fromFloats(Array(v))
+    function match
+      case "where" if tag.startsWith("scalar") => fromFloats(np.where(flags(a(0)), f(1), scalar(2)))
+      case "where"                => fromFloats(np.where(flags(a(0)), f(1), f(2)))
+      case "nonzero" if tag.startsWith("bool") => fromPlaces(np.nonzero(flags(a(0))))
+      case "nonzero"              => fromPlaces(np.nonzero(f(0)))
+      case "concatenate"          => fromFloats(np.concatenate(a.map(floats)*))
+      case "roll"                 => fromFloats(np.roll(f(0), count(1)))
+      case "take"                 => fromFloats(np.take(f(0), places(a(1))))
+      case "delete"               => fromFloats(np.delete(f(0), places(a(1))))
+      case "diff"                 => fromFloats(np.diff(f(0)))
+      case "clip"                 => fromFloats(np.clip(f(0), scalar(1), scalar(2)))
+      case "sort"                 => fromFloats(np.sort(f(0)))
+      case "argsort"              => fromPlaces(np.argsort(f(0)))
+      case "argsort_desc"         => fromPlaces(np.argsort_desc(f(0)))
+      case "unique"               => fromFloats(np.unique(f(0)))
+      case "rankdata"             => fromFloats(np.rankdata(f(0), tag.takeWhile(_ != '_')))
+      case "searchsorted"         => fromPlaces(np.searchsorted(f(0), f(1), if tag.startsWith("left") then "left" else "right"))
+      case "lexsort"              => fromPlaces(np.lexsort(a.map(floats)*))
+      case "sum"                  => one(np.sum(f(0)))
+      case "mean"                 => one(np.mean(f(0)))
+      case "var"                  => one(np.`var`(f(0)))
+      case "std"                  => one(np.std(f(0)))
+      case "var_ddof"             => one(np.variance(f(0), count(1)))
+      case "std_ddof"             => one(np.std(f(0), count(1)))
+      case "nansum"               => one(np.nansum(f(0)))
+      case "nanmean"              => one(np.nanmean(f(0)))
+      case "median"               => one(np.median(f(0)))
+      case "max"                  => one(np.max(f(0)))
+      case "min"                  => one(np.min(f(0)))
+      case "argmax"               => fromPlaces(Array(np.argmax(f(0))))
+      case "argmin"               => fromPlaces(Array(np.argmin(f(0))))
+      case "percentile"           => one(np.percentile(f(0), scalar(1)))
+      case "cumsum"               => fromFloats(np.cumsum(f(0)))
+      case "maximum_accumulate"   => fromFloats(np.maximum_accumulate(f(0)))
+      case "minimum_accumulate"   => fromFloats(np.minimum_accumulate(f(0)))
+      case "add_reduceat"         => fromFloats(np.add_reduceat(f(0), places(a(1))))
+      case "maximum_reduceat"     => fromFloats(np.maximum_reduceat(f(0), places(a(1))))
+      case "nan_to_num"           => fromFloats(np.nan_to_num(f(0)))
+      case "nan_to_num_with"      => fromFloats(np.nan_to_num(f(0), scalar(1), scalar(2), scalar(3)))
+      case "exp"                  => fromFloats(np.exp(f(0)))
+      case "expm1"                => fromFloats(np.expm1(f(0)))
+      case "log"                  => fromFloats(np.log(f(0)))
+      case "log1p"                => fromFloats(np.log1p(f(0)))
+      case "interp"               => fromFloats(np.interp(f(0), f(1), f(2)))
+      case "median_abs_deviation" => one(np.median_abs_deviation(f(0), scalar(1)))
+      case "expanding_median"     => fromFloats(np.expanding_median(f(0), count(1)))
+      case "expanding_mad"        => fromFloats(np.expanding_mad(f(0), count(1)))
+      case "corrcoef"             => one(np.corrcoef(f(0), f(1)))
+      case "spearmanr"            => one(np.spearmanr(f(0), f(1)))
+      case "bisect"               => one(root(tag, scalar(0), scalar(1)))
+      case "packbits"             => np.packbits(flags(a(0))).map(_ & 0xffL)
+      case "unpackbits"           => fromFlags(np.unpackbits(a(0).map(_.toByte)))
+      case "unpackbits_n"         => fromFlags(np.unpackbits(a(0).map(_.toByte), count(1)))
+      case "bitwise_count"        => fromPlaces(np.bitwise_count(a(0)))
+      case "take_along_axis"      =>
+        val m       = Mat.create(f(0), a(1)(0).toInt, a(1)(1).toInt)
+        val indices = Mat.create(places(a(2)), a(3)(0).toInt, a(3)(1).toInt)
+        val picked  = np.take_along_axis(m, indices, count(4))
+        fromFloats(Array.tabulate(picked.rows * picked.cols)(k => picked(k / picked.cols, k % picked.cols)))
+      case other                  => fail(s"fixture names function $other, which this test cannot call")
+
+  /** How far apart two doubles are, in representable values. */
+  private def ulpsApart(a: Long, b: Long): Long =
+    def line(w: Long): Long = if w < 0 then Long.MinValue - w else w
+    math.abs(line(a) - line(b))
+
+  private def agrees(c: Case, got: Array[Long]): Boolean =
+    got.length == c.want.length && got.indices.forall: i =>
+      val (g, w) = (got(i), c.want(i))
+      g == w || (c.approximate && g != NaNWord && w != NaNWord && ulpsApart(g, w) <= Ulps)
+
+  test("np matches the NumPy reference"):
+    assert(cases.length > 400, s"only ${cases.length} cases in the fixture")
+    val failures = cases.flatMap: c =>
+      val Array(function, tag) = c.name.split("#", 2)
+      val got                  = compute(function, tag, c.args)
+      Option.when(!agrees(c, got)):
+        val at = got.indices.find(i => i >= c.want.length || got(i) != c.want(i)).getOrElse(got.length)
+        s"${c.name}: ${got.length} words for ${c.want.length}, first difference at $at"
+    assert(failures.isEmpty, s"${failures.length} of ${cases.length} cases differ from NumPy:\n  ${failures.mkString("\n  ")}")
+
+  test("a scalar or an array is taken alike"):
+    val a = Array(1.0, 2.0, 2.0, 5.0)
+    assertEquals(np.searchsorted(a, 2.0), 1)
+    assertEquals(np.searchsorted(a, 2.0, "right"), 3)
+    assertEquals(np.searchsorted(a, Array(0.0, 9.0)).toVector, Vector(0, 4))
+    assertEquals(np.log(1.0), 0.0)
+    assertEquals(np.interp(1.5, Array(1.0, 2.0), Array(10.0, 20.0)), 15.0)
+    assertEquals(np.nan_to_num(Double.NaN), 0.0)
+    assertEquals(np.where(Array(true, false), 1L, 0L).toVector, Vector(1L, 0L))
+    assertEquals(np.where(Array(true, false), Array("a", "b"), Array("c", "d")).toVector, Vector("a", "d"))
+    assertEquals(np.rankdata(Array(10.0, 30.0, 10.0)).toVector, Vector(1.5, 3.0, 1.5))
+    assertEquals(np.median_abs_deviation(Array(1.0, 2.0, 4.0), np.NORMAL_SCALE), 1.0 / np.NORMAL_SCALE)
+    assertEquals(np.variance(a), np.`var`(a))
+    assertEquals(np.bisect(v => v * v + 1.0, -1.0, 1.0), None)
+    assertEquals(np.bisect(v => v - 0.3, 0.0, 1.0, 0.0, 0.0, 3), None)
+    intercept[IllegalArgumentException](np.searchsorted(a, 1.0, "middle"))
+
+  test("the exp and expm1 reference is StrictMath's"):
+    // the Rust twin's `fdlibm` tests hold `exp_strict` and `exp_m1_strict` to the same file
+    val rows = lines("test-data/fdlibm-parity/strictmath-reference.txt").map(_.split(' '))
+    assertEquals(rows.length, 12000)
+    rows.foreach: r =>
+      val x   = java.lang.Double.longBitsToDouble(java.lang.Long.parseUnsignedLong(r(1), 16))
+      val got = if r(0) == "exp" then np.exp(x) else np.expm1(x)
+      if r(2) == "nan" then assert(got.isNaN, s"${r(0)}($x) = $got")
+      else assertEquals(java.lang.Double.doubleToRawLongBits(got), java.lang.Long.parseUnsignedLong(r(2), 16), s"${r(0)}($x)")

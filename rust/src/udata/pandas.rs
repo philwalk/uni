@@ -575,6 +575,39 @@ impl RollingWindow<'_> {
     }
 }
 
+/// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.
+impl MatD {
+    /// Alias for [`Self::valueCounts`].
+    #[must_use]
+    pub fn value_counts(&self) -> Vec<(f64, usize)> {
+        self.valueCounts()
+    }
+
+    /// Alias for [`Self::diffAxis`].
+    #[must_use]
+    pub fn diff_axis(&self, axis: usize) -> Self {
+        self.diffAxis(axis)
+    }
+
+    /// Alias for [`Self::percentileAxis`].
+    #[must_use]
+    pub fn percentile_axis(&self, p: f64, axis: usize) -> Self {
+        self.percentileAxis(p, axis)
+    }
+
+    /// Alias for [`Self::medianAxis`].
+    #[must_use]
+    pub fn median_axis(&self, axis: usize) -> Self {
+        self.medianAxis(axis)
+    }
+
+    /// Alias for [`Self::histogramEdges`].
+    #[must_use]
+    pub fn histogram_edges(&self, edges: &[f64]) -> (Vec<usize>, Vec<f64>) {
+        self.histogramEdges(edges)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::udata::mat::MatD;

@@ -36,6 +36,7 @@ pub mod matmath;
 pub mod matmul;
 pub mod matmut;
 pub mod matutil;
+pub mod numpy;
 pub mod pandas;
 pub mod signal;
 pub mod vecexts;

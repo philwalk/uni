@@ -42,6 +42,11 @@ pub struct NumPyRng {
     /// that depends on this flag — again matching Scala.
     use_upper: bool,
     cached_raw: u64,
+    /// What it was seeded from, and how many children it has spawned: [`Self::spawn`]
+    /// derives each child's seeding from these, as NumPy's `SeedSequence` does.
+    seed: u64,
+    spawn_key: Vec<u64>,
+    spawned: u64,
 }
 
 impl NumPyRng {
@@ -52,12 +57,55 @@ impl NumPyRng {
     /// from Rust and has no Scala equivalent to be compared against.
     #[must_use]
     pub fn new(seed: u64) -> Self {
-        let (state, inc) = initial_state(seed);
+        Self::keyed(seed, Vec::new())
+    }
+
+    /// Alias for [`Self::new`]. `np.random.default_rng(seed)`.
+    #[must_use]
+    pub fn default_rng(seed: u64) -> Self {
+        Self::new(seed)
+    }
+
+    /// The generator of one unit of parallel work: seeds as
+    /// `np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(key,)))` does, which is
+    /// child `key` of `SeedSequence(seed).spawn(n)`. Streams of different keys are unrelated,
+    /// where `new(seed + key)` makes run 1's unit 0 the same stream as run 0's unit 1.
+    #[must_use]
+    pub fn with_key(seed: u64, key: u64) -> Self {
+        Self::keyed(seed, vec![key])
+    }
+
+    /// `n` child generators with unrelated streams: NumPy's `rng.spawn(n)`. A later call
+    /// continues the numbering, so no two children of one generator share a stream, and
+    /// child `k` of a freshly seeded generator is [`Self::with_key`]`(seed, k)`.
+    pub fn spawn(&mut self, n: usize) -> Vec<Self> {
+        let first = self.spawned;
+        self.spawned += n as u64;
+        (first..self.spawned)
+            .map(|k| {
+                let mut key = self.spawn_key.clone();
+                key.push(k);
+                Self::keyed(self.seed, key)
+            })
+            .collect()
+    }
+
+    fn keyed(seed: u64, spawn_key: Vec<u64>) -> Self {
+        let mut entropy = entropy_words(seed);
+        if !spawn_key.is_empty() {
+            // NumPy pads the seed's words to the pool before appending the spawn key's.
+            entropy.resize(POOL_SIZE, 0);
+            entropy.extend(spawn_key.iter().flat_map(|&k| entropy_words(k)));
+        }
+        let (state, inc) = initial_state(&entropy);
         Self {
             state,
             inc,
             use_upper: false,
             cached_raw: 0,
+            seed,
+            spawn_key,
+            spawned: 0,
         }
     }
 
@@ -98,6 +146,16 @@ impl NumPyRng {
         (self.next_u64() >> 11) as f64 / 9_007_199_254_740_992.0
     }
 
+    /// Alias for [`Self::next_f64`]. NumPy's `rng.random()`.
+    pub fn random(&mut self) -> f64 {
+        self.next_f64()
+    }
+
+    /// `size` draws of [`Self::next_f64`]: NumPy's `rng.random(size)`.
+    pub fn random_n(&mut self, size: usize) -> Vec<f64> {
+        (0..size).map(|_| self.next_f64()).collect()
+    }
+
     /// Uniform in [`low`, `high`).
     pub fn uniform(&mut self, low: f64, high: f64) -> f64 {
         low + self.next_f64() * (high - low)
@@ -105,32 +163,166 @@ impl NumPyRng {
 
     /// Uniform integer in [0, `bound`) via Lemire's 32-bit multiply-shift.
     ///
-    /// This is the biased fast form, without Lemire's rejection step — kept
-    /// as-is because parity with Scala is the point.
+    /// This is the biased fast form, without Lemire's rejection step, so its stream leaves
+    /// NumPy's on about `bound` draws in 2^32. [`Self::integers`] is NumPy's.
     ///
     /// # Panics
     /// If `bound` is zero, mirroring the Scala `require(bound > 0)`.
     pub fn next_bounded_u32(&mut self, bound: u32) -> u32 {
         assert!(bound > 0, "bound must be positive");
-
-        // One 64-bit draw serves two calls: low half, then high half.
-        let raw = if self.use_upper {
-            self.cached_raw
-        } else {
-            let fresh = self.next_u64();
-            self.cached_raw = fresh;
-            fresh
-        };
-        let bits32 = if self.use_upper {
-            (raw >> 32) & 0xFFFF_FFFF
-        } else {
-            raw & 0xFFFF_FFFF
-        };
-        self.use_upper = !self.use_upper;
-
         // Both factors are under 2^32, so the product cannot overflow u64, and
         // its high half fits u32 by construction.
-        ((bits32 * u64::from(bound)) >> 32) as u32
+        ((u64::from(self.next_u32()) * u64::from(bound)) >> 32) as u32
+    }
+
+    /// The next 32 bits. One 64-bit draw serves two calls, low half then high half, as
+    /// NumPy's `next_uint32` buffers it; the unused half survives calls to the other methods.
+    pub fn next_u32(&mut self) -> u32 {
+        let half = if self.use_upper {
+            (self.cached_raw >> 32) as u32
+        } else {
+            self.cached_raw = self.next_u64();
+            self.cached_raw as u32
+        };
+        self.use_upper = !self.use_upper;
+        half
+    }
+
+    /// Uniform in [0, `max`], unbiased: NumPy's Lemire multiply-shift with its rejection step,
+    /// on 32-bit halves while `max` fits them and on whole draws beyond.
+    fn bounded_inclusive(&mut self, max: u64) -> u64 {
+        if max == 0 {
+            return 0;
+        }
+        if max == u64::from(u32::MAX) {
+            return u64::from(self.next_u32());
+        }
+        if max < u64::from(u32::MAX) {
+            let span = max + 1;
+            let mut m = u64::from(self.next_u32()) * span;
+            if (m & 0xFFFF_FFFF) < span {
+                let threshold = (u64::from(u32::MAX) - max) % span;
+                while (m & 0xFFFF_FFFF) < threshold {
+                    m = u64::from(self.next_u32()) * span;
+                }
+            }
+            return m >> 32;
+        }
+        if max == u64::MAX {
+            return self.next_u64();
+        }
+        let span = max + 1;
+        let mut m = u128::from(self.next_u64()) * u128::from(span);
+        if (m as u64) < span {
+            let threshold = (u64::MAX - max) % span;
+            while (m as u64) < threshold {
+                m = u128::from(self.next_u64()) * u128::from(span);
+            }
+        }
+        (m >> 64) as u64
+    }
+
+    /// Uniform in [0, `max`] by masked rejection: NumPy's `random_interval`, which its
+    /// `shuffle` and `permutation` draw indices with.
+    fn interval(&mut self, max: u64) -> u64 {
+        if max == 0 {
+            return 0;
+        }
+        let mask = u64::MAX >> max.leading_zeros();
+        loop {
+            let value = if max <= u64::from(u32::MAX) {
+                u64::from(self.next_u32()) & mask
+            } else {
+                self.next_u64() & mask
+            };
+            if value <= max {
+                return value;
+            }
+        }
+    }
+
+    /// Uniform integer in [`low`, `high`): NumPy's `rng.integers(low, high)`, the same stream
+    /// draw for draw, over any range an `i64` pair can name.
+    ///
+    /// # Panics
+    /// If `high <= low`.
+    pub fn integers(&mut self, low: i64, high: i64) -> i64 {
+        assert!(low < high, "integers needs low < high");
+        // The two's-complement difference is the range's true width, even across zero.
+        let max = (high - 1).wrapping_sub(low).cast_unsigned();
+        low.wrapping_add(self.bounded_inclusive(max).cast_signed())
+    }
+
+    /// `size` draws of [`Self::integers`]: NumPy's `rng.integers(low, high, size)`.
+    ///
+    /// # Panics
+    /// If `high <= low`.
+    pub fn integers_n(&mut self, low: i64, high: i64, size: usize) -> Vec<i64> {
+        (0..size).map(|_| self.integers(low, high)).collect()
+    }
+
+    /// Uniform index in [0, `len`): [`Self::integers`] for slice positions.
+    ///
+    /// # Panics
+    /// If `len` is zero.
+    pub fn index(&mut self, len: usize) -> usize {
+        assert!(len > 0, "index needs a non-empty range");
+        self.bounded_inclusive(len as u64 - 1) as usize
+    }
+
+    /// A uniformly chosen element: NumPy's `rng.choice(items)`.
+    ///
+    /// # Panics
+    /// If `items` is empty.
+    pub fn choice<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.index(items.len())]
+    }
+
+    /// A fair coin: `rng.integers(0, 2) == 0`.
+    pub fn coin(&mut self) -> bool {
+        self.index(2) == 0
+    }
+
+    /// Shuffles in place: NumPy's `rng.shuffle(items)`, the same order for the same seed.
+    pub fn shuffle<T>(&mut self, items: &mut [T]) {
+        for i in (1..items.len()).rev() {
+            let j = self.interval(i as u64) as usize;
+            items.swap(i, j);
+        }
+    }
+
+    /// The indices `0..n` shuffled: NumPy's `rng.permutation(n)`. For `rng.permutation(x)`,
+    /// clone `x` and [`Self::shuffle`] it.
+    pub fn permutation(&mut self, n: usize) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..n).collect();
+        self.shuffle(&mut order);
+        order
+    }
+
+    /// Normal with mean `loc` and standard deviation `scale`: NumPy's
+    /// `rng.normal(loc, scale)`, `loc + scale * randn()`.
+    pub fn normal(&mut self, loc: f64, scale: f64) -> f64 {
+        loc + scale * self.randn()
+    }
+
+    /// `size` draws of [`Self::normal`]: NumPy's `rng.normal(loc, scale, size)`.
+    pub fn normal_n(&mut self, loc: f64, scale: f64, size: usize) -> Vec<f64> {
+        (0..size).map(|_| self.normal(loc, scale)).collect()
+    }
+
+    /// `size` draws of [`Self::randn`]: NumPy's `rng.standard_normal(size)`.
+    pub fn randn_n(&mut self, size: usize) -> Vec<f64> {
+        (0..size).map(|_| self.randn()).collect()
+    }
+
+    /// Alias for [`Self::randn_n`].
+    pub fn standard_normal_n(&mut self, size: usize) -> Vec<f64> {
+        self.randn_n(size)
+    }
+
+    /// Alias for [`Self::randn`]. NumPy's `rng.standard_normal()`.
+    pub fn standard_normal(&mut self) -> f64 {
+        self.randn()
     }
 
     /// Standard normal via the 256-layer Ziggurat, matching NumPy's
@@ -204,11 +396,10 @@ impl NumPyRng {
 
 // ── NumPy SeedSequence ──────────────────────────────────────────────────────
 //
-// Port of the entropy mixer in NumPy's `_seed_sequence.pyx`, narrowed to the
-// only case this generator needs: one non-negative integer seed, the default
-// four-word (128-bit) pool, and no spawn key. The Scala `SeedSequenceModule`
-// carries the general form (strings, sequences, spawned child sequences); none
-// of it has a caller on this side, so none of it is ported.
+// Port of the entropy mixer in NumPy's `_seed_sequence.pyx`, narrowed to what this
+// generator needs: one non-negative integer seed, the default four-word (128-bit) pool,
+// and at most one spawn key. The Scala `SeedSequenceModule` carries the general form
+// (strings, sequences, spawned child sequences).
 
 const INIT_A: u32 = 0x43b0_d7e5;
 const MULT_A: u32 = 0x931e_8875;
@@ -271,16 +462,13 @@ fn mix_entropy(entropy: &[u32]) -> [u32; POOL_SIZE] {
         }
     }
 
-    // NumPy has a third stage here that folds in entropy beyond the pool size.
-    // A u64 seed is at most two words and the pool holds four, so it could never
-    // run; it is left out rather than carried as a loop that provably never
-    // iterates, which would imply this accepts wider seeds than it does. Widening
-    // the input — a u128 seed, a spawn key — means porting that stage from the
-    // Scala `SeedSequenceModule.mixEntropy`, which has it.
-    debug_assert!(
-        entropy.len() <= POOL_SIZE,
-        "entropy wider than the pool needs NumPy's third mixing stage"
-    );
+    // Entropy beyond the pool, which only a spawn key supplies, is folded into every slot.
+    for &word in entropy.iter().skip(POOL_SIZE) {
+        for slot in &mut pool {
+            let hashed = hashmix(word, &mut hash_const);
+            *slot = mix(*slot, hashed);
+        }
+    }
 
     pool
 }
@@ -301,9 +489,10 @@ fn generate_state_u32(pool: &[u32; POOL_SIZE], n_words: usize) -> Vec<u32> {
         .collect()
 }
 
-/// The `(state, inc)` pair that `np.random.default_rng(seed)` starts from.
-fn initial_state(seed: u64) -> (u128, u128) {
-    let pool = mix_entropy(&entropy_words(seed));
+/// The `(state, inc)` pair a generator seeded with these entropy words starts from;
+/// `np.random.default_rng(seed)` for `entropy_words(seed)`.
+fn initial_state(entropy: &[u32]) -> (u128, u128) {
+    let pool = mix_entropy(entropy);
 
     // NumPy requests `generate_state(4, dtype=uint64)`, which is eight uint32
     // words packed into pairs, low word first.
@@ -416,6 +605,7 @@ pub fn ln_1p_strict(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use super::entropy_words;
     use super::initial_state;
 
     /// Seed expansion checked against NumPy itself, not against Scala: these are
@@ -463,7 +653,11 @@ mod tests {
             ),
         ];
         for &(seed, want_state, want_inc) in cases {
-            assert_eq!(initial_state(seed), (want_state, want_inc), "seed {seed}");
+            assert_eq!(
+                initial_state(&entropy_words(seed)),
+                (want_state, want_inc),
+                "seed {seed}"
+            );
         }
     }
 }

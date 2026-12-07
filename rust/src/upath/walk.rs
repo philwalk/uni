@@ -193,6 +193,18 @@ impl UPath {
         self.walkIter()
     }
 
+    /// Alias for [`Self::pathsTree`]. `JFile.filesTree`; Rust has no second path type.
+    #[must_use]
+    pub fn filesTree(&self) -> Vec<Self> {
+        self.pathsTree()
+    }
+
+    /// Alias for [`Self::walkIter`]. `JFile.filesTreeIter`; Rust has no second path type.
+    #[must_use]
+    pub fn filesTreeIter(&self) -> TreeWalk {
+        self.walkIter()
+    }
+
     /// A `UPath` for `child`, in this path's resolution context.
     ///
     /// Returns `None` when the child cannot be resolved, which drops the entry rather than
