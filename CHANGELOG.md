@@ -1,3 +1,8 @@
+## v0.26.1 — unreleased
+
+**Fixed: `ProcBuilder.stream` returned -1 on every run** (Scala, #45). It now returns the child's exit status, as the
+Rust `stream` and the streaming `run` already did; -1 still means the program could not be started.
+
 ## v0.26.0 — 2026-12-05
 
 **The macro members' noise.** Two world keys set the persistent measurement component of two members of the macro
