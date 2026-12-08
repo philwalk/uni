@@ -33,6 +33,7 @@ struct Case {
     name: String,
     args: Vec<Vec<u64>>,
     approximate: bool,
+    tolerant: bool,
     want: Vec<u64>,
 }
 
@@ -52,6 +53,7 @@ fn load() -> Vec<Case> {
                 name: field.next().expect("a case name").to_owned(),
                 args: Vec::new(),
                 approximate: false,
+                tolerant: false,
                 want: Vec::new(),
             });
             continue;
@@ -65,6 +67,7 @@ fn load() -> Vec<Case> {
             "arg" => case.args.push(words),
             "out" => {
                 case.approximate = kind == "~";
+                case.tolerant = kind == "t";
                 case.want = words;
             }
             other => panic!("unknown record {other}: {line}"),
@@ -117,6 +120,10 @@ fn matrix(values: &[u64], shape: &[u64]) -> MatD {
 }
 
 /// The words `uni::np` returns for the case, computed as the generator script computes them.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each function in the fixture"
+)]
 fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
     let f = |i: usize| floats(&a[i]);
     let scalar = |i: usize| f64::from_bits(a[i][0]);
@@ -209,6 +216,107 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
                 matrix(&a[0], &a[1]).take_along_axis(&index_matrix(&a[2], &a[3]), count(4));
             from_floats(picked.toArray())
         }
+        "arange_step" => from_floats(np::arange_step(scalar(0), scalar(1), scalar(2))),
+        "linspace" => from_floats(np::linspace(scalar(0), scalar(1), count(2))),
+        "sign" => from_floats(np::sign(&f(0))),
+        "abs" => from_floats(np::abs(&f(0))),
+        "square" => from_floats(np::square(&f(0))),
+        "sqrt" => from_floats(np::sqrt(&f(0))),
+        "isfinite" => from_flags(np::isfinite(&f(0))),
+        "isnan" => from_flags(np::isnan(&f(0))),
+        "isinf" => from_flags(np::isinf(&f(0))),
+        "maximum" if tag == "scalar" => from_floats(np::maximum(&f(0), scalar(1))),
+        "maximum" => from_floats(np::maximum(&f(0), &f(1))),
+        "minimum" if tag == "scalar" => from_floats(np::minimum(&f(0), scalar(1))),
+        "minimum" => from_floats(np::minimum(&f(0), &f(1))),
+        "compress" => from_floats(np::compress(&flags(&a[0]), &f(1))),
+        "putmask" => {
+            let mut x = f(0);
+            if tag == "scalar" {
+                np::putmask(&mut x, &flags(&a[1]), scalar(2));
+            } else {
+                np::putmask(&mut x, &flags(&a[1]), &f(2));
+            }
+            from_floats(x)
+        }
+        "place" => {
+            let mut x = f(0);
+            np::place(&mut x, &flags(&a[1]), &f(2));
+            from_floats(x)
+        }
+        "count_nonzero" => from_places(vec![np::count_nonzero(&f(0))]),
+        "append" if tag == "scalar" => from_floats(np::append(&f(0), scalar(1))),
+        "append" => from_floats(np::append(&f(0), &f(1))),
+        "stack" | "column_stack" => {
+            let series: Vec<Vec<f64>> = a
+                .iter()
+                .filter(|w| w.len() > 1)
+                .map(|w| floats(w))
+                .collect();
+            let series: Vec<&[f64]> = series.iter().map(Vec::as_slice).collect();
+            let stacked = if function == "stack" {
+                np::stack(&series, a[a.len() - 1][0] as usize)
+            } else {
+                np::column_stack(&series)
+            };
+            from_floats(stacked.toArray())
+        }
+        "fsum" => one(np::fsum(&f(0))),
+        "fmean" => one(np::fmean(&f(0))),
+        "quantiles" => from_floats(np::quantiles(&f(0), count(1))),
+        "combinations" => from_floats(np::combinations(&f(0), count(1)).flatten().collect()),
+        "astype" => {
+            let ints: Vec<i64> = a[0].iter().map(|&w| w as i64).collect();
+            match tag {
+                "float32" => from_floats(np::astype::<f64>(&np::astype::<np::float32>(&f(0)))),
+                "int64" => np::astype::<np::int64>(&f(0))
+                    .into_iter()
+                    .map(|v| v as u64)
+                    .collect(),
+                "int32" => np::astype::<np::int32>(&f(0))
+                    .into_iter()
+                    .map(|v| i64::from(v) as u64)
+                    .collect(),
+                "int_to_float" => from_floats(np::astype::<np::float64>(&ints)),
+                "int_to_uint8" => np::astype::<np::uint8>(&ints)
+                    .into_iter()
+                    .map(u64::from)
+                    .collect(),
+                "to_bool" => from_flags(np::astype::<bool>(&f(0))),
+                other => panic!("unknown astype case {other}"),
+            }
+        }
+        "tobytes" => {
+            let ints: Vec<i64> = a[0].iter().map(|&w| w as i64).collect();
+            let written = match tag {
+                "float64" => np::tobytes(&f(0)),
+                "float32" => np::tobytes(&np::astype::<f32>(&f(0))),
+                "int64" => np::view_u8(&ints),
+                "uint8" => np::tobytes(&np::astype::<u8>(&ints)),
+                other => panic!("unknown tobytes case {other}"),
+            };
+            written.into_iter().map(u64::from).collect()
+        }
+        "maximum_accumulate_axis" => {
+            from_floats(matrix(&a[0], &a[1]).maximum_accumulate(count(2)).toArray())
+        }
+        "minimum_accumulate_axis" => {
+            from_floats(matrix(&a[0], &a[1]).minimum_accumulate(count(2)).toArray())
+        }
+        "add_reduceat_axis" => from_floats(
+            matrix(&a[0], &a[1])
+                .add_reduceat(&places(&a[2]), count(3))
+                .toArray(),
+        ),
+        "maximum_reduceat_axis" => from_floats(
+            matrix(&a[0], &a[1])
+                .maximum_reduceat(&places(&a[2]), count(3))
+                .toArray(),
+        ),
+        "nnls" => {
+            let (x, norm) = np::nnls(&matrix(&a[0], &a[1]), &f(2));
+            from_floats(np::append(&x, norm))
+        }
         other => panic!("fixture names function {other}, which this test cannot call"),
     }
 }
@@ -236,7 +344,10 @@ fn agrees(case: &Case, got: &[u64]) -> bool {
         return false;
     }
     got.iter().zip(&case.want).all(|(&g, &w)| {
-        g == w || (case.approximate && g != NAN_WORD && w != NAN_WORD && ulps_apart(g, w) <= ULPS)
+        let (gv, wv) = (f64::from_bits(g), f64::from_bits(w));
+        g == w
+            || (case.approximate && g != NAN_WORD && w != NAN_WORD && ulps_apart(g, w) <= ULPS)
+            || (case.tolerant && (gv - wv).abs() <= 1e-9 * wv.abs().max(1.0))
     })
 }
 
@@ -329,4 +440,125 @@ fn snake_case_aliases_forward_to_the_camel_case_methods() {
     assert_eq!(MatD::eye_k(3, 1).toArray(), MatD::eyeK(3, 1).toArray());
     assert_eq!(MatD::zeros_like(&m).size(), 6);
     assert!(!m.is_empty());
+}
+
+fn bits(values: &[f64]) -> Vec<u64> {
+    from_floats(values.to_vec())
+}
+
+#[test]
+fn a_long_slice_maps_to_the_same_bits_as_its_elements() {
+    let mut rng = uni::NumPyRng::new(11);
+    let x: Vec<f64> = (0..100_000).map(|_| rng.randn() * 30.0).collect();
+    let above: Vec<f64> = x.iter().map(|v| v.abs()).collect();
+    let each = |f: fn(f64) -> f64, of: &[f64]| of.iter().map(|&v| f(v)).collect::<Vec<f64>>();
+    assert_eq!(bits(&np::exp(&x)), bits(&each(np::exp, &x)));
+    assert_eq!(bits(&np::expm1(&x)), bits(&each(np::expm1, &x)));
+    assert_eq!(bits(&np::log(&above)), bits(&each(np::log, &above)));
+    assert_eq!(bits(&np::log1p(&above)), bits(&each(np::log1p, &above)));
+}
+
+#[test]
+fn the_fast_paths_agree_with_the_plain_definitions() {
+    let mut rng = uni::NumPyRng::new(12);
+    let mut x: Vec<f64> = (0..700)
+        .map(|_| (rng.randn() * 4.0).round() / 2.0)
+        .collect();
+    x.extend([0.0, -0.0, 0.0, -0.0]);
+    let mut by_hand = x.clone();
+    by_hand.sort_by(f64::total_cmp);
+    assert_eq!(bits(&np::sort(&x)), bits(&by_hand));
+    let mut stable: Vec<usize> = (0..x.len()).collect();
+    stable.sort_by(|&i, &j| x[i].partial_cmp(&x[j]).expect("no NaN"));
+    assert_eq!(np::argsort(&x), stable);
+    stable.sort_by(|&i, &j| x[j].partial_cmp(&x[i]).expect("no NaN"));
+    assert_eq!(np::argsort_desc(&x), stable);
+
+    let medians: Vec<f64> = (1..=x.len()).map(|n| np::median(&x[..n])).collect();
+    let mads: Vec<f64> = (1..=x.len())
+        .map(|n| np::median_abs_deviation(&x[..n], 1.0))
+        .collect();
+    assert_eq!(bits(&np::expanding_median(&x, 1)), bits(&medians));
+    assert_eq!(bits(&np::expanding_mad(&x, 1)), bits(&mads));
+    for q in [0.0, 12.5, 50.0, 99.0, 100.0] {
+        let n = by_hand.len();
+        let place = (n - 1) as f64 * (q / 100.0);
+        let (lo, t) = (place.floor() as usize, place - place.floor());
+        let (a, b) = (by_hand[lo], by_hand[(lo + 1).min(n - 1)]);
+        let want = if t >= 0.5 {
+            b - (b - a) * (1.0 - t)
+        } else {
+            a + (b - a) * t
+        };
+        assert_eq!(np::percentile(&x, q).to_bits(), want.to_bits(), "q = {q}");
+    }
+
+    let with_nan = [2.0, f64::NAN, 1.0, -f64::NAN];
+    assert_eq!(
+        bits(&np::sort(&with_nan)),
+        [1.0_f64.to_bits(), 2.0_f64.to_bits(), NAN_WORD, NAN_WORD]
+    );
+    assert_eq!(np::argsort(&with_nan), [2, 0, 1, 3]);
+    assert_eq!(
+        bits(&np::expanding_median(&with_nan, 1)),
+        [2.0_f64.to_bits(), NAN_WORD, NAN_WORD, NAN_WORD]
+    );
+}
+
+fn reference(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-data/numpy-array-parity")
+        .join(name)
+}
+
+#[test]
+fn files_numpy_wrote_are_read() {
+    let arrays = np::load(reference("reference.npz")).expect("load");
+    let names: Vec<&str> = arrays.keys().map(String::as_str).collect();
+    assert_eq!(names, ["a", "f", "flags", "i", "m", "small", "u"]);
+    assert_eq!(arrays["a"].to_vec(), [0.0, 0.5, 1.0, 1.5, 2.0]);
+    assert_eq!(arrays["m"].shape, [3, 4]);
+    assert_eq!(arrays["m"].to_mat().at(2, 3), 11.25);
+    assert_eq!(arrays["f"].data, [1.5, -2.25]);
+    assert_eq!(arrays["i"].data, [-3.0, 1_099_511_627_776.0]);
+    assert_eq!(arrays["small"].data, [-7.0, 7.0]);
+    assert_eq!(arrays["flags"].data, [1.0, 0.0, 1.0]);
+    assert_eq!(arrays["u"].data, [0.0, 255.0]);
+
+    let single = np::load(reference("reference.npy")).expect("load");
+    assert_eq!(single["arr_0"].shape, [2, 2]);
+    assert_eq!(single["arr_0"].data, [1.0, -2.0, 3.5, 4.0]);
+
+    let refused = np::load(reference("compressed.npz")).expect_err("a compressed member");
+    assert!(
+        refused.to_string().contains("np.savez_compressed"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn files_written_are_read_back() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let series = vec![1.5, -0.0, f64::NAN, f64::INFINITY];
+    let table = MatD::create(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3);
+    let path = dir.path().join("out.npz");
+    np::savez(
+        &path,
+        &[
+            ("series", (&series).into()),
+            ("table", (&table).into()),
+            ("none", (&Vec::new()).into()),
+        ],
+    )
+    .expect("savez");
+    let back = np::load(&path).expect("load");
+    assert_eq!(bits(&back["series"].data), bits(&series));
+    assert_eq!(back["table"].shape, [2, 3]);
+    assert_eq!(back["table"].to_mat().toArray(), table.toArray());
+    assert_eq!(back["none"].shape, [0]);
+
+    let one = dir.path().join("out.npy");
+    np::save(&one, &table).expect("save");
+    assert_eq!(np::load(&one).expect("load")["arr_0"], (&table).into());
+    assert!(np::load(dir.path().join("absent.npz")).is_err());
 }

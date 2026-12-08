@@ -104,8 +104,11 @@ other and a process holding both segfaults.
   `cumsum` `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`
   `nan_to_num` `interp` `rankdata` `corrcoef` `spearmanr` `median_abs_deviation`
   `expanding_median` `expanding_mad` `bisect` `packbits` `unpackbits` `bitwise_count`
-  `take_along_axis`. Bit-identical across the twins AND to NumPy / SciPy (518 reference
-  cases), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
+  `take_along_axis`; constructors and `astype` with NumPy's dtype names, `compress` `putmask`
+  `place`, `stack` `column_stack` `expand_dims`, `maximum` `minimum`, `fsum` `fmean` `quantiles`
+  `combinations`, `tobytes`, `save` / `savez` / `load` for uncompressed `.npy` / `.npz`.
+  Bit-identical across the twins AND to NumPy / SciPy (611 reference cases; `nnls` alone is
+  SciPy's to about 1e-9), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
   `np.sum` is not `MatD.sum` in the last bit. Do not mix the two families inside one statistic.
   Rust's `MatD` also has a snake_case alias of every camelCase method.
 

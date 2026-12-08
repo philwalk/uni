@@ -829,6 +829,22 @@ The Rust twin is `uni::np`, same names.
 | `scipy.optimize.bisect(f, a, b)` | `bisect(f, a, b)`, `bisect(f, a, b, xtol, rtol, maxiter)`; an `Option`, empty without a sign change |
 | `np.packbits`, `np.unpackbits` (and `count=`), `np.bitwise_count` | `packbits`, `unpackbits`, `unpackbits(bytes, count)`, `bitwise_count` |
 | `np.take_along_axis(m, indices, axis)` | `np.take_along_axis(m, indices, axis)`; `take` for one dimension |
+| `np.array`, `np.zeros(n, dtype=np.float32)`, `np.ones`, `np.full`, `*_like`, `np.arange`, `np.linspace` | `array`, `zeros[np.float32](n)`, `ones`, `full`, `zeros_like` …, `arange(n)`, `arange(start, stop, step)`, `linspace` |
+| `x.astype(np.int64)`, the dtypes | `astype[np.int64](x)`; `np.float32` `float64` `int8` `int16` `int32` `int64` are type aliases (the JVM has no unsigned types: use `Byte` for `uint8`, `Long` for `uint64`) |
+| `np.inf`, `np.nan`, `np.pi`, `np.e` | the same names |
+| `np.isfinite`, `np.isnan`, `np.isinf`, `np.sqrt`, `np.abs`, `np.square`, `np.sign` | the same names, a value or an array |
+| `np.maximum(a, b)`, `np.minimum(a, b)`; with `out=x` | `maximum(a, b)`, `minimum(a, b)` (`b` an array or a value); `maximum_inplace`, `minimum_inplace`, `clip_inplace` |
+| `x[mask]`, `x[mask] = v`, `x[mask] = values` | `compress(mask, x)`, `putmask(x, mask, v)`, `place(x, mask, values)` |
+| `x.any()`, `x.all()`, `np.count_nonzero` | `any`, `all`, `count_nonzero` |
+| `np.append(a, v)`, `np.hstack` | `append(a, v)` (a value or an array), `hstack` |
+| `np.stack(parts, axis)`, `np.vstack`, `np.column_stack`, `x[None, :]` / `x[:, None]` | `stack(parts, axis)`, `vstack`, `column_stack`, `expand_dims(x, axis)`, each a `Mat[Double]` |
+| `axis=` on `maximum.accumulate`, `add.reduceat`, `maximum.reduceat` | `maximum_accumulate(m, axis)`, `minimum_accumulate(m, axis)`, `add_reduceat(m, indices, axis)`, `maximum_reduceat(m, indices, axis)` |
+| `math.fsum`, `statistics.fmean`, `statistics.quantiles(x, n=n)` | `fsum`, `fmean`, `quantiles(x, n)` |
+| `itertools.combinations(x, k)` | `combinations(x, k)`, an iterator of arrays |
+| `x.tobytes()`, `x.view(np.uint8)` | `tobytes(x)`, `view_u8(x)`: little-endian bytes, a copy |
+| `np.save`, `np.savez`, `np.load` | `save(path, np.NpArray(x))`, `savez(path, "name" -> np.NpArray(x))`, `load(path)`: a map of `NpArray`; uncompressed only, a `savez_compressed` file is refused |
+| `scipy.optimize.nnls(a, b)` | `nnls(a, b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
+| `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni.time`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(a, b)` |
 
 - **To the bit:** every result is NumPy's own, checked against
   `test-data/numpy-array-parity/numpy-reference.txt`, and the two twins agree to the bit.
@@ -836,7 +852,9 @@ The Rust twin is `uni::np`, same names.
 - **`log` `log1p` `exp` `expm1` are fdlibm's**: identical in Rust and Scala (`StrictMath`) and on every
   platform, within an ulp of NumPy's, which takes them from the platform.
 - **`corrcoef` and `spearmanr`** are `MatD`'s `corrcoef`, a few ulps from NumPy's BLAS result.
-- **Order is NumPy's:** NaN last, `-0.0` equal to `0.0`, every sort stable.
+- **Ties between the two zeros** in `maximum`, `minimum`, `max`, `min` and their `accumulate` / `reduceat` forms go to
+  the later operand, as NumPy's do on x86-64; `clip` returns the element itself.
+- **Order is NumPy's:** NaN last; `-0.0` equal to `0.0` in every comparison, and first of the two in `sort`'s output; positions (`argsort`, `rankdata`, `lexsort`) stable.
 
 ---
 

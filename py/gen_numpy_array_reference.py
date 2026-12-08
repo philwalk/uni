@@ -10,7 +10,7 @@ Each case is
 
 Kinds: `f` IEEE-754 bits of a float64, `i` a signed 64-bit integer, `b` 0 or 1, and for a
 result only `~`, a float64 the twins match to a few ulps and not to the bit (libm and BLAS
-results). Every NaN is written as 7ff8000000000000.
+results), and `t`, one they match to a relative 1e-9 (an iterative solve). Every NaN is written as 7ff8000000000000.
 
 Run from the repository root with NumPy 2.x and SciPy; rerun only when values are meant to move.
 """
@@ -244,6 +244,114 @@ case("take_along_axis#pick0", [("f", m), ("i", m.shape), ("i", pick0), ("i", pic
 pick1 = rng.integers(0, 4, (3, 2))
 case("take_along_axis#pick1", [("f", m), ("i", m.shape), ("i", pick1), ("i", pick1.shape), ("i", [1])],
      "f", np.take_along_axis(m, pick1, axis=1))
+
+# the second batch: constructors, masks, stacking, exact sums, quantiles, combinations, casts, bytes
+for label, (start, stop, step) in {"up": (0.0, 1.0, 0.1), "down": (5.0, -2.0, -0.75), "none": (1.0, 1.0, 0.5), "odd": (0.3, 7.9, 0.37)}.items():
+    case(f"arange_step#{label}", [("f", [start]), ("f", [stop]), ("f", [step])], "f", np.arange(start, stop, step))
+for label, (start, stop, num) in {"unit": (0.0, 1.0, 11), "thirds": (-1.0, 2.0, 7), "one": (3.0, 9.0, 1), "two": (3.0, 9.0, 2), "wide": (1e-3, 1e3, 50)}.items():
+    case(f"linspace#{label}", [("f", [start]), ("f", [stop]), ("i", [num])], "f", np.linspace(start, stop, num))
+x = np.concatenate([floats(20, wild=True), [np.nan, np.inf, -np.inf, 0.0, -0.0]])
+case("sign#mixed", [("f", x)], "f", np.sign(x))
+case("isfinite#mixed", [("f", x)], "b", np.isfinite(x))
+case("isnan#mixed", [("f", x)], "b", np.isnan(x))
+case("isinf#mixed", [("f", x)], "b", np.isinf(x))
+case("abs#mixed", [("f", x)], "f", np.abs(x))
+case("square#mixed", [("f", x)], "f", np.square(x))
+case("sqrt#mixed", [("f", np.abs(x))], "f", np.sqrt(np.abs(x)))
+y = np.concatenate([floats(20), [1.0, np.nan, 2.0, -0.0, 0.0]])
+for name, f in (("maximum", np.maximum), ("minimum", np.minimum)):
+    case(f"{name}#arrays", [("f", x), ("f", y)], "f", f(x, y))
+    case(f"{name}#scalar", [("f", x), ("f", [0.0])], "f", f(x, 0.0))
+mask = rng.random(len(x)) < 0.4
+case("compress#mixed", [("b", mask), ("f", x)], "f", x[mask])
+put = x.copy(); put[mask] = -7.5
+case("putmask#scalar", [("f", x), ("b", mask), ("f", [-7.5])], "f", put)
+put = x.copy(); np.putmask(put, mask, y)
+case("putmask#array", [("f", x), ("b", mask), ("f", y)], "f", put)
+vals = floats(int(mask.sum()))
+put = x.copy(); put[mask] = vals
+case("place#mixed", [("f", x), ("b", mask), ("f", vals)], "f", put)
+case("count_nonzero#mixed", [("f", x)], "i", [np.count_nonzero(x)])
+case("append#scalar", [("f", y), ("f", [4.5])], "f", np.append(y, 4.5))
+case("append#array", [("f", y), ("f", x)], "f", np.append(y, x))
+parts = [floats(6), floats(6), floats(6)]
+for axis in (0, 1):
+    case(f"stack#{axis}", [("f", p) for p in parts] + [("i", [axis])], "f", np.stack(parts, axis))
+case("column_stack#three", [("f", p) for p in parts], "f", np.column_stack(parts))
+import itertools, math, statistics
+for n in (1, 5, 40, 400):
+    base = floats(n, wild=True)
+    cancelling = np.concatenate([base, -base[::-1] * (1.0 + 1e-16), [1e-30, 1e100, 1.0, -1e100]])
+    rng.shuffle(cancelling)
+    for label, v in (("plain", base), ("cancelling", cancelling)):
+        case(f"fsum#{label}{n}", [("f", v)], "f", [math.fsum(v.tolist())])
+        case(f"fmean#{label}{n}", [("f", v)], "f", [statistics.fmean(v.tolist())])
+case("fsum#empty", [("f", [])], "f", [math.fsum([])])
+case("fsum#halfway", [("f", [1e16, 1.0, 1e-16])], "f", [math.fsum([1e16, 1.0, 1e-16])])
+for n in (2, 3, 9, 50):
+    v = floats(n, wild=True)
+    for groups in (2, 4, 10, 100):
+        case(f"quantiles#{n}_{groups}", [("f", v), ("i", [groups])], "f", statistics.quantiles(v.tolist(), n=groups))
+for n, k in ((5, 3), (4, 4), (4, 0), (3, 5), (6, 2), (7, 1)):
+    v = floats(n)
+    case(f"combinations#{n}_{k}", [("f", v), ("i", [k])], "f", np.array(list(itertools.combinations(v.tolist(), k))).ravel())
+v = np.concatenate([floats(30, wild=True), floats(10) * 100.0, [0.0, -0.0, 0.5, -0.5, 1.5, -1.5, 255.0]])
+case("astype#float32", [("f", v)], "f", v.astype(np.float32).astype(np.float64))
+whole = v[np.abs(v) < 1e9]
+case("astype#int64", [("f", whole)], "i", whole.astype(np.int64))
+case("astype#int32", [("f", whole)], "i", whole.astype(np.int32))
+ints = rng.integers(-2**40, 2**40, 20)
+case("astype#int_to_float", [("i", ints)], "f", ints.astype(np.float64))
+case("astype#int_to_uint8", [("i", ints)], "i", ints.astype(np.uint8))
+case("astype#to_bool", [("f", v)], "b", v.astype(bool))
+case("tobytes#float64", [("f", v)], "i", np.frombuffer(v.tobytes(), dtype=np.uint8))
+case("tobytes#float32", [("f", v)], "i", np.frombuffer(v.astype(np.float32).tobytes(), dtype=np.uint8))
+case("tobytes#int64", [("i", ints)], "i", np.frombuffer(ints.astype(np.int64).tobytes(), dtype=np.uint8))
+case("tobytes#uint8", [("i", ints)], "i", np.frombuffer(ints.astype(np.uint8).tobytes(), dtype=np.uint8))
+m = floats(35, wild=True).reshape(5, 7)
+m[2, 3] = np.nan
+for axis in (0, 1):
+    idx = [0, 2, 2, 4] if axis == 0 else [1, 0, 5, 6]
+    shape = [("f", m), ("i", m.shape)]
+    case(f"maximum_accumulate_axis#{axis}", shape + [("i", [axis])], "f", np.maximum.accumulate(m, axis=axis))
+    case(f"minimum_accumulate_axis#{axis}", shape + [("i", [axis])], "f", np.minimum.accumulate(m, axis=axis))
+    case(f"add_reduceat_axis#{axis}", shape + [("i", idx), ("i", [axis])], "f", np.add.reduceat(m, idx, axis=axis))
+    case(f"maximum_reduceat_axis#{axis}", shape + [("i", idx), ("i", [axis])], "f", np.maximum.reduceat(m, idx, axis=axis))
+
+# non-negative least squares: matrix row-major, its shape, then b; x followed by the residual norm,
+# held to a relative 1e-9 (kind t), the tolerance of a least-squares solve
+for label, (rows, cols) in {"tall": (9, 4), "square": (6, 6), "wide": (4, 7), "thin": (12, 2)}.items():
+    a = floats(rows * cols).reshape(rows, cols)
+    b = floats(rows)
+    solution, norm = optimize.nnls(a, b)
+    lines.append(f"case nnls#{label}")
+    lines.append(" ".join(["arg", "f"] + words("f", a)))
+    lines.append(" ".join(["arg", "i"] + words("i", a.shape)))
+    lines.append(" ".join(["arg", "f"] + words("f", b)))
+    lines.append(" ".join(["out", "t"] + words("f", np.append(solution, norm))))
+a = np.abs(floats(15)).reshape(5, 3)
+exact = np.array([0.5, 0.0, 2.0])
+solution, norm = optimize.nnls(a, a @ exact)
+lines.append("case nnls#exact")
+lines.append(" ".join(["arg", "f"] + words("f", a)))
+lines.append(" ".join(["arg", "i"] + words("i", a.shape)))
+lines.append(" ".join(["arg", "f"] + words("f", a @ exact)))
+lines.append(" ".join(["out", "t"] + words("f", np.append(solution, norm))))
+
+# files NumPy wrote, for `load`
+NPZ = OUT.parent / "reference.npz"
+np.savez(
+    NPZ,
+    a=np.arange(5) * 0.5,
+    m=np.arange(12, dtype=np.float64).reshape(3, 4) + 0.25,
+    f=np.array([1.5, -2.25], dtype=np.float32),
+    i=np.array([-3, 2**40], dtype=np.int64),
+    small=np.array([-7, 7], dtype=np.int16),
+    flags=np.array([True, False, True]),
+    u=np.array([0, 255], dtype=np.uint8),
+)
+np.save(OUT.parent / "reference.npy", np.array([[1.0, -2.0], [3.5, 4.0]]))
+np.savez_compressed(OUT.parent / "compressed.npz", a=np.zeros(64))
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 header = [

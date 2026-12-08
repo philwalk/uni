@@ -12,6 +12,7 @@ pub use crate::numpy_rng::ln_1p_strict;
 /// and for NaN, -inf at +-0, +inf at +inf. `ln_det` stays the simulation's log: a path is a
 /// function of its bits.
 #[must_use]
+#[inline]
 pub fn ln_strict(x: f64) -> f64 {
     // fdlibm's constants, as BIT PATTERNS so the twins' are identical by inspection
     const LN2_HI: f64 = f64::from_bits(0x3FE6_2E42_FEE0_0000);
@@ -106,6 +107,7 @@ const OVERFLOW_ABOVE: f64 = f64::from_bits(0x4086_2E42_FEFA_39EF);
 /// Total as the platform call is: NaN for NaN, +inf past the largest double, 0 below the least
 /// subnormal.
 #[must_use]
+#[inline]
 pub fn exp_strict(x: f64) -> f64 {
     const TWO_M1000: f64 = f64::from_bits(0x0170_0000_0000_0000);
     const UNDERFLOW_BELOW: f64 = f64::from_bits(0xC087_4910_D52D_3051);
@@ -169,6 +171,7 @@ pub fn exp_strict(x: f64) -> f64 {
 /// Total as the platform call is: NaN for NaN, +inf past the largest double, -1 at -inf, a zero
 /// returned with its sign.
 #[must_use]
+#[inline]
 pub fn exp_m1_strict(x: f64) -> f64 {
     const TINY: f64 = 1.0e-300;
     const Q1: f64 = f64::from_bits(0xBFA1_1111_1111_10F4);

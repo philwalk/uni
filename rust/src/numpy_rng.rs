@@ -516,6 +516,7 @@ fn initial_state(entropy: &[u32]) -> (u128, u128) {
 /// platform call is: NaN below -1 and for NaN, -inf at -1, +inf at +inf, a zero returned with its
 /// sign. The normal sampler's tail draws through it, so a stream is the same on every platform.
 #[must_use]
+#[inline]
 pub fn ln_1p_strict(x: f64) -> f64 {
     // fdlibm's constants, as BIT PATTERNS so the twins' are identical by inspection
     const LN2_HI: f64 = f64::from_bits(0x3FE6_2E42_FEE0_0000);

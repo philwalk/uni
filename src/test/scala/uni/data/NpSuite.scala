@@ -17,7 +17,7 @@ class NpSuite extends FunSuite:
   private val NaNWord = 0x7ff8000000000000L
   private val Ulps    = 4L
 
-  private final case class Case(name: String, args: Vector[Array[Long]], approximate: Boolean, want: Array[Long])
+  private final case class Case(name: String, args: Vector[Array[Long]], kind: String, want: Array[Long])
 
   private def lines(relative: String): Vector[String] =
     val p = s"${sys.props.getOrElse("user.dir", ".")}/$relative".asPath
@@ -30,9 +30,9 @@ class NpSuite extends FunSuite:
     lines("test-data/numpy-array-parity/numpy-reference.txt").foldLeft(Vector.empty[Case]): (done, line) =>
       val fields = line.split(' ')
       fields(0) match
-        case "case" => done :+ Case(fields(1), Vector.empty, false, Array.empty)
+        case "case" => done :+ Case(fields(1), Vector.empty, "", Array.empty)
         case "arg"  => done.init :+ done.last.copy(args = done.last.args :+ wordsOf(fields))
-        case "out"  => done.init :+ done.last.copy(approximate = fields(1) == "~", want = wordsOf(fields))
+        case "out"  => done.init :+ done.last.copy(kind = fields(1), want = wordsOf(fields))
         case other  => fail(s"unknown record $other: $line")
 
   private def floats(words: Array[Long]): Array[Double]   = words.map(java.lang.Double.longBitsToDouble)
@@ -42,6 +42,11 @@ class NpSuite extends FunSuite:
     values.map(v => if v.isNaN then NaNWord else java.lang.Double.doubleToRawLongBits(v))
   private def fromPlaces(values: Array[Int]): Array[Long]    = values.map(_.toLong)
   private def fromFlags(values: Array[Boolean]): Array[Long] = values.map(b => if b then 1L else 0L)
+
+  private def matrix(values: Array[Long], shape: Array[Long]): Mat[Double] =
+    Mat.create(floats(values), shape(0).toInt, shape(1).toInt)
+
+  private def cells(m: Mat[Double]): Array[Double] = Array.tabulate(m.rows * m.cols)(k => m(k / m.cols, k % m.cols))
 
   private def root(tag: String, lo: Double, hi: Double): Double =
     val f: Double => Double = tag match
@@ -118,6 +123,60 @@ class NpSuite extends FunSuite:
         val indices = Mat.create(places(a(2)), a(3)(0).toInt, a(3)(1).toInt)
         val picked  = np.take_along_axis(m, indices, count(4))
         fromFloats(Array.tabulate(picked.rows * picked.cols)(k => picked(k / picked.cols, k % picked.cols)))
+      case "arange_step"          => fromFloats(np.arange(scalar(0), scalar(1), scalar(2)))
+      case "linspace"             => fromFloats(np.linspace(scalar(0), scalar(1), count(2)))
+      case "sign"                 => fromFloats(np.sign(f(0)))
+      case "abs"                  => fromFloats(np.abs(f(0)))
+      case "square"               => fromFloats(np.square(f(0)))
+      case "sqrt"                 => fromFloats(np.sqrt(f(0)))
+      case "isfinite"             => fromFlags(np.isfinite(f(0)))
+      case "isnan"                => fromFlags(np.isnan(f(0)))
+      case "isinf"                => fromFlags(np.isinf(f(0)))
+      case "maximum"              => fromFloats(if tag == "scalar" then np.maximum(f(0), scalar(1)) else np.maximum(f(0), f(1)))
+      case "minimum"              => fromFloats(if tag == "scalar" then np.minimum(f(0), scalar(1)) else np.minimum(f(0), f(1)))
+      case "compress"             => fromFloats(np.compress(flags(a(0)), f(1)))
+      case "putmask"              =>
+        val x = f(0)
+        if tag == "scalar" then np.putmask(x, flags(a(1)), scalar(2)) else np.putmask(x, flags(a(1)), f(2))
+        fromFloats(x)
+      case "place"                =>
+        val x = f(0)
+        np.place(x, flags(a(1)), f(2))
+        fromFloats(x)
+      case "count_nonzero"        => fromPlaces(Array(np.count_nonzero(f(0))))
+      case "append"               => fromFloats(if tag == "scalar" then np.append(f(0), scalar(1)) else np.append(f(0), f(1)))
+      case "stack" | "column_stack" =>
+        val series  = a.filter(_.length > 1).map(floats)
+        val stacked = if function == "stack" then np.stack(series, a.last(0).toInt) else np.column_stack(series*)
+        fromFloats(cells(stacked))
+      case "fsum"                 => one(np.fsum(f(0)))
+      case "fmean"                => one(np.fmean(f(0)))
+      case "quantiles"            => fromFloats(np.quantiles(f(0), count(1)))
+      case "combinations"         => fromFloats(np.combinations(f(0), count(1)).flatten.toArray)
+      case "astype"               =>
+        tag match
+          case "float32"      => fromFloats(np.astype[Double](np.astype[np.float32](f(0))))
+          case "int64"        => np.astype[np.int64](f(0))
+          case "int32"        => np.astype[np.int32](f(0)).map(_.toLong)
+          case "int_to_float" => fromFloats(np.astype[np.float64](a(0)))
+          case "int_to_uint8" => np.astype[Byte](a(0)).map(_ & 0xffL)
+          case "to_bool"      => fromFlags(np.astype[Boolean](f(0)))
+          case other          => fail(s"unknown astype case $other")
+      case "tobytes"              =>
+        val written = tag match
+          case "float64" => np.tobytes(f(0))
+          case "float32" => np.tobytes(np.astype[Float](f(0)))
+          case "int64"   => np.tobytes(a(0))
+          case "uint8"   => np.tobytes(np.astype[Byte](a(0)))
+          case other     => fail(s"unknown tobytes case $other")
+        written.map(_ & 0xffL)
+      case "maximum_accumulate_axis" => fromFloats(cells(np.maximum_accumulate(matrix(a(0), a(1)), count(2))))
+      case "minimum_accumulate_axis" => fromFloats(cells(np.minimum_accumulate(matrix(a(0), a(1)), count(2))))
+      case "add_reduceat_axis"       => fromFloats(cells(np.add_reduceat(matrix(a(0), a(1)), places(a(2)), count(3))))
+      case "maximum_reduceat_axis"   => fromFloats(cells(np.maximum_reduceat(matrix(a(0), a(1)), places(a(2)), count(3))))
+      case "nnls"                 =>
+        val (x, norm) = np.nnls(matrix(a(0), a(1)), f(2))
+        fromFloats(x :+ norm)
       case other                  => fail(s"fixture names function $other, which this test cannot call")
 
   /** How far apart two doubles are, in representable values. */
@@ -128,7 +187,10 @@ class NpSuite extends FunSuite:
   private def agrees(c: Case, got: Array[Long]): Boolean =
     got.length == c.want.length && got.indices.forall: i =>
       val (g, w) = (got(i), c.want(i))
-      g == w || (c.approximate && g != NaNWord && w != NaNWord && ulpsApart(g, w) <= Ulps)
+      def close: Boolean =
+        val (gv, wv) = (java.lang.Double.longBitsToDouble(g), java.lang.Double.longBitsToDouble(w))
+        math.abs(gv - wv) <= 1e-9 * math.max(math.abs(wv), 1.0)
+      g == w || (c.kind == "~" && g != NaNWord && w != NaNWord && ulpsApart(g, w) <= Ulps) || (c.kind == "t" && close)
 
   test("np matches the NumPy reference"):
     assert(cases.length > 400, s"only ${cases.length} cases in the fixture")
@@ -166,3 +228,63 @@ class NpSuite extends FunSuite:
       val got = if r(0) == "exp" then np.exp(x) else np.expm1(x)
       if r(2) == "nan" then assert(got.isNaN, s"${r(0)}($x) = $got")
       else assertEquals(java.lang.Double.doubleToRawLongBits(got), java.lang.Long.parseUnsignedLong(r(2), 16), s"${r(0)}($x)")
+
+  private def bits(values: Array[Double]): Vector[Long] = fromFloats(values).toVector
+
+  test("a long array maps to the same bits as its elements"):
+    val rng   = NumPyRNG(11L)
+    val x     = Array.fill(100000)(rng.randn() * 30.0)
+    val above = x.map(math.abs)
+    assertEquals(bits(np.exp(x)), bits(x.map(v => np.exp(v))))
+    assertEquals(bits(np.expm1(x)), bits(x.map(v => np.expm1(v))))
+    assertEquals(bits(np.log(above)), bits(above.map(v => np.log(v))))
+    assertEquals(bits(np.log1p(above)), bits(above.map(v => np.log1p(v))))
+
+  test("the fast paths agree with the plain definitions"):
+    val rng = NumPyRNG(12L)
+    val x   = Array.fill(700)(math.rint(rng.randn() * 4.0) / 2.0) ++ Array(0.0, -0.0, 0.0, -0.0)
+    assertEquals(bits(np.sort(x)), bits(x.sortWith((a, b) => java.lang.Double.compare(a, b) < 0)))
+    assertEquals(np.argsort(x).toVector, x.indices.sortWith((i, j) => x(i) < x(j)).toVector)
+    assertEquals(np.argsort_desc(x).toVector, x.indices.sortWith((i, j) => x(i) > x(j)).toVector)
+    val prefixes = (1 to x.length).map(n => x.take(n))
+    assertEquals(bits(np.expanding_median(x, 1)), bits(prefixes.map(np.median).toArray))
+    assertEquals(bits(np.expanding_mad(x, 1)), bits(prefixes.map(p => np.median_abs_deviation(p)).toArray))
+    val withNaN = Array(2.0, Double.NaN, 1.0, -Double.NaN)
+    assertEquals(bits(np.sort(withNaN)), Vector(java.lang.Double.doubleToRawLongBits(1.0), java.lang.Double.doubleToRawLongBits(2.0), NaNWord, NaNWord))
+    assertEquals(np.argsort(withNaN).toVector, Vector(2, 0, 1, 3))
+    assertEquals(np.lexsort(Array(3.0, 1.0, 2.0, 1.0), Array(0.0, 1.0, 0.0, 1.0)).toVector, Vector(2, 0, 1, 3))
+
+  private def reference(name: String) = s"${sys.props.getOrElse("user.dir", ".")}/test-data/numpy-array-parity/$name".asPath
+
+  test("files NumPy wrote are read"):
+    val arrays = np.load(reference("reference.npz"))
+    assertEquals(arrays.keySet, Set("a", "f", "flags", "i", "m", "small", "u"))
+    assertEquals(arrays("a").data.toVector, Vector(0.0, 0.5, 1.0, 1.5, 2.0))
+    assertEquals(arrays("m").shape, Vector(3, 4))
+    assertEquals(arrays("m").toMat(2, 3), 11.25)
+    assertEquals(arrays("f").data.toVector, Vector(1.5, -2.25))
+    assertEquals(arrays("i").data.toVector, Vector(-3.0, 1099511627776.0))
+    assertEquals(arrays("small").data.toVector, Vector(-7.0, 7.0))
+    assertEquals(arrays("flags").data.toVector, Vector(1.0, 0.0, 1.0))
+    assertEquals(arrays("u").data.toVector, Vector(0.0, 255.0))
+    val single = np.load(reference("reference.npy"))("arr_0")
+    assertEquals((single.shape, single.data.toVector), (Vector(2, 2), Vector(1.0, -2.0, 3.5, 4.0)))
+    val refused = intercept[java.io.IOException](np.load(reference("compressed.npz")))
+    assert(refused.getMessage.contains("np.savez_compressed"), refused.getMessage)
+
+  test("files written are read back"):
+    val dir    = java.nio.file.Files.createTempDirectory("np-suite")
+    val series = Array(1.5, -0.0, Double.NaN, Double.PositiveInfinity)
+    val table  = Mat.create(Array(1.0, 2.0, 3.0, 4.0, 5.0, 6.0), 2, 3)
+    val path   = dir.resolve("out.npz")
+    np.savez(path, "series" -> np.NpArray(series), "table" -> np.NpArray(table), "none" -> np.NpArray(Array.empty[Double]))
+    val back = np.load(path)
+    assertEquals(bits(back("series").data), bits(series))
+    assertEquals(back("table").shape, Vector(2, 3))
+    assertEquals(back("table").data.toVector, Vector(1.0, 2.0, 3.0, 4.0, 5.0, 6.0))
+    assertEquals(back("none").shape, Vector(0))
+    val one = dir.resolve("out.npy")
+    np.save(one, np.NpArray(table))
+    assertEquals(np.load(one)("arr_0").shape, Vector(2, 3))
+    Seq(path, one).foreach(java.nio.file.Files.delete)
+    java.nio.file.Files.delete(dir)

@@ -43,7 +43,7 @@ range level as a graded row. Rust only.
 - `extension()` and `parent()` keep their Scala-mirroring signatures.
 
 **`np`: NumPy's functions under NumPy's names**, on `Array[Double]` (`uni.data.np`) and `&[f64]` (`uni::np`),
-bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 518 reference cases
+bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 611 reference cases
 (`test-data/numpy-array-parity/numpy-reference.txt`, from `py/gen_numpy_array_reference.py`).
 - Selection: `where` (`where_` in Rust; arrays or single values) `nonzero` `flatnonzero` `concatenate` `roll`
   `take` `delete` `diff` `clip` `sort` `argsort` `argsort_desc` `unique` `lexsort` `searchsorted`.
@@ -54,11 +54,27 @@ bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 518 referenc
   `nan_to_num`, and the incremental `expanding_median` / `expanding_mad`.
 - `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count`;
   `take_along_axis` on a matrix.
+- Construction and casts: `array` `zeros` `ones` `full` and the `_like` forms, `arange` `linspace`, `astype` with
+  NumPy's dtype names as type aliases (`np.zeros[np.float32](n)` / `np::zeros::<np::float32>(n)`), `tobytes`
+  `view_u8`, `inf` `nan` `pi` `e` (upper case in Rust).
+- Masks and shape: `compress` (`x[mask]`) `putmask` `place` `any` `all` `count_nonzero` `append` `hstack`, and
+  `stack` `vstack` `column_stack` `expand_dims` returning a matrix; `maximum` `minimum` of two arrays or an array
+  and a value, with `_inplace` forms for NumPy's `out=x`; `isfinite` `isnan` `isinf` `sqrt` `abs` `square` `sign`.
+- `axis` forms on a matrix: `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`.
+- Files: `save`, `savez` and `load` write and read NumPy's `.npy` and uncompressed `.npz` (arrays of any number
+  type read as doubles, written as `float64`); a file from `np.savez_compressed` is refused with an error.
+- `nnls(a, b)` is `scipy.optimize.nnls` by Lawson and Hanson's method over `lstsq`: SciPy's result to about 1e-9,
+  not to the bit.
+- From Python's standard library: `fsum` (exactly rounded) `fmean` `quantiles` (the exclusive method)
+  `combinations`.
 - `log` `log1p` `exp` `expm1`, on a value or an array, are fdlibm's: `StrictMath` in Scala and
   `uni::fdlibm` in Rust, identical to the bit (`test-data/fdlibm-parity`) and within an ulp of NumPy's.
   `ln_strict` moved to `uni::fdlibm` and no longer needs the `market-sim` feature; `market_sim::ln_strict`
   still resolves.
-- Order is NumPy's: NaN last, `-0.0` equal to `0.0`, every sort stable.
+- A tie between `0.0` and `-0.0` in `maximum` `minimum` `max` `min` and their `accumulate` / `reduceat` forms goes to
+  the later operand, as NumPy's on x86-64.
+- Order is NumPy's: NaN last; `-0.0` equal to `0.0` in every comparison, and first of the two in `sort`'s output; positions (`argsort`, `rankdata`, `lexsort`) stable.
+- `log` `log1p` `exp` `expm1` of an array of 8192 or more map across cores, the same bits as one element at a time.
 
 **Rust `MatD`: a snake_case alias of every camelCase method** (`value_counts`, `sum_axis`, `nan_to_num`,
 `apply_rows_all`, …, 70 in all) and `tolist()`. Each forwards to the camelCase method, which stays.

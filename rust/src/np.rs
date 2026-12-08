@@ -7,7 +7,8 @@
 //! `corrcoef` `spearmanr` are [`MatD::corrcoef`]'s. Sums follow NumPy's pairwise order, so `sum`
 //! `mean` `var` `std` `nansum` `nanmean` are NumPy's bits and need not be [`MatD::sum`]'s.
 //!
-//! Order is NumPy's: NaN sorts last, `-0.0` equals `0.0`, and every sort is stable (`np.sort`'s
+//! Order is NumPy's: NaN sorts last, `-0.0` equals `0.0` (and comes first of the two out of
+//! `sort`), and positions are stable (`np.sort`'s
 //! values, `np.argsort(kind="stable")`'s positions).
 //!
 //! Python's optional arguments become a second function (`std_ddof`, `nan_to_num_with`,
@@ -25,8 +26,23 @@
     clippy::float_cmp,
     reason = "NumPy's own exact comparisons, reproduced"
 )]
+#![allow(
+    clippy::cast_lossless,
+    clippy::unnecessary_cast,
+    reason = "`astype`'s one macro for every pair of number types"
+)]
+
+mod io;
 
 use std::cmp::Ordering;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+pub use io::NpArray;
+pub use io::load;
+pub use io::save;
+pub use io::savez;
+use rayon::prelude::*;
 
 use crate::fdlibm;
 use crate::udata::MatD;
@@ -37,11 +53,23 @@ pub trait Elements {
     type Mapped<U>;
     /// `f` of the scalar, or of each element.
     fn map_each<U>(self, f: impl FnMut(f64) -> U) -> Self::Mapped<U>;
+    /// As [`Self::map_each`] for an `f` that depends on its argument alone: a long slice is
+    /// mapped across cores, each element still by the same `f`, so the result is the same bits.
+    fn map_pure(self, f: impl Fn(f64) -> f64 + Sync + Send) -> Self::Mapped<f64>;
 }
+
+/// The slice length from which [`Elements::map_pure`] maps across cores.
+const PARALLEL_FROM: usize = 1 << 13;
+
+/// The fewest elements one core takes of a slice mapped across cores.
+const PARALLEL_CHUNK: usize = 1 << 10;
 
 impl Elements for f64 {
     type Mapped<U> = U;
     fn map_each<U>(self, mut f: impl FnMut(f64) -> U) -> U {
+        f(self)
+    }
+    fn map_pure(self, f: impl Fn(f64) -> f64 + Sync + Send) -> f64 {
         f(self)
     }
 }
@@ -51,6 +79,16 @@ impl Elements for &[f64] {
     fn map_each<U>(self, f: impl FnMut(f64) -> U) -> Vec<U> {
         self.iter().copied().map(f).collect()
     }
+    fn map_pure(self, f: impl Fn(f64) -> f64 + Sync + Send) -> Vec<f64> {
+        if self.len() < PARALLEL_FROM {
+            self.iter().map(|&v| f(v)).collect()
+        } else {
+            self.par_iter()
+                .with_min_len(PARALLEL_CHUNK)
+                .map(|&v| f(v))
+                .collect()
+        }
+    }
 }
 
 impl Elements for &Vec<f64> {
@@ -58,12 +96,18 @@ impl Elements for &Vec<f64> {
     fn map_each<U>(self, f: impl FnMut(f64) -> U) -> Vec<U> {
         self.as_slice().map_each(f)
     }
+    fn map_pure(self, f: impl Fn(f64) -> f64 + Sync + Send) -> Vec<f64> {
+        self.as_slice().map_pure(f)
+    }
 }
 
 impl<const N: usize> Elements for &[f64; N] {
     type Mapped<U> = Vec<U>;
     fn map_each<U>(self, f: impl FnMut(f64) -> U) -> Vec<U> {
         self.as_slice().map_each(f)
+    }
+    fn map_pure(self, f: impl Fn(f64) -> f64 + Sync + Send) -> Vec<f64> {
+        self.as_slice().map_pure(f)
     }
 }
 
@@ -181,6 +225,33 @@ fn order(a: f64, b: f64) -> Ordering {
         .unwrap_or_else(|| a.is_nan().cmp(&b.is_nan()))
 }
 
+/// An integer that orders as its double does: ascending, `-0.0` before `0.0`, every NaN last.
+fn sort_key(v: f64) -> i64 {
+    let bits = (if v.is_nan() { v.abs() } else { v }).to_bits() as i64;
+    bits ^ (((bits >> 63) as u64) >> 1) as i64
+}
+
+/// The double [`sort_key`] came from (a NaN without its sign).
+fn from_sort_key(key: i64) -> f64 {
+    f64::from_bits((key ^ (((key >> 63) as u64) >> 1) as i64) as u64)
+}
+
+/// As [`sort_key`] with `-0.0` and `0.0` one key and every NaN one key: NumPy's equality.
+fn tie_key(v: f64) -> i64 {
+    if v.is_nan() {
+        i64::MAX
+    } else {
+        sort_key(v + 0.0)
+    }
+}
+
+/// The positions of `x` in ascending order of `key`, equal keys in order of appearance.
+fn positions_by(x: &[f64], key: impl Fn(f64) -> i64) -> Vec<usize> {
+    let mut keyed: Vec<(i64, usize)> = x.iter().enumerate().map(|(i, &v)| (key(v), i)).collect();
+    keyed.sort_unstable();
+    keyed.into_iter().map(|(_, i)| i).collect()
+}
+
 /// `np.where(cond, a, b)`: `a` where `cond` holds, `b` elsewhere. `a` and `b` are slices of
 /// `cond`'s length or single values.
 ///
@@ -250,30 +321,28 @@ pub fn diff(x: &[f64]) -> Vec<f64> {
 
 /// `np.clip(x, lo, hi)`. NaN stays NaN.
 pub fn clip(x: &[f64], lo: f64, hi: f64) -> Vec<f64> {
-    x.iter().map(|&v| minimum(maximum(v, lo), hi)).collect()
+    let mut out = x.to_vec();
+    clip_inplace(&mut out, lo, hi);
+    out
 }
 
 /// `np.sort(x)`.
 pub fn sort(x: &[f64]) -> Vec<f64> {
-    let mut sorted = x.to_vec();
-    sorted.sort_by(|&a, &b| order(a, b));
-    sorted
+    let mut keys: Vec<i64> = x.iter().map(|&v| sort_key(v)).collect();
+    keys.sort_unstable();
+    keys.into_iter().map(from_sort_key).collect()
 }
 
 /// `np.argsort(x, kind="stable")`: the positions that sort `x`, equal values in order of
 /// appearance.
 pub fn argsort(x: &[f64]) -> Vec<usize> {
-    let mut at: Vec<usize> = (0..x.len()).collect();
-    at.sort_by(|&i, &j| order(x[i], x[j]));
-    at
+    positions_by(x, tie_key)
 }
 
 /// `np.argsort(-x, kind="stable")`: the positions from the largest value down, equal values in
 /// order of appearance, NaN last.
 pub fn argsort_desc(x: &[f64]) -> Vec<usize> {
-    let mut at: Vec<usize> = (0..x.len()).collect();
-    at.sort_by(|&i, &j| order(-x[i], -x[j]));
-    at
+    positions_by(x, |v| tie_key(-v))
 }
 
 /// `np.unique(x)`: the distinct values, ascending; every NaN is one value.
@@ -315,26 +384,32 @@ pub fn searchsorted<V: Elements>(a: &[f64], v: V, side: impl Into<Side>) -> V::M
     })
 }
 
-/// NumPy's pairwise sum of a block.
-fn pairwise(a: &[f64]) -> f64 {
-    let n = a.len();
+/// NumPy's pairwise sum of the `n` values `at(from)..at(from + n)`.
+fn pairwise_by(from: usize, n: usize, at: &impl Fn(usize) -> f64) -> f64 {
     if n < 8 {
-        return a.iter().fold(0.0, |s, &v| s + v);
+        return (from..from + n).fold(0.0, |s, i| s + at(i));
     }
     if n <= 128 {
-        let mut r = [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+        let mut r: [f64; 8] = std::array::from_fn(|j| at(from + j));
         let whole = n - n % 8;
-        for block in a[8..whole].chunks_exact(8) {
-            for (acc, &v) in r.iter_mut().zip(block) {
-                *acc += v;
+        let mut i = 8;
+        while i < whole {
+            for (j, acc) in r.iter_mut().enumerate() {
+                *acc += at(from + i + j);
             }
+            i += 8;
         }
         let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        return a[whole..].iter().fold(head, |s, &v| s + v);
+        return (from + whole..from + n).fold(head, |s, i| s + at(i));
     }
     let half = n / 2;
     let half = half - half % 8;
-    pairwise(&a[..half]) + pairwise(&a[half..])
+    pairwise_by(from, half, at) + pairwise_by(from + half, n - half, at)
+}
+
+/// NumPy's pairwise sum of a block.
+fn pairwise(a: &[f64]) -> f64 {
+    pairwise_by(0, a.len(), &|i| a[i])
 }
 
 /// `np.sum(x)`, in NumPy's pairwise order.
@@ -355,14 +430,11 @@ pub fn var(x: &[f64]) -> f64 {
 /// `np.var(x, ddof=ddof)`: the squared deviations summed over `len - ddof`.
 pub fn var_ddof(x: &[f64], ddof: usize) -> f64 {
     let centre = mean(x);
-    let squares: Vec<f64> = x
-        .iter()
-        .map(|&v| {
-            let d = v - centre;
-            d * d
-        })
-        .collect();
-    sum(&squares) / x.len().saturating_sub(ddof) as f64
+    let squares = pairwise_by(0, x.len(), &|i| {
+        let d = x[i] - centre;
+        d * d
+    });
+    (0.0 + squares) / x.len().saturating_sub(ddof) as f64
 }
 
 /// `np.std(x)`: the population standard deviation.
@@ -377,11 +449,7 @@ pub fn std_ddof(x: &[f64], ddof: usize) -> f64 {
 
 /// `np.nansum(x)`: the sum with every NaN taken as 0.
 pub fn nansum(x: &[f64]) -> f64 {
-    let kept: Vec<f64> = x
-        .iter()
-        .map(|&v| if v.is_nan() { 0.0 } else { v })
-        .collect();
-    sum(&kept)
+    0.0 + pairwise_by(0, x.len(), &|i| if x[i].is_nan() { 0.0 } else { x[i] })
 }
 
 /// `np.nanmean(x)`: the mean of the elements that are not NaN. NaN when there are none.
@@ -390,14 +458,15 @@ pub fn nanmean(x: &[f64]) -> f64 {
     nansum(x) / count as f64
 }
 
-/// `np.maximum(a, b)`: the larger, NaN if either is.
-fn maximum(a: f64, b: f64) -> f64 {
-    if a.is_nan() || a >= b { a } else { b }
+/// `np.maximum(a, b)`: the larger, NaN if either is; of two equal values (the two zeros) the
+/// second, as NumPy's.
+fn larger(a: f64, b: f64) -> f64 {
+    if a.is_nan() || a > b { a } else { b }
 }
 
-/// `np.minimum(a, b)`: the smaller, NaN if either is.
-fn minimum(a: f64, b: f64) -> f64 {
-    if a.is_nan() || a <= b { a } else { b }
+/// `np.minimum(a, b)`: the smaller, NaN if either is; of two equal values the second.
+fn smaller(a: f64, b: f64) -> f64 {
+    if a.is_nan() || a < b { a } else { b }
 }
 
 /// `np.max(x)`. NaN if any element is.
@@ -405,7 +474,7 @@ fn minimum(a: f64, b: f64) -> f64 {
 /// # Panics
 /// On an empty slice.
 pub fn max(x: &[f64]) -> f64 {
-    x[1..].iter().fold(x[0], |m, &v| maximum(m, v))
+    x[1..].iter().fold(x[0], |m, &v| larger(m, v))
 }
 
 /// `np.min(x)`. NaN if any element is.
@@ -413,7 +482,7 @@ pub fn max(x: &[f64]) -> f64 {
 /// # Panics
 /// On an empty slice.
 pub fn min(x: &[f64]) -> f64 {
-    x[1..].iter().fold(x[0], |m, &v| minimum(m, v))
+    x[1..].iter().fold(x[0], |m, &v| smaller(m, v))
 }
 
 /// The first position whose value nothing later beats under `beats`; the first NaN if any.
@@ -456,12 +525,29 @@ fn median_of_sorted(sorted: &[f64]) -> f64 {
     mean(&sorted[(n - 1) / 2..=n / 2])
 }
 
+/// The elements that would be at `lo` and at `hi` (`lo` or `lo + 1`) were `values` sorted as
+/// [`sort`] sorts; no NaN among them. A selection, not a sort.
+fn order_statistics(values: &mut [f64], lo: usize, hi: usize) -> (f64, f64) {
+    let (_, &mut low, above) = values.select_nth_unstable_by(lo, f64::total_cmp);
+    if hi == lo {
+        return (low, low);
+    }
+    let high = above.iter().copied().min_by(f64::total_cmp).unwrap_or(low);
+    (low, high)
+}
+
 /// `np.median(x)`. NaN if any element is, or for an empty slice.
 pub fn median(x: &[f64]) -> f64 {
-    if x.iter().any(|v| v.is_nan()) {
+    if x.is_empty() || x.iter().any(|v| v.is_nan()) {
         return f64::NAN;
     }
-    median_of_sorted(&sort(x))
+    let n = x.len();
+    let (low, high) = order_statistics(&mut x.to_vec(), (n - 1) / 2, n / 2);
+    if n % 2 == 1 {
+        mean(&[low])
+    } else {
+        mean(&[low, high])
+    }
 }
 
 /// `np.percentile(x, q)`, `q` in `[0, 100]`, by NumPy's default linear interpolation. NaN if any
@@ -477,8 +563,7 @@ pub fn percentile(x: &[f64], q: f64) -> f64 {
     if x.is_empty() || x.iter().any(|v| v.is_nan()) {
         return f64::NAN;
     }
-    let sorted = sort(x);
-    let n = sorted.len();
+    let n = x.len();
     let q = q / 100.0;
     let place = (n - 1) as f64 * q;
     let below = place.floor();
@@ -488,7 +573,7 @@ pub fn percentile(x: &[f64], q: f64) -> f64 {
     } else {
         (below as usize, below as usize + 1)
     };
-    let (a, b) = (sorted[lo], sorted[hi]);
+    let (a, b) = order_statistics(&mut x.to_vec(), lo, hi);
     let step = b - a;
     if t >= 0.5 {
         b - step * (1.0 - t)
@@ -509,21 +594,27 @@ pub fn cumsum(x: &[f64]) -> Vec<f64> {
 
 /// The running fold of `x` under `step`, the first element as it is.
 fn accumulate(x: &[f64], step: impl Fn(f64, f64) -> f64) -> Vec<f64> {
+    let Some((&first, rest)) = x.split_first() else {
+        return Vec::new();
+    };
     let mut out = Vec::with_capacity(x.len());
-    for &v in x {
-        out.push(out.last().map_or(v, |&acc| step(acc, v)));
+    let mut acc = first;
+    out.push(acc);
+    for &v in rest {
+        acc = step(acc, v);
+        out.push(acc);
     }
     out
 }
 
 /// `np.maximum.accumulate(x)`: the running maximum. NaN from the first NaN on.
 pub fn maximum_accumulate(x: &[f64]) -> Vec<f64> {
-    accumulate(x, maximum)
+    accumulate(x, larger)
 }
 
 /// `np.minimum.accumulate(x)`: the running minimum. NaN from the first NaN on.
 pub fn minimum_accumulate(x: &[f64]) -> Vec<f64> {
-    accumulate(x, minimum)
+    accumulate(x, smaller)
 }
 
 /// The block of `x` that `ufunc.reduceat` reduces for position `i` of `indices`: up to the next
@@ -587,22 +678,22 @@ pub fn nan_to_num_with<X: Elements>(x: X, nan: f64, posinf: f64, neginf: f64) ->
 
 /// `np.log(x)`: [`fdlibm::ln_strict`] of a value or of each element.
 pub fn log<X: Elements>(x: X) -> X::Mapped<f64> {
-    x.map_each(fdlibm::ln_strict)
+    x.map_pure(fdlibm::ln_strict)
 }
 
 /// `np.log1p(x)`: [`fdlibm::ln_1p_strict`] of a value or of each element.
 pub fn log1p<X: Elements>(x: X) -> X::Mapped<f64> {
-    x.map_each(fdlibm::ln_1p_strict)
+    x.map_pure(fdlibm::ln_1p_strict)
 }
 
 /// `np.exp(x)`: [`fdlibm::exp_strict`] of a value or of each element.
 pub fn exp<X: Elements>(x: X) -> X::Mapped<f64> {
-    x.map_each(fdlibm::exp_strict)
+    x.map_pure(fdlibm::exp_strict)
 }
 
 /// `np.expm1(x)`: [`fdlibm::exp_m1_strict`] of a value or of each element.
 pub fn expm1<X: Elements>(x: X) -> X::Mapped<f64> {
-    x.map_each(fdlibm::exp_m1_strict)
+    x.map_pure(fdlibm::exp_m1_strict)
 }
 
 /// `np.interp(x, xp, fp)`: the line through the points `(xp, fp)` read at `x`, `xp` ascending;
@@ -707,103 +798,119 @@ pub fn median_abs_deviation(x: &[f64], scale: f64) -> f64 {
     median(&distances) / scale
 }
 
-/// A history kept in ascending order as it grows by one element.
-struct Ascending {
-    sorted: Vec<f64>,
-    has_nan: bool,
-}
+/// A double under `f64::total_cmp`, for a heap of values that are not NaN.
+#[derive(Clone, Copy, PartialEq)]
+struct Ranked(f64);
 
-impl Ascending {
-    fn new(capacity: usize) -> Self {
-        Self {
-            sorted: Vec::with_capacity(capacity),
-            has_nan: false,
-        }
-    }
+impl Eq for Ranked {}
 
-    fn insert(&mut self, v: f64) {
-        if v.is_nan() {
-            self.has_nan = true;
-        } else {
-            let at = self.sorted.partition_point(|&e| e <= v);
-            self.sorted.insert(at, v);
-        }
-    }
-
-    fn median(&self) -> f64 {
-        if self.has_nan {
-            f64::NAN
-        } else {
-            median_of_sorted(&self.sorted)
-        }
-    }
-
-    /// The median distance from the median, the distances taken in ascending order by walking
-    /// outward from the median on both sides.
-    fn mad(&self) -> f64 {
-        if self.has_nan {
-            return f64::NAN;
-        }
-        let (s, centre) = (&self.sorted, self.median());
-        let n = s.len();
-        let (mut left, mut right) = (s.partition_point(|&e| e < centre), 0);
-        right += left;
-        let mut nearest = [0.0_f64; 2];
-        for _ in 0..=n / 2 {
-            let below = (left > 0).then(|| (s[left - 1] - centre).abs());
-            let above = (right < n).then(|| (s[right] - centre).abs());
-            let next = match (below, above) {
-                (Some(b), Some(a)) if b <= a => {
-                    left -= 1;
-                    b
-                }
-                (Some(b), None) => {
-                    left -= 1;
-                    b
-                }
-                (_, Some(a)) => {
-                    right += 1;
-                    a
-                }
-                (None, None) => break,
-            };
-            nearest = [nearest[1], next];
-        }
-        if n % 2 == 1 {
-            mean(&nearest[1..])
-        } else {
-            mean(&nearest)
-        }
+impl PartialOrd for Ranked {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
     }
 }
 
-/// One statistic of each growing prefix of `x`, NaN until the prefix holds `min_periods`.
-fn expanding(x: &[f64], min_periods: usize, read: impl Fn(&Ascending) -> f64) -> Vec<f64> {
-    let mut history = Ascending::new(x.len());
+impl Ord for Ranked {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+/// pandas `x.expanding(min_periods).median()`: the median of `x[..=i]` at each `i`, NaN before
+/// `min_periods` elements. Two heaps, so each step costs the logarithm of the history; NaN from
+/// the first NaN on, as `np.median` of each prefix.
+pub fn expanding_median(x: &[f64], min_periods: usize) -> Vec<f64> {
+    let mut lower: BinaryHeap<Ranked> = BinaryHeap::with_capacity(x.len() / 2 + 1);
+    let mut upper: BinaryHeap<Reverse<Ranked>> = BinaryHeap::with_capacity(x.len() / 2 + 1);
+    let mut has_nan = false;
     x.iter()
         .enumerate()
         .map(|(i, &v)| {
-            history.insert(v);
-            if i + 1 >= min_periods {
-                read(&history)
+            if v.is_nan() {
+                has_nan = true;
+            } else if lower.peek().is_none_or(|top| v <= top.0) {
+                lower.push(Ranked(v));
             } else {
-                f64::NAN
+                upper.push(Reverse(Ranked(v)));
+            }
+            if lower.len() > upper.len() + 1 {
+                if let Some(top) = lower.pop() {
+                    upper.push(Reverse(top));
+                }
+            } else if upper.len() > lower.len() {
+                if let Some(Reverse(top)) = upper.pop() {
+                    lower.push(top);
+                }
+            }
+            match (lower.peek(), upper.peek()) {
+                _ if has_nan || i + 1 < min_periods => f64::NAN,
+                (Some(low), Some(Reverse(high))) if lower.len() == upper.len() => {
+                    mean(&[low.0, high.0])
+                }
+                (Some(low), _) => mean(&[low.0]),
+                (None, _) => f64::NAN,
             }
         })
         .collect()
 }
 
-/// pandas `x.expanding(min_periods).median()`: the median of `x[..=i]` at each `i`, NaN before
-/// `min_periods` elements. One ordered insertion a step, no sort; NaN from the first NaN on, as
-/// `np.median` of each prefix.
-pub fn expanding_median(x: &[f64], min_periods: usize) -> Vec<f64> {
-    expanding(x, min_periods, Ascending::median)
+/// The `k`-th smallest (from 0) distance from `centre` in the ascending `s`, `split` the first
+/// position not below `centre`: the distances below it grow toward the start and those from it
+/// grow toward the end, so the `k`-th is found by halving, not by walking.
+fn kth_distance(s: &[f64], centre: f64, split: usize, k: usize) -> f64 {
+    let below = |i: usize| (s[split - 1 - i] - centre).abs();
+    let above = |i: usize| (s[split + i] - centre).abs();
+    let (n_below, n_above) = (split, s.len() - split);
+    // the count taken from `below` among the k + 1 smallest
+    let (mut lo, mut hi) = ((k + 1).saturating_sub(n_above), (k + 1).min(n_below));
+    while lo < hi {
+        let take = (lo + hi) / 2;
+        // too few from `below` when the next one there is smaller than the last taken from `above`
+        if below(take) < above(k - take) {
+            lo = take + 1;
+        } else {
+            hi = take;
+        }
+    }
+    let from_below = (lo > 0).then(|| below(lo - 1));
+    let from_above = (k + 1 > lo).then(|| above(k - lo));
+    match (from_below, from_above) {
+        (Some(b), Some(a)) => b.max(a),
+        (Some(b), None) => b,
+        (None, Some(a)) => a,
+        (None, None) => f64::NAN,
+    }
 }
 
 /// [`median_abs_deviation`] (scale 1) of `x[..=i]` at each `i`, NaN before `min_periods`
-/// elements.
+/// elements. The history is kept in order by insertion and each median distance found by
+/// halving, so a step costs one insertion.
 pub fn expanding_mad(x: &[f64], min_periods: usize) -> Vec<f64> {
-    expanding(x, min_periods, Ascending::mad)
+    let mut sorted: Vec<f64> = Vec::with_capacity(x.len());
+    let mut has_nan = false;
+    x.iter()
+        .enumerate()
+        .map(|(i, &v)| {
+            if v.is_nan() {
+                has_nan = true;
+            } else {
+                let at = sorted.partition_point(|&e| e <= v);
+                sorted.insert(at, v);
+            }
+            if has_nan || i + 1 < min_periods {
+                return f64::NAN;
+            }
+            let n = sorted.len();
+            let centre = median_of_sorted(&sorted);
+            let split = sorted.partition_point(|&e| e < centre);
+            let upper = kth_distance(&sorted, centre, split, n / 2);
+            if n % 2 == 1 {
+                mean(&[upper])
+            } else {
+                mean(&[kth_distance(&sorted, centre, split, n / 2 - 1), upper])
+            }
+        })
+        .collect()
 }
 
 /// `scipy.optimize.bisect(f, a, b)`: a root of `f` between `a` and `b`, by halving, with SciPy's
@@ -895,4 +1002,607 @@ bits!(u8, u16, u32, u64, u128, usize);
 /// `np.bitwise_count(x)`: the number of set bits in each element.
 pub fn bitwise_count<T: Bits>(x: &[T]) -> Vec<u32> {
     x.iter().map(|v| v.ones()).collect()
+}
+
+/// `np.inf`.
+pub const INF: f64 = f64::INFINITY;
+/// `np.nan`.
+pub const NAN: f64 = f64::NAN;
+/// `np.pi`.
+pub const PI: f64 = std::f64::consts::PI;
+/// `np.e`.
+pub const E: f64 = std::f64::consts::E;
+
+/// NumPy's dtype names, for `np::zeros::<np::float32>(n)` and `np::astype::<np::int64>(&x)`.
+#[expect(non_camel_case_types, reason = "NumPy's own names")]
+mod dtypes {
+    /// `np.float32`.
+    pub type float32 = f32;
+    /// `np.float64`.
+    pub type float64 = f64;
+    /// `np.int8`.
+    pub type int8 = i8;
+    /// `np.int16`.
+    pub type int16 = i16;
+    /// `np.int32`.
+    pub type int32 = i32;
+    /// `np.int64`.
+    pub type int64 = i64;
+    /// `np.uint8`.
+    pub type uint8 = u8;
+    /// `np.uint16`.
+    pub type uint16 = u16;
+    /// `np.uint32`.
+    pub type uint32 = u32;
+    /// `np.uint64`.
+    pub type uint64 = u64;
+}
+pub use dtypes::*;
+
+/// A value [`astype`] converts to `T` as NumPy's `astype` does: a float to an integer toward
+/// zero, a wider number to a narrower by wrapping or rounding, a number to `bool` as "not zero".
+pub trait Cast<T>: Copy {
+    /// The value as a `T`.
+    fn cast(self) -> T;
+}
+
+macro_rules! casts {
+    ($($from:ty),*) => {$(
+        casts!(@to $from; f64, f32, i8, i16, i32, i64, u8, u16, u32, u64, usize, isize);
+        impl Cast<bool> for $from {
+            fn cast(self) -> bool {
+                self != (0 as $from)
+            }
+        }
+        impl Cast<$from> for bool {
+            fn cast(self) -> $from {
+                u8::from(self) as $from
+            }
+        }
+    )*};
+    (@to $from:ty; $($to:ty),*) => {$(
+        impl Cast<$to> for $from {
+            fn cast(self) -> $to {
+                self as $to
+            }
+        }
+    )*};
+}
+casts!(f64, f32, i8, i16, i32, i64, u8, u16, u32, u64, usize, isize);
+
+impl Cast<bool> for bool {
+    fn cast(self) -> bool {
+        self
+    }
+}
+
+/// `x.astype(T)`: each element as a `T`, `np::astype::<np::float32>(&x)`. A float outside an
+/// integer type's range takes the nearest value of the type and NaN takes 0, where NumPy leaves
+/// the result to the platform.
+pub fn astype<T>(x: &[impl Cast<T>]) -> Vec<T> {
+    x.iter().map(|v| v.cast()).collect()
+}
+
+/// `np.array(x)`: a copy.
+pub fn array<T: Clone>(x: &[T]) -> Vec<T> {
+    x.to_vec()
+}
+
+/// `np.asarray(x)`: a copy; a slice is already an array, so prefer the slice itself.
+pub fn asarray<T: Clone>(x: &[T]) -> Vec<T> {
+    x.to_vec()
+}
+
+/// `np.zeros(n, dtype=T)`.
+pub fn zeros<T: Default + Clone>(n: usize) -> Vec<T> {
+    vec![T::default(); n]
+}
+
+/// `np.ones(n, dtype=T)`.
+pub fn ones<T: Clone>(n: usize) -> Vec<T>
+where
+    u8: Cast<T>,
+{
+    vec![1_u8.cast(); n]
+}
+
+/// `np.full(n, value)`.
+pub fn full<T: Clone>(n: usize, value: T) -> Vec<T> {
+    vec![value; n]
+}
+
+/// `np.zeros_like(x)`.
+pub fn zeros_like<T: Default + Clone>(x: &[T]) -> Vec<T> {
+    zeros(x.len())
+}
+
+/// `np.ones_like(x)`.
+pub fn ones_like<T: Clone>(x: &[T]) -> Vec<T>
+where
+    u8: Cast<T>,
+{
+    ones(x.len())
+}
+
+/// `np.full_like(x, value)`.
+pub fn full_like<T: Clone>(x: &[T], value: T) -> Vec<T> {
+    full(x.len(), value)
+}
+
+/// `np.arange(stop)`: the positions `0..stop`.
+pub fn arange(stop: usize) -> Vec<usize> {
+    (0..stop).collect()
+}
+
+/// `np.arange(start, stop, step)` of floats: `start + i * step` while short of `stop`.
+///
+/// # Panics
+/// If `step` is zero.
+pub fn arange_step(start: f64, stop: f64, step: f64) -> Vec<f64> {
+    assert!(step != 0.0, "arange needs a step that is not zero");
+    let count = ((stop - start) / step).ceil().max(0.0) as usize;
+    // NumPy steps by the difference of its first two values
+    let delta = (start + step) - start;
+    (0..count).map(|i| start + i as f64 * delta).collect()
+}
+
+/// `np.linspace(start, stop, num)`: `num` evenly spaced values, both ends included.
+pub fn linspace(start: f64, stop: f64, num: usize) -> Vec<f64> {
+    if num < 2 {
+        return vec![start; num];
+    }
+    let step = (stop - start) / (num - 1) as f64;
+    let mut out: Vec<f64> = (0..num).map(|i| i as f64 * step + start).collect();
+    out[num - 1] = stop;
+    out
+}
+
+/// `np.isfinite(x)`, of a value or of each element.
+pub fn isfinite<X: Elements>(x: X) -> X::Mapped<bool> {
+    x.map_each(f64::is_finite)
+}
+
+/// `np.isnan(x)`, of a value or of each element.
+pub fn isnan<X: Elements>(x: X) -> X::Mapped<bool> {
+    x.map_each(f64::is_nan)
+}
+
+/// `np.isinf(x)`, of a value or of each element.
+pub fn isinf<X: Elements>(x: X) -> X::Mapped<bool> {
+    x.map_each(f64::is_infinite)
+}
+
+/// `np.sqrt(x)`, of a value or of each element.
+pub fn sqrt<X: Elements>(x: X) -> X::Mapped<f64> {
+    x.map_each(f64::sqrt)
+}
+
+/// `np.abs(x)`, of a value or of each element.
+pub fn abs<X: Elements>(x: X) -> X::Mapped<f64> {
+    x.map_each(f64::abs)
+}
+
+/// `np.square(x)`, of a value or of each element.
+pub fn square<X: Elements>(x: X) -> X::Mapped<f64> {
+    x.map_each(|v| v * v)
+}
+
+/// `np.sign(x)`: -1, 0 or 1, and NaN for NaN; of a value or of each element.
+pub fn sign<X: Elements>(x: X) -> X::Mapped<f64> {
+    x.map_each(|v| {
+        if v > 0.0 {
+            1.0
+        } else if v < 0.0 {
+            -1.0
+        } else if v == 0.0 {
+            0.0
+        } else {
+            v
+        }
+    })
+}
+
+/// `np.maximum(a, b)`: the larger of each pair, NaN if either is. `b` is a slice of `a`'s
+/// length or one value.
+///
+/// # Panics
+/// If `b` is a slice of another length.
+pub fn maximum(a: &[f64], b: impl Operand<f64>) -> Vec<f64> {
+    let mut out = a.to_vec();
+    maximum_inplace(&mut out, b);
+    out
+}
+
+/// `np.minimum(a, b)`: the smaller of each pair, NaN if either is.
+///
+/// # Panics
+/// If `b` is a slice of another length.
+pub fn minimum(a: &[f64], b: impl Operand<f64>) -> Vec<f64> {
+    let mut out = a.to_vec();
+    minimum_inplace(&mut out, b);
+    out
+}
+
+fn same_extent<T>(len: usize, b: impl Operand<T>) {
+    if let Some(extent) = b.extent() {
+        assert_eq!(extent, len, "the operands differ in length");
+    }
+}
+
+/// `np.maximum(x, b, out=x)`.
+///
+/// # Panics
+/// If `b` is a slice of another length.
+pub fn maximum_inplace(x: &mut [f64], b: impl Operand<f64>) {
+    same_extent(x.len(), b);
+    for (i, v) in x.iter_mut().enumerate() {
+        *v = larger(*v, b.value(i));
+    }
+}
+
+/// `np.minimum(x, b, out=x)`.
+///
+/// # Panics
+/// If `b` is a slice of another length.
+pub fn minimum_inplace(x: &mut [f64], b: impl Operand<f64>) {
+    same_extent(x.len(), b);
+    for (i, v) in x.iter_mut().enumerate() {
+        *v = smaller(*v, b.value(i));
+    }
+}
+
+/// `np.clip(x, lo, hi, out=x)`.
+pub fn clip_inplace(x: &mut [f64], lo: f64, hi: f64) {
+    for v in x {
+        *v = if *v < lo {
+            lo
+        } else if *v > hi {
+            hi
+        } else {
+            *v
+        };
+    }
+}
+
+/// `x[mask]`, `np.compress(mask, x)`: the elements where `mask` holds.
+///
+/// # Panics
+/// If the lengths differ.
+pub fn compress<T: Copy>(mask: &[bool], x: &[T]) -> Vec<T> {
+    assert_eq!(mask.len(), x.len(), "the mask is not of the array's length");
+    x.iter()
+        .zip(mask)
+        .filter(|&(_, &m)| m)
+        .map(|(&v, _)| v)
+        .collect()
+}
+
+/// `x[mask] = v` for one value, `np.putmask(x, mask, v)`: `v` (its element at the same position,
+/// when a slice) written wherever `mask` holds.
+///
+/// # Panics
+/// If the lengths differ.
+pub fn putmask<T: Copy>(x: &mut [T], mask: &[bool], v: impl Operand<T>) {
+    assert_eq!(mask.len(), x.len(), "the mask is not of the array's length");
+    same_extent(x.len(), v);
+    for (i, slot) in x.iter_mut().enumerate() {
+        if mask[i] {
+            *slot = v.value(i);
+        }
+    }
+}
+
+/// `x[mask] = values`: the next of `values` written at each position where `mask` holds.
+///
+/// # Panics
+/// If the mask is not of `x`'s length or does not hold at exactly `values.len()` positions.
+pub fn place<T: Copy>(x: &mut [T], mask: &[bool], values: &[T]) {
+    assert_eq!(mask.len(), x.len(), "the mask is not of the array's length");
+    let held = mask.iter().filter(|&&m| m).count();
+    assert_eq!(
+        held,
+        values.len(),
+        "the mask holds at {held} positions, not at one for each value"
+    );
+    let slots = x
+        .iter_mut()
+        .zip(mask)
+        .filter(|&(_, &m)| m)
+        .map(|(slot, _)| slot);
+    for (slot, &v) in slots.zip(values) {
+        *slot = v;
+    }
+}
+
+/// `x.any()`.
+pub fn any(x: &[bool]) -> bool {
+    x.contains(&true)
+}
+
+/// `x.all()`.
+pub fn all(x: &[bool]) -> bool {
+    !x.contains(&false)
+}
+
+/// `np.count_nonzero(x)`.
+pub fn count_nonzero<T: PartialEq + Default>(x: &[T]) -> usize {
+    let zero = T::default();
+    x.iter().filter(|&v| *v != zero).count()
+}
+
+/// `np.append(a, v)`: `a` followed by `v`, one value or a slice.
+pub fn append<T: Copy>(a: &[T], v: impl Operand<T>) -> Vec<T> {
+    let mut out = a.to_vec();
+    out.extend((0..v.extent().unwrap_or(1)).map(|i| v.value(i)));
+    out
+}
+
+/// `np.hstack([a, b, ...])` of one-dimensional arrays: [`concatenate`].
+pub fn hstack<T: Copy>(parts: &[&[T]]) -> Vec<T> {
+    parts.concat()
+}
+
+/// `np.stack(parts, axis)`: the series as the rows (`axis` 0) or the columns (`axis` 1) of a
+/// matrix.
+///
+/// # Panics
+/// If `axis` is not 0 or 1 or the series differ in length.
+pub fn stack(parts: &[&[f64]], axis: usize) -> MatD {
+    assert!(axis == 0 || axis == 1, "axis must be 0 or 1, got {axis}");
+    let n = parts.first().map_or(0, |p| p.len());
+    assert!(
+        parts.iter().all(|p| p.len() == n),
+        "all input arrays must have the same shape"
+    );
+    if axis == 0 {
+        MatD::create(parts.concat(), parts.len(), n)
+    } else {
+        let columns: Vec<f64> = (0..n)
+            .flat_map(|i| parts.iter().map(move |p| p[i]))
+            .collect();
+        MatD::create(columns, n, parts.len())
+    }
+}
+
+/// `np.vstack(parts)`: the series as the rows of a matrix.
+///
+/// # Panics
+/// If the series differ in length.
+pub fn vstack(parts: &[&[f64]]) -> MatD {
+    stack(parts, 0)
+}
+
+/// `np.column_stack(parts)`: the series as the columns of a matrix.
+///
+/// # Panics
+/// If the series differ in length.
+pub fn column_stack(parts: &[&[f64]]) -> MatD {
+    stack(parts, 1)
+}
+
+/// `np.expand_dims(x, axis)`, `x[None, :]` (`axis` 0, one row) and `x[:, None]` (`axis` 1, one
+/// column).
+///
+/// # Panics
+/// If `axis` is not 0 or 1.
+pub fn expand_dims(x: &[f64], axis: usize) -> MatD {
+    assert!(axis == 0 || axis == 1, "axis must be 0 or 1, got {axis}");
+    if axis == 0 {
+        MatD::create(x.to_vec(), 1, x.len())
+    } else {
+        MatD::create(x.to_vec(), x.len(), 1)
+    }
+}
+
+/// `math.fsum(x)`: the sum rounded once, as if added exactly. NaN if any element is; an
+/// infinity if the sum holds infinities of one sign.
+pub fn fsum(x: &[f64]) -> f64 {
+    if x.iter().any(|v| !v.is_finite()) {
+        return x.iter().filter(|v| !v.is_finite()).sum();
+    }
+    let mut partials: Vec<f64> = Vec::new();
+    for &value in x {
+        let (mut v, mut kept) = (value, 0);
+        for i in 0..partials.len() {
+            let mut p = partials[i];
+            if v.abs() < p.abs() {
+                std::mem::swap(&mut v, &mut p);
+            }
+            let hi = v + p;
+            let lo = p - (hi - v);
+            if lo != 0.0 {
+                partials[kept] = lo;
+                kept += 1;
+            }
+            v = hi;
+        }
+        partials.truncate(kept);
+        partials.push(v);
+    }
+    let Some(mut hi) = partials.pop() else {
+        return 0.0;
+    };
+    let mut lo = 0.0;
+    while let Some(p) = partials.pop() {
+        let v = hi;
+        hi = v + p;
+        lo = p - (hi - v);
+        if lo != 0.0 {
+            break;
+        }
+    }
+    // a half-way case rounds to even on the sign of what is left below it
+    if let Some(&below) = partials.last() {
+        if (lo < 0.0 && below < 0.0) || (lo > 0.0 && below > 0.0) {
+            let twice = lo * 2.0;
+            let rounded = hi + twice;
+            if twice == rounded - hi {
+                hi = rounded;
+            }
+        }
+    }
+    hi
+}
+
+/// `statistics.fmean(x)`: [`fsum`] over the length. NaN for an empty slice.
+pub fn fmean(x: &[f64]) -> f64 {
+    fsum(x) / x.len() as f64
+}
+
+/// `statistics.quantiles(x, n=n)`: the `n - 1` cut points that divide `x` into `n` groups of
+/// equal probability, by Python's default exclusive method.
+///
+/// # Panics
+/// If `n` is zero or `x` has fewer than two elements.
+pub fn quantiles(x: &[f64], n: usize) -> Vec<f64> {
+    assert!(n >= 1, "n must be at least 1");
+    assert!(x.len() >= 2, "must have at least two data points");
+    let sorted = sort(x);
+    let len = sorted.len();
+    (1..n)
+        .map(|i| {
+            let j = (i * (len + 1) / n).clamp(1, len - 1);
+            let delta = (i * (len + 1)) as f64 - (j * n) as f64;
+            (sorted[j - 1] * (n as f64 - delta) + sorted[j] * delta) / n as f64
+        })
+        .collect()
+}
+
+/// The `k`-element choices from a slice, in `itertools.combinations` order.
+pub struct Combinations<'a, T> {
+    items: &'a [T],
+    at: Vec<usize>,
+    done: bool,
+}
+
+impl<T: Clone> Iterator for Combinations<'_, T> {
+    type Item = Vec<T>;
+
+    fn next(&mut self) -> Option<Vec<T>> {
+        if self.done {
+            return None;
+        }
+        let chosen: Vec<T> = self.at.iter().map(|&i| self.items[i].clone()).collect();
+        let (n, k) = (self.items.len(), self.at.len());
+        match (0..k).rev().find(|&i| self.at[i] != i + n - k) {
+            Some(i) => {
+                self.at[i] += 1;
+                for j in i + 1..k {
+                    self.at[j] = self.at[j - 1] + 1;
+                }
+            }
+            None => self.done = true,
+        }
+        Some(chosen)
+    }
+}
+
+/// `itertools.combinations(x, k)`: every choice of `k` elements, in the order of their
+/// positions.
+pub fn combinations<T: Clone>(x: &[T], k: usize) -> Combinations<'_, T> {
+    Combinations {
+        items: x,
+        at: (0..k).collect(),
+        done: k > x.len(),
+    }
+}
+
+/// A number whose bytes [`tobytes`] writes.
+pub trait Bytes: Copy {
+    /// The little-endian bytes, appended to `out`.
+    fn write_le(self, out: &mut Vec<u8>);
+}
+
+macro_rules! bytes {
+    ($($t:ty),*) => {$(
+        impl Bytes for $t {
+            fn write_le(self, out: &mut Vec<u8>) {
+                out.extend_from_slice(&self.to_le_bytes());
+            }
+        }
+    )*};
+}
+bytes!(f64, f32, i8, i16, i32, i64, u8, u16, u32, u64);
+
+/// `x.tobytes()`: the elements' bytes in order, little-endian, as NumPy writes them on the
+/// platforms it is built for. Equal arrays give equal keys.
+pub fn tobytes<T: Bytes>(x: &[T]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(size_of_val(x));
+    for &v in x {
+        v.write_le(&mut out);
+    }
+    out
+}
+
+/// `x.view(np.uint8)`: [`tobytes`], a copy where NumPy's is a view.
+pub fn view_u8<T: Bytes>(x: &[T]) -> Vec<u8> {
+    tobytes(x)
+}
+
+/// `scipy.optimize.nnls(a, b)`: the `x >= 0` that minimises `‖a·x − b‖`, and that norm. Lawson
+/// and Hanson's active-set method over [`MatD::lstsq`], so it agrees with SciPy to the
+/// tolerance of a least-squares solve, not to the bit.
+///
+/// # Panics
+/// If `b` is not of `a`'s row count.
+pub fn nnls(a: &MatD, b: &[f64]) -> (Vec<f64>, f64) {
+    let (m, n) = (a.rows(), a.cols());
+    assert_eq!(b.len(), m, "b must have one element for each row of a");
+    let residual = |x: &[f64]| -> Vec<f64> {
+        (0..m)
+            .map(|i| b[i] - (0..n).fold(0.0, |s, j| s + a.at(i, j) * x[j]))
+            .collect()
+    };
+    let column_scale = (0..n)
+        .map(|j| (0..m).fold(0.0, |s, i| s + a.at(i, j).abs()))
+        .fold(0.0, f64::max);
+    let tolerance = 10.0 * f64::EPSILON * column_scale * m.max(n) as f64;
+    let target = MatD::create(b.to_vec(), m, 1);
+    let mut x = vec![0.0; n];
+    let mut passive = vec![false; n];
+    for _ in 0..3 * n.max(1) {
+        let r = residual(&x);
+        let gradient = |j: usize| (0..m).fold(0.0, |s, i| s + a.at(i, j) * r[i]);
+        let entering = (0..n)
+            .filter(|&j| !passive[j])
+            .map(|j| (j, gradient(j)))
+            .fold(None, |best: Option<(usize, f64)>, c| match best {
+                Some(b) if b.1 >= c.1 => Some(b),
+                _ => Some(c),
+            });
+        let Some((j, steepest)) = entering else {
+            break;
+        };
+        if steepest <= tolerance {
+            break;
+        }
+        passive[j] = true;
+        // solve on the passive columns, stepping back to the boundary while any goes negative
+        for _ in 0..3 * n.max(1) {
+            let columns: Vec<usize> = (0..n).filter(|&k| passive[k]).collect();
+            let solved = a.applyIdxCols(&columns).lstsq(&target).0;
+            let mut trial = vec![0.0; n];
+            for (row, &k) in columns.iter().enumerate() {
+                trial[k] = solved.at(row, 0);
+            }
+            if columns.iter().all(|&k| trial[k] > 0.0) {
+                x = trial;
+                break;
+            }
+            let step = columns
+                .iter()
+                .filter(|&&k| trial[k] <= 0.0)
+                .map(|&k| x[k] / (x[k] - trial[k]))
+                .fold(f64::INFINITY, f64::min);
+            for &k in &columns {
+                x[k] += step * (trial[k] - x[k]);
+                if x[k] <= tolerance {
+                    x[k] = 0.0;
+                    passive[k] = false;
+                }
+            }
+        }
+    }
+    let norm = residual(&x).iter().fold(0.0, |s, v| s + v * v).sqrt();
+    (x, norm)
 }
