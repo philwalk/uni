@@ -141,7 +141,8 @@ object RecordBands {
     "              (`ledgerGapOf`) on the same sessions, likewise; then the volatility's response",
     "              (`ledgerResponseOf`) and the absolute return's autocorrelation by lag",
     "              (`ledgerShapeOf`) on the window, and the response again on the sessions after",
-    "              the lag cut",
+    "              the lag cut; then the volatility's step (`ledgerStepOf`) on the window and on",
+    "              the sessions after the lag cut",
     "-basket       THE BASKET RULER for `-basketruler` (`basketRulerTsv`): -closes WIDE.csv is one row a",
     "              session, `date`, the index's column named by its ticker, then one column per name,",
     "              a name's cell empty before its listing (adjusted closes, dividends reinvested);",
@@ -1216,27 +1217,31 @@ object RecordBands {
     printLag1Row(set, series, inWindow, resamples, seed, joint)
     printResponseFamilies(set, series, window, days.map(_.logRet).toArray, inWindow, resamples, seed, joint)
 
-  /** The response's and the autocorrelation's rows (`-ledgerrows`): `ledgerResponseOf` and
-    * `ledgerShapeOf` on the window's daily log returns `r`, then `ledgerResponseOf` on the window's
-    * sessions after `UnlagCut`. */
+  /** The response's, the autocorrelation's and the step's rows (`-ledgerrows`): `ledgerResponseOf`
+    * and `ledgerShapeOf` on the window's daily log returns `r`, then `ledgerResponseOf` on the
+    * window's sessions after `UnlagCut`, then `ledgerStepOf` on the window and on those sessions. */
   def printResponseFamilies(set: String, series: String, window: String, r: Array[Double],
                             inWindow: Vector[StateSession], resamples: Int, seed: Long, joint: Double)(
       using run: Run): Unit =
-    printThreeRows(set, series, window, MarketSim.LedgerResponseRows, r.length, MarketSim.ledgerResponseOf(r),
-                   MarketSim.ledgerResponseResamples(r, resamples, seed, run.block), joint)
-    printThreeRows(set, series, window, MarketSim.LedgerShapeRows, r.length, MarketSim.ledgerShapeOf(r),
-                   MarketSim.ledgerShapeResamples(r, resamples, seed, run.block), joint)
+    printFamilyRows(set, series, window, MarketSim.LedgerResponseRows, r.length, MarketSim.ledgerResponseOf(r),
+                    MarketSim.ledgerResponseResamples(r, resamples, seed, run.block), joint)
+    printFamilyRows(set, series, window, MarketSim.LedgerShapeRows, r.length, MarketSim.ledgerShapeOf(r),
+                    MarketSim.ledgerShapeResamples(r, resamples, seed, run.block), joint)
     val after = inWindow.filter(_.date > MarketSim.UnlagCut)
     val ra = after.map(_.logRet).toArray
-    printThreeRows(set, series, s"${after.head.date}..${after.last.date}", MarketSim.LedgerModernRows, ra.length,
-                   MarketSim.ledgerResponseOf(ra), MarketSim.ledgerResponseResamples(ra, resamples, seed, run.block),
-                   joint)
+    val modern = s"${after.head.date}..${after.last.date}"
+    printFamilyRows(set, series, modern, MarketSim.LedgerModernRows, ra.length,
+                    MarketSim.ledgerResponseOf(ra), MarketSim.ledgerResponseResamples(ra, resamples, seed, run.block),
+                    joint)
+    for (span, first, x) <- Vector((window, MarketSim.LedgerStepRows, r), (modern, MarketSim.LedgerStepModernRows, ra)) do
+      printFamilyRows(set, series, span, first, x.length, MarketSim.ledgerStepOf(x),
+                      MarketSim.ledgerStepResamples(x, resamples, seed, run.block), joint)
 
-  /** Three rows of one family (`-ledgerrows`), `LedgerRows(first until first + 3)`: the record's
-    * readings, their resamples and joint band over `n` sessions. */
-  def printThreeRows(set: String, series: String, window: String, first: Int, n: Int, record: Vector[Double],
-                     reads: Vector[Vector[Double]], joint: Double)(using run: Run): Unit =
-    val (c, edges) = MarketSim.recordBandJoint(reads, Vector(0, 1, 2), joint)
+  /** The rows of one family (`-ledgerrows`), `LedgerRows(first until first + record.length)`: the
+    * record's readings, their resamples and joint band over `n` sessions. */
+  def printFamilyRows(set: String, series: String, window: String, first: Int, n: Int, record: Vector[Double],
+                      reads: Vector[Vector[Double]], joint: Double)(using run: Run): Unit =
+    val (c, edges) = MarketSim.recordBandJoint(reads, record.indices.toVector, joint)
     for (k, (lo, hi)) <- edges.indices.zip(edges) do
       val qs = bandQuantiles(record(k), reads.map(_(k)))
       println(f"$set%s\t${MarketSim.LedgerRows(first + k)}%s\t$series%s\t$window%s\t$n%d\t${reads.length}%d\t" +

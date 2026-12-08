@@ -3,7 +3,7 @@ package uni.apps
 import munit.FunSuite
 import uni.*
 
-/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-12-02.tsv`): the shipped records are the
+/** THE LEDGER ROWS (`LedgerRows`, `ledgerrows-2026-12-07.tsv`): the shipped records are the
   * fixture's, and the state profile's reader places spikes by their state.  The Rust twin carries
   * the same checks in `ledger_row_tests`, against the same file. */
 class LedgerRowsSuite extends FunSuite:
@@ -20,7 +20,7 @@ class LedgerRowsSuite extends FunSuite:
   def bits(x: Double): Long = java.lang.Double.doubleToRawLongBits(x)
 
   test("the shipped records are the fixture's") {
-    val rows = fixture("ledgerrows-2026-12-02.tsv")
+    val rows = fixture("ledgerrows-2026-12-07.tsv")
     assume(rows.nonEmpty, "fixture not present in this tree (source tarball?)")
     val head = rows.head
     def col(name: String): Int =
@@ -77,6 +77,29 @@ class LedgerRowsSuite extends FunSuite:
         assertEquals(row.horizon, 27)
         assertEquals(bits(row.reads(j)), bits(wantM(k)), row.name)
         assert(h(MarketSim.LedgerShapeRows + k).reads(j).isFinite)
+  }
+
+  // The volatility's step against an independent reading of its definition on a built series, no
+  // reading on a series under a year, and its rows read on each path's window and last sessions.
+  test("the volatility step reads its definition") {
+    val r    = builtSeries
+    val got  = MarketSim.ledgerStepOf(r)
+    val want = Vector(-0.01408670779672716, -0.263642971125111)
+    got.zip(want).foreach((g, w) => assert(math.abs(g - w) < 1e-9, s"$got"))
+    assert(MarketSim.ledgerStepOf(r.take(200)).forall(_.isNaN))
+    val a   = MarketSim.anchorsNamed("sp500")
+    val rec = MarketSim.ledgerRecords(a).getOrElse(fail("records"))
+    val w   = MarketSim.namedWorld("0.25.0-sp500").getOrElse(fail("recipe"))._1
+    val sims = MarketSim.simPaths(MarketSim.verdictWorld(a, w), 2, 100, 11)
+    val h    = MarketSim.ledgerHistories(a, sims)
+    for (p, j) <- sims.zipWithIndex do
+      val rp    = MarketSim.dailyReturns(p.price)
+      val wantM = MarketSim.ledgerStepOf(rp.drop(rp.length - rec.lag1Sessions))
+      for k <- 0 until 2 do
+        val row = h(MarketSim.LedgerStepModernRows + k)
+        assertEquals(row.horizon, 27)
+        assertEquals(bits(row.reads(j)), bits(wantM(k)), row.name)
+        assert(h(MarketSim.LedgerStepRows + k).reads(j).isFinite)
   }
 
   // The volatility's response against an independent reading of the same definitions on a built

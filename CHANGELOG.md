@@ -10,7 +10,7 @@ key, the record at their 52nd. The Nasdaq's hazard row (the odds of a peak after
 1.33 in place of 1.20; the S&P's stays at 1.84 against the record's 2.72, an open item. The whitened surprise
 falls from 425.1 to 408.9 (Nasdaq) and from 455.3 to 445.6 (S&P) at equal member counts; no row is lost, and the
 verdict tables' `FAIL`, `OFF` and `WIDE` counts are those of the 0.26.0 sets. A member's price path and every row
-outside the conditions index's are unchanged to the bit. The 0.26.0 sets stay carried. Rust only.
+outside the conditions index's are unchanged to the bit. The 0.26.0 sets stay carried. Both twins.
 
 **The Nasdaq's bars on QQQ's own bar statistics.** `0.26.1-nasdaq` carries its four bar dials where each one's
 record statistic sits in the set's pooled histories: `overnight` 0.16 (0.22 before), `rangeScale` 0.765 (0.78),
@@ -23,7 +23,7 @@ percentile. The set's whitened surprise falls from 408.9 to 395.6 on the 164 row
 reads centre `OFF` (4), no row is lost. Range clustering stays an open item (record 0.71, pool 0.65). No bar dial
 reaches a price: a member's closes, weights and every row outside the bars' are unchanged to the bit; `logOpen`,
 `logHigh`, `logLow` and `logVolume` differ from the 0.26.0 set's. An earlier Nasdaq recipe or set now reads the
-range level as a graded row. Rust only.
+range level as a graded row. Both twins.
 
 **Four more ledger rows: the volatility's step after bad months.** A session's step is the log of the mean absolute
 return of its next 5 sessions less the log of the mean over the 21 sessions ending with it, and its month is the
@@ -38,7 +38,7 @@ members, weights and every earlier row's verdict unchanged (a member's `score` i
 28th, 59th, 74th and 85th percentiles of the S&P's pooled histories, where the modern loadings read the 96th and
 3rd, and at the 35th, 39th, 60th and 58th of the Nasdaq's. `0.26.1-sp500` reads `OFF` on the modern worst months
 (pool 0.041), `WIDE` on the two whole-window rows and a member `FAIL` on two; `0.26.1-nasdaq` passes all four.
-Rust only (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
+Both twins (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
 
 **`UPath` answers to the `std` and `pathlib` names** (Rust). A script can be written by guessing from
 `std::path` / `std::fs` or from Python's `pathlib` / `os.path`; the Scala spellings are unchanged.

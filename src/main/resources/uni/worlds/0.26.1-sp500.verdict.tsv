@@ -1,0 +1,201 @@
+# THE SET VERDICT of 0.26.1-sp500: 59 members, 187 graded rows, each member's histories of the record's length
+# (four reads of 200), pooled by coverageWeight. One line a row, three questions:
+#   member  could the record come from each world on its own? The record's percentile in each member's own
+#           histories; a member is implausible on the row with the record outside its central 99%. The row FAILS
+#           at 4 or more such members of 59 (a count chance gives less than 1% of the time).
+#   centre  is the typical history centred on the record? (record - pool median) in half-widths of the record's own
+#           5-95% band, from block resamples of the record. OFF beyond 1: the pool's median is outside
+#           the band. A row that reads the longest spell of a kind in the history takes the typical member's
+#           own half 5-95% range as its band (`within-world`): resampling one record cannot lengthen its
+#           longest spell.
+#   width   is the pool wider than one world? The pool's 5-95% range over the typical member's own. WIDE above
+#           1.5; reported, not a failure.
+# This set: member FAIL on 4 rows, centre OFF on 14, width WIDE on 3.
+row	record	band half-width	band	pool median	pool p5	pool p95	record at pool %	centre	centre verdict	members outside 99% (of 59; fails at 4)	member verdict	width	width verdict
+bond10 excess return pts/yr	0.781738	1.77494	record resample	0.0795073	-1.87529	1.91486	74.3	+0.40	pass	0	pass	1.02	ok
+dividend yield %	1.95	0.0997166	record resample	1.90492	1.11613	2.46666	54.4	+0.45	pass	0	pass	1.01	ok
+high-vol fifth return pts/yr	19.3521	8.93129	record resample	12.0845	-2.68827	23.8763	84.0	+0.81	pass	1	pass	1.08	ok
+market sign12 trend %/mo	0.656616	0.65888	record resample	0.132438	-0.692003	1.05746	83.4	+0.80	pass	0	pass	1.08	ok
+return per vol	0.642868	0.214926	record resample	0.511315	0.311399	0.728207	84.6	+0.61	pass	0	pass	1.12	ok
+satellite rel-trend 126d	0.1761	0.266135	record resample	0.0481185	-0.180934	0.264559	83.3	+0.48	pass	0	pass	1.00	ok
+satellite rel-trend 252d	-0.2931	0.350301	record resample	-0.131539	-0.412162	0.156623	17.7	-0.46	pass	0	pass	1.00	ok
+satellite rel-trend 63d	0.0515	0.274001	record resample	0.186887	-0.0535503	0.380102	16.0	-0.49	pass	0	pass	1.01	ok
+sma10 decline avoided %	64.829	14.3184	record resample	56.2363	37.9266	71.2462	81.9	+0.60	pass	0	pass	1.11	ok
+sma10 false-exit return %	5.99965	1.6853	record resample	5.54938	3.86151	7.40206	67.2	+0.27	pass	0	pass	1.08	ok
+vol-exit 1x edge 1.0/1.5 pts/yr	-1.38705	1.52826	record resample	-0.846076	-3.01257	1.94966	34.7	-0.35	pass	0	pass	1.05	ok
+vol-exit 1x edge 1.0/2.0 pts/yr	-1.38192	1.24248	record resample	-0.746696	-2.54348	1.52352	27.3	-0.51	pass	0	pass	1.01	ok
+vol-exit 1x edge 1.0/3.0 pts/yr	-0.516015	0.883826	record resample	-0.433057	-1.80067	0.904578	45.3	-0.09	pass	0	pass	1.04	ok
+vol-exit 1x edge 1.5/1.5 pts/yr	-0.322592	1.2074	record resample	-0.471839	-2.27162	1.75023	55.4	+0.12	pass	0	pass	1.05	ok
+vol-exit 1x edge 1.5/3.0 pts/yr	-0.216482	0.784354	record resample	-0.272053	-1.44671	0.762092	54.3	+0.07	pass	0	pass	1.05	ok
+vol-exit 1x edge 2.0/2.0 pts/yr	-0.302807	1.20239	record resample	-0.282091	-1.6176	1.19289	48.7	-0.02	pass	0	pass	1.03	ok
+vol-exit 1x edge 2.0/3.0 pts/yr	0.237333	0.691895	record resample	-0.173953	-1.25085	0.75708	82.1	+0.59	pass	0	pass	1.04	ok
+vol-exit 3x edge 1.0/1.5 pts/yr	-0.112506	5.11273	record resample	1.63288	-5.04691	12.3695	35.7	-0.34	pass	0	pass	1.05	ok
+vol-exit 3x edge 1.0/2.0 pts/yr	-1.35227	4.21042	record resample	0.573708	-4.50881	9.80404	28.9	-0.46	pass	0	pass	1.01	ok
+vol-exit 3x edge 1.0/3.0 pts/yr	-0.11206	3.02072	record resample	-0.0859302	-3.26704	6.28309	49.4	-0.01	pass	0	pass	1.04	ok
+vol-exit 3x edge 1.5/1.5 pts/yr	2.17412	4.27581	record resample	1.93738	-3.43749	10.9478	52.2	+0.06	pass	0	pass	1.06	ok
+vol-exit 3x edge 1.5/3.0 pts/yr	0.698917	2.88043	record resample	0.125958	-2.42926	5.48412	62.4	+0.20	pass	0	pass	1.04	ok
+vol-exit 3x edge 2.0/2.0 pts/yr	0.922389	4.45583	record resample	1.06746	-2.49161	7.77251	47.7	-0.03	pass	0	pass	1.03	ok
+vol-exit 3x edge 2.0/3.0 pts/yr	1.70146	2.73999	record resample	0.281224	-1.96033	5.09169	75.9	+0.52	pass	0	pass	1.03	ok
+vol-exit 3x interaction pts/yr	1.51562	2.99653	record resample	1.42001	-1.50328	7.48294	51.6	+0.03	pass	0	pass	1.03	ok
+vol-exit avoided a spell 1x pts	9.82747	5.80525	record resample	8.74903	4.50373	15.169	63.0	+0.19	pass	0	pass	1.07	ok
+vol-exit avoided a spell 3x pts	36.0104	21.3752	record resample	31.6563	15.7937	57.806	63.6	+0.20	pass	0	pass	1.08	ok
+vol-exit cash earned pts/yr	0.18176	0.114678	record resample	0.206948	0.0644436	0.631441	42.2	-0.22	pass	0	pass	1.22	ok
+vol-exit held crash pts/yr	-1.45712	0.798713	record resample	-1.41011	-2.3848	-0.722763	46.1	-0.06	pass	0	pass	1.20	ok
+vol-exit median spell sessions	45	17.5	record resample	35	25	50	87.5	+0.57	pass	0	pass	1.08	ok
+vol-exit missed a spell 1x pts	12.008	3.34397	record resample	11.103	7.23804	16.425	63.0	+0.27	pass	0	pass	1.16	ok
+vol-exit missed a spell 3x pts	32.1452	9.3635	record resample	29.1188	19.1609	41.9177	67.3	+0.32	pass	0	pass	1.15	ok
+vol-exit spells a century	25.0691	10.4455	record resample	29.2085	16.6906	47.29	34.0	-0.40	pass	0	pass	1.38	ok
+vol-exit time out %	5.31115	2.46767	record resample	5.65736	2.35677	10.9891	44.6	-0.14	pass	0	pass	1.28	ok
+vol-exit timing pts/yr	-0.364871	1.0905	record resample	-0.423983	-1.91439	1.29748	52.9	+0.05	pass	0	pass	1.03	ok
+vol-exit whipsaw spells %	66.6667	23.4127	record resample	66.6667	45.4545	84.6154	54.3	+0.00	pass	0	pass	1.05	ok
+vol-timing edge pts/yr	-4.49838	2.0966	record resample	-2.42952	-5.02008	1.05943	9.8	-0.99	pass	4	FAIL	1.08	ok
+bond crash at 2% infl	7.45207	4.10263	record resample	10.5777	4.0445	19.6826	22.3	-0.76	pass	0	pass	1.10	ok
+bond crash per % infl	-2.25242	2.12247	record resample	-2.39647	-6.38078	2.08419	52.9	+0.07	pass	0	pass	1.01	ok
+bond depth vs vol	1.02906	0.568936	record resample	1.01845	0.568812	1.67141	51.2	+0.02	pass	0	pass	1.06	ok
+bond10 depth vs vol	0.538402	0.523286	record resample	0.685518	0.2472	1.59342	32.8	-0.28	pass	0	pass	1.14	ok
+crashes/century	24.863	6.90638	record resample	25	16.6667	33.3333	43.1	-0.02	pass	0	pass	1.19	ok
+decline gap p90 y	8.59921	7.57143	record resample	10.254	6.8254	23.1293	28.4	-0.22	pass	0	pass	1.05	ok
+decline gap p90 y long	11.8373	6.02579	record resample	10.9246	7.25397	17.7341	62.9	+0.15	pass	0	pass	1.14	ok
+decline length max y	2.52778	3.03571	record resample	3.02778	1.25794	8.80556	38.5	-0.16	pass	0	pass	1.06	ok
+decline length max y long	3.35317	5.22421	record resample	3.64286	1.49603	9.89683	45.5	-0.06	pass	0	pass	1.08	ok
+decline length p50 y	0.662698	0.462301	record resample	0.694444	0.277778	1.15873	44.4	-0.07	pass	0	pass	1.12	ok
+decline length p50 y long	0.93254	0.460317	record resample	0.690476	0.329365	1.07143	87.4	+0.53	pass	0	pass	1.18	ok
+declines 10%+ a century	38.9425	11.1264	record resample	38.891	25.0014	54.1697	52.4	+0.00	pass	0	pass	1.24	ok
+median depth %	-20.9931	5.58877	record resample	-23.5517	-29.5797	-19.8222	84.9	+0.46	pass	1	pass	1.08	ok
+profit decline fall months	15	9	record resample	12	9	15	90.4	+0.33	pass	0	pass	1.00	ok
+profit decline median %	19.9667	6.26829	record resample	19.5268	14.6003	26.3557	54.9	+0.07	pass	0	pass	1.19	ok
+profit decline p75 %	24.0057	7.69535	record resample	25.2616	18.6752	36.0633	38.7	-0.16	pass	0	pass	1.21	ok
+profit decline regain months	12	10.5	record resample	15	12	24	14.2	-0.29	pass	0	pass	1.33	ok
+profit declines/century	13.8365	5.03145	record resample	15.1899	8.86076	21.519	32.0	-0.27	pass	0	pass	1.25	ok
+satellite crash ratio	1.167	0.600001	record resample	1.42857	0.875	2.4	26.0	-0.44	pass	0	pass	1.03	ok
+satellite d10 ratio	1.597	0.510414	record resample	1.69817	1.16374	2.79438	40.7	-0.20	pass	0	pass	1.10	ok
+satellite d5 ratio	1.339	0.220203	record resample	1.42757	1.15982	1.85327	31.6	-0.40	pass	0	pass	1.05	ok
+tips depth vs vol	1.83304	1.79286	record resample	1.52479	0.22021	4.24329	59.9	+0.17	pass	0	pass	1.06	ok
+under water 20% %	12.6446	12.2965	record resample	15.2998	5.05952	35.4167	37.8	-0.22	pass	0	pass	1.09	ok
+under water 20% % long	25.5195	17.4069	record resample	15.9206	6.15476	33.218	84.5	+0.55	pass	0	pass	1.13	ok
+worst crash %	-84.1	18.9486	record resample	-65.6846	-90.0029	-41.2882	23.9	-0.97	pass	0	pass	1.04	ok
+bar range clustering	0.67	0.0822109	record resample	0.696832	0.581209	0.784706	34.0	-0.33	pass	0	pass	1.10	ok
+bar range down/up	1.109	0.0256351	record resample	1.13636	1.09634	1.21342	14.3	-1.07	OFF	0	pass	1.02	ok
+bar range vs cc vol	1.1	0.0698977	record resample	1.18083	0.978122	1.26418	15.8	-1.16	OFF	0	pass	1.03	ok
+bar volume sd	0.498	0.0593303	record resample	0.507404	0.46679	0.574317	37.6	-0.16	pass	0	pass	1.10	ok
+bar volume vs range	0.54	0.12975	record resample	0.50933	0.38961	0.581179	73.9	+0.24	pass	0	pass	1.02	ok
+bond10 vol per duration	1.02862	0.18978	record resample	1.0354	0.883259	1.33913	48.0	-0.04	pass	0	pass	1.23	ok
+downside vol excess %	2.06707	4.77509	record resample	2.6651	-1.39063	8.16786	41.1	-0.13	pass	0	pass	1.14	ok
+equity vol %	18.5012	3.23018	record resample	16.015	12.6671	22.5975	78.4	+0.77	pass	0	pass	1.08	ok
+kurtosis	20.5233	12.7388	record resample	15.1323	8.4785	47.5303	71.7	+0.42	pass	0	pass	1.09	ok
+satellite kurtosis ratio	0.6666	0.352589	record resample	0.754785	0.38103	1.72873	36.0	-0.25	pass	0	pass	1.06	ok
+satellite vol ratio	1.3986	0.249224	record resample	1.40119	1.12948	1.78061	49.4	-0.01	pass	0	pass	1.01	ok
+sector momentum 12-1 / xs sd	0.1548	0.0359416	record resample	0.149459	0.119592	0.184523	61.1	+0.15	pass	0	pass	1.02	ok
+sector trend 12m / xs sd	0.1122	0.106427	record resample	0.0866218	-0.0484399	0.272506	60.2	+0.24	pass	0	pass	1.04	ok
+sector trend sma10 / xs sd	0.1114	0.117925	record resample	0.0720657	-0.102159	0.309354	61.5	+0.33	pass	0	pass	1.06	ok
+sector xs sd / market sd	0.8104	0.098121	record resample	0.79078	0.692061	0.905067	62.1	+0.20	pass	0	pass	1.16	ok
+tips vol per duration	0.818813	0.121014	record resample	0.822808	0.699994	1.23755	48.4	-0.03	pass	1	pass	1.20	ok
+typical-year vol %	14.0069	1.4927	record resample	13.626	11.9934	15.9609	62.0	+0.26	pass	0	pass	1.28	ok
+up-day vol slope in falls	-3.38363	1.3904	record resample	-2.24325	-3.97479	-0.754916	13.5	-0.82	pass	0	pass	1.03	ok
+3y p95 excess	0.324266	0.0948227	record resample	0.385708	0.28224	0.543733	19.2	-0.65	pass	0	pass	1.03	ok
+3y p95 excess long	0.398678	0.0994814	record resample	0.391881	0.298385	0.521235	54.1	+0.07	pass	0	pass	1.04	ok
+annual autocorr	-0.127487	0.161366	record resample	-0.00652201	-0.243201	0.244204	22.7	-0.75	pass	0	pass	1.07	ok
+annual autocorr long	0.027949	0.171421	record resample	0.0028128	-0.218146	0.2246	56.8	+0.15	pass	0	pass	1.09	ok
+bar overnight share	0.33	0.0493356	record resample	0.300553	0.237318	0.464041	73.5	+0.60	pass	0	pass	1.08	ok
+bond stress share %	0.044449	0.0611183	record resample	0	0	0.292923	71.4	+0.73	pass	0	pass	1.15	ok
+bond stress spells per century	2.80031	5.60062	record resample	0	0	9.52471	78.7	+0.50	pass	0	pass	1.00	ok
+bond stress spell max sessions	4	10	within-world	0	0	27	74.0	+0.40	pass	0	pass	1.35	ok
+bubble coupling 3y	0.102113	0.143298	record resample	0.00174084	-0.146721	0.145364	87.9	+0.70	pass	0	pass	1.03	ok
+clustering lag 1	0.286219	0.0476096	record resample	0.272111	0.200498	0.360722	60.5	+0.30	pass	0	pass	1.18	ok
+clustering lag 20	0.209525	0.0436517	record resample	0.200888	0.13845	0.286087	57.7	+0.20	pass	0	pass	1.16	ok
+cpi 4%+ share %	29.5693	15.1339	record resample	16.5493	2.58216	38.1455	85.7	+0.86	pass	0	pass	1.02	ok
+cpi 4%+ spells per century	15.1724	8.96552	record resample	11.124	4.17149	25.029	66.6	+0.45	pass	0	pass	1.07	ok
+cpi deflation share %	2.56112	2.03725	record resample	2.93427	0	12.6761	43.8	-0.18	pass	0	pass	1.03	ok
+cpi deflation spells per century	5.51724	4.82759	record resample	4.17149	0	11.124	51.7	+0.28	pass	0	pass	1.14	ok
+cpi deflation spell max months	8	33.05	within-world	12	0	71	25.9	-0.12	pass	0	pass	1.07	ok
+cpi mean %/yr	3.47299	0.915298	record resample	2.85658	1.93036	4.43918	76.8	+0.67	pass	0	pass	1.05	ok
+cpi monthly sd pp	0.309562	0.0545844	record resample	0.291411	0.187802	0.478831	57.1	+0.33	pass	0	pass	1.13	ok
+cpi news by inflation seen	0.62766	0.0504094	record resample	0.633286	0.500426	0.748545	47.5	-0.11	pass	0	pass	1.04	ok
+cpi yoy persistence 12m	0.730419	0.17186	record resample	0.656255	0.186241	0.842304	68.0	+0.43	pass	0	pass	1.03	ok
+cpi yoy sd pp	2.75591	0.850134	record resample	2.28297	1.04544	4.38034	64.9	+0.56	pass	0	pass	1.03	ok
+leverage corr	-0.091278	0.0198683	record resample	-0.0516585	-0.0968068	-0.0165211	6.9	-1.99	OFF	0	pass	1.24	ok
+macro cond build-up	0.9429	0.318359	record resample	0.938401	0.538462	0.996995	51.7	+0.01	pass	0	pass	1.02	ok
+macro cond hazard	2.7228	1.09321	record resample	1.83542	0.834603	2.8471	92.7	+0.81	pass	0	pass	1.03	ok
+macro cond lag	-48	83	record resample	-63	-63	32	65.8	+0.18	pass	0	pass	1.04	ok
+macro cond persistence	0.9848	0.0314472	record resample	0.984488	0.96982	0.992396	52.3	+0.01	pass	0	pass	1.03	ok
+macro inversion share	0.1146	0.0939719	record resample	0.00579151	0	0.305019	70.6	+1.16	OFF	0	pass	1.03	ok
+macro ivol persistence	0.7707	0.0799961	record resample	0.769716	0.659434	0.85213	50.7	+0.01	pass	0	pass	1.08	ok
+macro oracle bound r2	0.014	0.0505686	record resample	0.031827	0.00766969	0.0891956	14.8	-0.35	pass	0	pass	1.02	ok
+macro spread lag	7	61	record resample	15	-61	88	38.1	-0.13	pass	0	pass	1.01	ok
+macro spread persistence	0.9617	0.0412144	record resample	0.961212	0.929976	0.978894	51.3	+0.01	pass	0	pass	1.01	ok
+macro vol premium	0.271	0.0300509	record resample	0.248373	0.104513	0.373511	60.8	+0.75	pass	0	pass	1.02	ok
+post-trough floor share %	15.1952	16.1836	record resample	20.092	2.60773	46.4632	35.5	-0.30	pass	0	pass	1.11	ok
+post-trough rate %	4.22475	1.34181	record resample	3.75422	1.58891	7.1303	60.3	+0.35	pass	0	pass	1.07	ok
+rate floor share %	14.5656	10.2295	record resample	13.0015	1.93466	34.5609	56.2	+0.15	pass	0	pass	1.06	ok
+rate floor stays per century	2.78146	3.47682	record resample	6.94444	1.38889	15.2778	15.6	-1.20	OFF	0	pass	1.11	ok
+rate floor stay max years	8.03175	5.66974	within-world	3.40476	0.706349	12.496	85.0	+0.82	pass	0	pass	1.04	ok
+real rate ex post %	1.0804	0.931582	record resample	1.37044	0.0619088	2.69975	35.7	-0.31	pass	0	pass	1.12	ok
+real rate ex post sd pp	2.98366	0.791105	record resample	2.58015	1.95609	3.37683	80.9	+0.51	pass	0	pass	1.06	ok
+real yield monthly change sd pp	0.222184	0.0396527	record resample	0.219594	0.176497	0.342145	52.7	+0.07	pass	0	pass	1.18	ok
+real yield change vs inflation corr	0.108909	0.102748	record resample	0.0966201	-0.0259069	0.227819	56.2	+0.12	pass	0	pass	1.13	ok
+real rate ex post share below 0 %	35.0528	14.2438	record resample	30.4762	13.4524	52.1429	64.3	+0.32	pass	0	pass	1.11	ok
+real rate ex post p10 %	-2.03477	0.77895	record resample	-1.92263	-3.02042	-0.428468	44.2	-0.14	pass	0	pass	1.13	ok
+return lag-1 autocorr	-0.078768	0.0552029	record resample	-0.0568906	-0.112303	-0.00624784	24.5	-0.40	pass	0	pass	1.19	ok
+satellite beta	1.1927	0.168456	record resample	1.20098	1.00321	1.44536	47.3	-0.05	pass	0	pass	1.01	ok
+satellite clustering-1 ratio	1.0236	0.31283	record resample	1.17767	0.92113	1.64096	19.0	-0.49	pass	0	pass	1.03	ok
+satellite clustering-20 ratio	1.1324	0.468269	record resample	1.17381	0.861434	1.7416	43.0	-0.09	pass	0	pass	1.07	ok
+satellite corr	0.8528	0.0461028	record resample	0.864262	0.754875	0.924656	40.4	-0.25	pass	0	pass	1.03	ok
+satellite |r| corr	0.773	0.0761092	record resample	0.791951	0.675955	0.883345	38.2	-0.25	pass	0	pass	1.01	ok
+sector pair corr	0.6186	0.0515378	record resample	0.636397	0.57161	0.69606	32.1	-0.35	pass	0	pass	1.11	ok
+sector pair corr middle decile	0.0519	0.0301216	record resample	0.0523006	0.0340994	0.0749535	48.7	-0.01	pass	0	pass	0.99	ok
+sector pair corr worst decile	0.489	0.0802398	record resample	0.510216	0.375277	0.643377	40.1	-0.26	pass	0	pass	1.07	ok
+short rate %	4.59517	1.06445	record resample	4.2444	2.47233	6.63131	60.7	+0.33	pass	0	pass	1.07	ok
+sma10 exits per year	0.73	0.119999	record resample	0.73	0.6	0.88	48.2	+0.00	pass	0	pass	1.12	ok
+stock-bond corr 12-month less monthly	0.033172	0.17449	record resample	-0.056255	-0.303079	0.158198	74.2	+0.51	pass	0	pass	1.17	ok
+stock-bond corr 3-month less monthly	-0.026345	0.0879302	record resample	-0.0378225	-0.129836	0.0500374	58.4	+0.13	pass	0	pass	1.13	ok
+stock-bond corr monthly	0.074414	0.148358	record resample	-0.00105815	-0.178239	0.225453	72.0	+0.51	pass	0	pass	1.10	ok
+stock-bond corr vs inflation seen	0.145081	0.0675437	record resample	0.10882	-0.012359	0.296027	63.2	+0.54	pass	0	pass	1.07	ok
+tips vs equity corr monthly	0.156093	0.198936	record resample	-0.0149501	-0.259623	0.319935	81.4	+0.86	pass	0	pass	1.08	ok
+up-day share %	54.2757	0.817257	record resample	54.0208	52.9516	55.1177	65.4	+0.31	pass	0	pass	1.23	ok
+variance ratio 120d	0.727815	0.171751	record resample	0.910028	0.575538	2.05358	21.2	-1.06	OFF	0	pass	1.06	ok
+variance ratio 20d	0.785588	0.0794946	record resample	0.925269	0.727089	1.19545	13.0	-1.76	OFF	0	pass	1.10	ok
+variance ratio 20d outside declines	0.797311	0.0913732	record resample	0.903838	0.684164	1.25822	23.1	-1.17	OFF	0	pass	1.08	ok
+variance ratio 60d outside declines	0.78026	0.224842	record resample	0.917224	0.578946	1.70947	29.4	-0.61	pass	0	pass	1.05	ok
+variance ratio 120d outside declines	0.86166	0.370265	record resample	0.973572	0.51834	2.36566	38.2	-0.30	pass	0	pass	1.06	ok
+variance ratio 250d	0.897728	0.19928	record resample	0.945698	0.603661	2.07129	44.4	-0.24	pass	0	pass	1.05	ok
+variance ratio 3y	0.745913	0.267447	record resample	0.966604	0.574423	1.36641	19.8	-0.83	pass	0	pass	1.07	ok
+variance ratio 3y long	0.962158	0.291346	record resample	0.968291	0.61969	1.31336	48.8	-0.02	pass	0	pass	1.09	ok
+variance ratio 5y	0.73265	0.412805	record resample	0.954981	0.494091	1.58994	23.7	-0.54	pass	0	pass	1.06	ok
+variance ratio 5y long	0.963042	0.418692	record resample	0.951469	0.551701	1.45296	51.7	+0.03	pass	0	pass	1.07	ok
+variance ratio 60d	0.706755	0.0990866	record resample	0.936813	0.644002	1.53752	10.8	-2.32	OFF	0	pass	1.04	ok
+vol coupling monthly corr	-0.410259	0.0707334	record resample	-0.361536	-0.435175	-0.286224	14.2	-0.69	pass	0	pass	1.04	ok
+vol coupling quarterly corr	-0.530453	0.10246	record resample	-0.441797	-0.542275	-0.336879	7.6	-0.87	pass	0	pass	1.06	ok
+z beyond 3 sds %	1.44215	0.160238	record resample	1.45127	1.20848	1.72718	48.1	-0.06	pass	0	pass	1.49	ok
+z beyond 4 sds %	0.370207	0.0718306	record resample	0.408343	0.281426	0.584924	33.4	-0.53	pass	3	pass	1.67	WIDE
+log vol sd	0.455485	0.0479781	record resample	0.474333	0.404729	0.563671	34.6	-0.39	pass	0	pass	1.25	ok
+vol doubling months %	3.71661	1.10337	record resample	3.7123	2.43619	5.45244	52.8	+0.00	pass	0	pass	1.30	ok
+sessions beyond 5% a century	84.8391	48.6782	record resample	83.3379	29.1683	233.346	51.6	+0.03	pass	0	pass	1.11	ok
+log vol autocorr 1m	0.657588	0.063826	record resample	0.682857	0.593407	0.762743	30.9	-0.40	pass	0	pass	1.17	ok
+log vol autocorr 12m	0.238687	0.105051	record resample	0.197814	0.0740807	0.346398	68.7	+0.39	pass	0	pass	1.03	ok
+z beyond 3 sds calm/high	3.08989	0.90868	record resample	2.69014	1.912	3.83951	74.9	+0.44	pass	0	pass	1.17	ok
+vol state p99 %	44.9218	14.7814	record resample	46.706	35.229	69.1893	42.1	-0.12	pass	0	pass	1.11	ok
+sector strength months 13-24	-0.0095	0.0083895	record resample	-0.00916723	-0.0203059	0.00190168	47.9	-0.04	pass	0	pass	1.01	ok
+sector strength months 61-120	-0.0249	0.017108	record resample	-0.0248153	-0.0349851	-0.0145063	49.5	-0.00	pass	0	pass	1.00	ok
+sector xs sd 10y / xs sd	11.5887	1.04277	record resample	11.6265	10.8455	12.4577	46.7	-0.04	pass	0	pass	1.01	ok
+sector flow persistence 1y	0.2256	0.0551075	record resample	0.224817	0.19321	0.257941	51.3	+0.01	pass	0	pass	1.00	ok
+sector flow after return 1y	0.0513	0.028952	record resample	0.0523812	0.0250618	0.0799527	47.4	-0.04	pass	0	pass	1.04	ok
+sector return after flow 3y	-0.0405	0.032571	record resample	-0.0367115	-0.0621264	-0.0081117	40.6	-0.12	pass	0	pass	1.01	ok
+run-up vol ratio	1.018	0.0849083	record resample	0.927757	0.819764	1.04477	90.2	+1.06	OFF	0	pass	1.06	ok
+up-day share in a bear state %	50.6964	1.53041	record resample	52.0497	50.4152	54.0133	9.0	-0.88	pass	0	pass	1.06	ok
+valuation dispersion	0.41	0.0832436	record resample	0.344986	0.190373	0.522529	74.3	+0.78	pass	0	pass	1.03	ok
+upper wing months %	7.6	6.32653	record resample	8.54167	0	23.7649	45.4	-0.15	pass	0	pass	1.01	ok
+lower wing months %	6.7	6.60034	record resample	3.01091	0	11.369	80.6	+0.56	pass	0	pass	1.01	ok
+downside gap vol pts	2.4497	1.10112	record resample	1.68411	0.635615	3.40749	81.1	+0.70	pass	0	pass	1.08	ok
+vol loading on falls	0.679037	0.177425	record resample	0.701593	0.469147	0.963106	44.0	-0.13	pass	0	pass	1.16	ok
+vol loading on rises	-0.702655	0.197286	record resample	-0.645721	-0.99011	-0.344607	39.6	-0.29	pass	0	pass	1.26	ok
+drawdown-vol corr	0.719248	0.105262	record resample	0.640298	0.49239	0.764102	84.4	+0.75	pass	2	pass	1.17	ok
+abs return autocorr lag 2	0.296725	0.0682905	record resample	0.296655	0.216718	0.390276	50.0	+0.00	pass	0	pass	1.20	ok
+abs return autocorr lag 5	0.284703	0.0619688	record resample	0.271012	0.192922	0.366253	59.8	+0.22	pass	0	pass	1.17	ok
+abs return autocorr lag 1 less lag 2	-0.047888	0.0290622	record resample	-0.027554	-0.0595204	0.00355245	14.1	-0.70	pass	0	pass	1.09	ok
+vol loading on falls, modern	1.14164	0.324402	record resample	0.743686	0.392044	1.12036	95.9	+1.23	OFF	2	pass	1.08	ok
+vol loading on rises, modern	-1.21183	0.354057	record resample	-0.68307	-1.14081	-0.270997	2.8	-1.49	OFF	15	FAIL	1.13	ok
+drawdown-vol corr, modern	0.780968	0.132001	record resample	0.640026	0.420921	0.807304	91.1	+1.07	OFF	0	pass	1.07	ok
+vol step after worst less best months	0.219715	0.0468151	record resample	0.25433	0.162182	0.37385	28.5	-0.74	pass	3	pass	1.58	WIDE
+vol step after worst months	0.050177	0.0245566	record resample	0.04249	-0.00588051	0.101068	59.2	+0.31	pass	4	FAIL	1.60	WIDE
+vol step after worst less best months, modern	0.307091	0.0609045	record resample	0.251133	0.134876	0.399846	74.4	+0.92	pass	2	pass	1.29	ok
+vol step after worst months, modern	0.085726	0.0343081	record resample	0.0414908	-0.0199772	0.113812	85.2	+1.29	OFF	4	FAIL	1.28	ok
