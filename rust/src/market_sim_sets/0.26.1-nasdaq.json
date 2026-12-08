@@ -2,7 +2,7 @@
   {
     "member": 0,
     "seededFrom": "s0",
-    "score": 9.148815,
+    "score": 9.084887,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.405742,
     "world": {
@@ -203,7 +203,7 @@
   {
     "member": 1,
     "seededFrom": "s1",
-    "score": 7.696491,
+    "score": 7.512269,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.387542,
     "world": {
@@ -404,7 +404,7 @@
   {
     "member": 2,
     "seededFrom": "s2",
-    "score": 11.112625,
+    "score": 11.005816,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.446794,
     "world": {
@@ -605,7 +605,7 @@
   {
     "member": 3,
     "seededFrom": "s3",
-    "score": 13.694828,
+    "score": 13.584761,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.480540,
     "world": {
@@ -808,7 +808,7 @@
   {
     "member": 4,
     "seededFrom": "s4",
-    "score": 9.140226,
+    "score": 9.329095,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.339125,
     "world": {
@@ -1010,7 +1010,7 @@
   {
     "member": 5,
     "seededFrom": "s5",
-    "score": 16.329003,
+    "score": 16.255519,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.533743,
     "world": {
@@ -1212,7 +1212,7 @@
   {
     "member": 6,
     "seededFrom": "s6",
-    "score": 5.266308,
+    "score": 5.926892,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.442412,
     "world": {
@@ -1416,7 +1416,7 @@
   {
     "member": 7,
     "seededFrom": "s7",
-    "score": 9.235078,
+    "score": 9.110026,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.730025,
     "world": {
@@ -1617,7 +1617,7 @@
   {
     "member": 8,
     "seededFrom": "s8",
-    "score": 16.941203,
+    "score": 16.644226,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 3.727634,
     "world": {
@@ -1821,7 +1821,7 @@
   {
     "member": 9,
     "seededFrom": "s9",
-    "score": 14.565096,
+    "score": 14.476750,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 3.228369,
     "world": {
@@ -2023,7 +2023,7 @@
   {
     "member": 10,
     "seededFrom": "s10",
-    "score": 8.935812,
+    "score": 8.838723,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.706034,
     "world": {
@@ -2227,7 +2227,7 @@
   {
     "member": 11,
     "seededFrom": "s11",
-    "score": 18.216539,
+    "score": 18.176072,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.890121,
     "world": {
@@ -2429,7 +2429,7 @@
   {
     "member": 12,
     "seededFrom": "s12",
-    "score": 17.077969,
+    "score": 16.935447,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 2.008504,
     "world": {
@@ -2630,7 +2630,7 @@
   {
     "member": 13,
     "seededFrom": "s13",
-    "score": 12.755084,
+    "score": 13.016039,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.219853,
     "world": {
@@ -2833,7 +2833,7 @@
   {
     "member": 14,
     "seededFrom": "s14",
-    "score": 15.599414,
+    "score": 15.562938,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.622861,
     "world": {
@@ -3035,7 +3035,7 @@
   {
     "member": 15,
     "seededFrom": "s15",
-    "score": 10.038279,
+    "score": 9.834152,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.874613,
     "world": {
@@ -3236,7 +3236,7 @@
   {
     "member": 16,
     "seededFrom": "s16",
-    "score": 13.434173,
+    "score": 13.359073,
     "worstRow": "variance ratio 120d",
     "coverageWeight": 1.099488,
     "world": {
@@ -3438,7 +3438,7 @@
   {
     "member": 17,
     "seededFrom": "s17",
-    "score": 17.090838,
+    "score": 17.011509,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.011896,
     "world": {
@@ -3640,7 +3640,7 @@
   {
     "member": 18,
     "seededFrom": "s18",
-    "score": 12.026928,
+    "score": 11.933237,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.408238,
     "world": {
@@ -3842,7 +3842,7 @@
   {
     "member": 19,
     "seededFrom": "s19",
-    "score": 19.140440,
+    "score": 20.037522,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.954635,
     "world": {
@@ -4042,7 +4042,7 @@
   {
     "member": 20,
     "seededFrom": "s20",
-    "score": 18.779418,
+    "score": 18.639485,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.089393,
     "world": {
@@ -4243,7 +4243,7 @@
   {
     "member": 21,
     "seededFrom": "s21",
-    "score": 15.941609,
+    "score": 16.008306,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 2.360958,
     "world": {
@@ -4447,7 +4447,7 @@
   {
     "member": 22,
     "seededFrom": "s22",
-    "score": 10.213626,
+    "score": 9.962030,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 3.611172,
     "world": {
@@ -4649,7 +4649,7 @@
   {
     "member": 23,
     "seededFrom": "s23",
-    "score": 16.962799,
+    "score": 16.597504,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.524445,
     "world": {
@@ -4852,7 +4852,7 @@
   {
     "member": 24,
     "seededFrom": "s24",
-    "score": 13.809344,
+    "score": 13.577113,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 2.128033,
     "world": {
@@ -5056,7 +5056,7 @@
   {
     "member": 25,
     "seededFrom": "s25",
-    "score": 14.148253,
+    "score": 14.072688,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.655063,
     "world": {
@@ -5260,7 +5260,7 @@
   {
     "member": 26,
     "seededFrom": "s26",
-    "score": 11.117748,
+    "score": 11.020258,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.395073,
     "world": {
@@ -5461,7 +5461,7 @@
   {
     "member": 27,
     "seededFrom": "s27",
-    "score": 15.009005,
+    "score": 14.888628,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.483072,
     "world": {
@@ -5664,7 +5664,7 @@
   {
     "member": 28,
     "seededFrom": "s28",
-    "score": 11.994422,
+    "score": 11.867137,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.270976,
     "world": {
@@ -5866,7 +5866,7 @@
   {
     "member": 29,
     "seededFrom": "s29",
-    "score": 6.709833,
+    "score": 7.395985,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.425777,
     "world": {
@@ -6070,7 +6070,7 @@
   {
     "member": 30,
     "seededFrom": "s30",
-    "score": 10.177953,
+    "score": 10.027605,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.523879,
     "world": {
@@ -6274,7 +6274,7 @@
   {
     "member": 31,
     "seededFrom": "s31",
-    "score": 9.423883,
+    "score": 10.573707,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.470980,
     "world": {
@@ -6475,7 +6475,7 @@
   {
     "member": 32,
     "seededFrom": "s32",
-    "score": 8.010450,
+    "score": 8.209431,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.517805,
     "world": {
@@ -6677,7 +6677,7 @@
   {
     "member": 33,
     "seededFrom": "s33",
-    "score": 9.391270,
+    "score": 9.625211,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.414856,
     "world": {
@@ -6879,7 +6879,7 @@
   {
     "member": 34,
     "seededFrom": "s34",
-    "score": 14.556415,
+    "score": 14.440631,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.760923,
     "world": {
@@ -7080,7 +7080,7 @@
   {
     "member": 35,
     "seededFrom": "s35",
-    "score": 10.114562,
+    "score": 10.019895,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.790546,
     "world": {
@@ -7282,7 +7282,7 @@
   {
     "member": 36,
     "seededFrom": "s36",
-    "score": 8.007572,
+    "score": 9.083547,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.038814,
     "world": {
@@ -7486,7 +7486,7 @@
   {
     "member": 37,
     "seededFrom": "s37",
-    "score": 7.433199,
+    "score": 7.331410,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.496772,
     "world": {
@@ -7690,7 +7690,7 @@
   {
     "member": 38,
     "seededFrom": "s38",
-    "score": 10.723097,
+    "score": 12.104023,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.252507,
     "world": {
@@ -7894,7 +7894,7 @@
   {
     "member": 39,
     "seededFrom": "s39",
-    "score": 13.641089,
+    "score": 13.570411,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.464265,
     "world": {
@@ -8092,7 +8092,7 @@
   {
     "member": 40,
     "seededFrom": "s40",
-    "score": 9.915450,
+    "score": 9.751371,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.394697,
     "world": {
@@ -8293,7 +8293,7 @@
   {
     "member": 41,
     "seededFrom": "s41",
-    "score": 13.688870,
+    "score": 13.644579,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.090432,
     "world": {
@@ -8495,7 +8495,7 @@
   {
     "member": 42,
     "seededFrom": "s42",
-    "score": 8.546097,
+    "score": 8.412657,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.364796,
     "world": {
@@ -8696,7 +8696,7 @@
   {
     "member": 43,
     "seededFrom": "s43",
-    "score": 16.081600,
+    "score": 16.070176,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.974977,
     "world": {
@@ -8895,7 +8895,7 @@
   {
     "member": 44,
     "seededFrom": "s44",
-    "score": 12.666528,
+    "score": 12.512251,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.551263,
     "world": {
@@ -9097,7 +9097,7 @@
   {
     "member": 45,
     "seededFrom": "s45",
-    "score": 19.400157,
+    "score": 19.191422,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.485308,
     "world": {
@@ -9298,7 +9298,7 @@
   {
     "member": 46,
     "seededFrom": "s46",
-    "score": 5.678783,
+    "score": 5.551441,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.712353,
     "world": {
@@ -9500,7 +9500,7 @@
   {
     "member": 47,
     "seededFrom": "s47",
-    "score": 8.057763,
+    "score": 8.041042,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 1.030520,
     "world": {
@@ -9700,7 +9700,7 @@
   {
     "member": 48,
     "seededFrom": "s48",
-    "score": 11.287964,
+    "score": 11.445171,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.671441,
     "world": {
@@ -9901,7 +9901,7 @@
   {
     "member": 49,
     "seededFrom": "s49",
-    "score": 11.792319,
+    "score": 11.673478,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.342089,
     "world": {
@@ -10104,7 +10104,7 @@
   {
     "member": 50,
     "seededFrom": "s50",
-    "score": 11.818919,
+    "score": 11.676431,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.825658,
     "world": {
@@ -10308,7 +10308,7 @@
   {
     "member": 51,
     "seededFrom": "s51",
-    "score": 6.413697,
+    "score": 6.355674,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.725891,
     "world": {
@@ -10510,7 +10510,7 @@
   {
     "member": 52,
     "seededFrom": "s52",
-    "score": 15.361427,
+    "score": 15.359360,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.460941,
     "world": {
@@ -10711,7 +10711,7 @@
   {
     "member": 53,
     "seededFrom": "s53",
-    "score": 17.769661,
+    "score": 17.673064,
     "worstRow": "variance ratio 120d outside declines",
     "coverageWeight": 0.487911,
     "world": {
@@ -10913,7 +10913,7 @@
   {
     "member": 54,
     "seededFrom": "s54",
-    "score": 14.660418,
+    "score": 14.557173,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 1.071387,
     "world": {
@@ -11115,7 +11115,7 @@
   {
     "member": 55,
     "seededFrom": "s55",
-    "score": 14.431023,
+    "score": 14.253121,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.073343,
     "world": {
@@ -11318,7 +11318,7 @@
   {
     "member": 56,
     "seededFrom": "s56",
-    "score": 13.473417,
+    "score": 13.333214,
     "worstRow": "variance ratio 120d",
     "coverageWeight": 1.454221,
     "world": {
@@ -11521,7 +11521,7 @@
   {
     "member": 57,
     "seededFrom": "s57",
-    "score": 14.713562,
+    "score": 15.017972,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 1.112331,
     "world": {
@@ -11721,7 +11721,7 @@
   {
     "member": 58,
     "seededFrom": "s58",
-    "score": 13.977127,
+    "score": 13.834545,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 3.559726,
     "world": {
@@ -11921,7 +11921,7 @@
   {
     "member": 59,
     "seededFrom": "s59",
-    "score": 12.536492,
+    "score": 12.877678,
     "worstRow": "equity d10 vs real",
     "coverageWeight": 0.708479,
     "world": {
@@ -12123,7 +12123,7 @@
   {
     "member": 60,
     "seededFrom": "s60",
-    "score": 9.403643,
+    "score": 9.263118,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.334043,
     "world": {
@@ -12326,7 +12326,7 @@
   {
     "member": 61,
     "seededFrom": "s61",
-    "score": 17.766489,
+    "score": 17.604601,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.708383,
     "world": {
@@ -12529,7 +12529,7 @@
   {
     "member": 62,
     "seededFrom": "s62",
-    "score": 13.591607,
+    "score": 13.517265,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.711745,
     "world": {
@@ -12731,7 +12731,7 @@
   {
     "member": 63,
     "seededFrom": "s63",
-    "score": 10.767851,
+    "score": 11.202819,
     "worstRow": "bubble coupling 3y",
     "coverageWeight": 0.425763,
     "world": {
@@ -12935,7 +12935,7 @@
   {
     "member": 64,
     "seededFrom": "s64",
-    "score": 11.752345,
+    "score": 11.635845,
     "worstRow": "variance ratio 250d",
     "coverageWeight": 0.535503,
     "world": {
@@ -13135,7 +13135,7 @@
   {
     "member": 65,
     "seededFrom": "s65",
-    "score": 12.910461,
+    "score": 14.971416,
     "worstRow": "variance ratio 120d",
     "coverageWeight": 0.993322,
     "world": {

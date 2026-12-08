@@ -25,6 +25,21 @@ reaches a price: a member's closes, weights and every row outside the bars' are 
 `logHigh`, `logLow` and `logVolume` differ from the 0.26.0 set's. An earlier Nasdaq recipe or set now reads the
 range level as a graded row. Rust only.
 
+**Four more ledger rows: the volatility's step after bad months.** A session's step is the log of the mean absolute
+return of its next 5 sessions less the log of the mean over the 21 sessions ending with it, and its month is the
+return over those 21. `vol step after worst less best months` is the mean step of the fifth of sessions with the
+lowest month less that of the fifth with the highest, `vol step after worst months` the mean step of the lowest fifth
+alone; `vol step after worst less best months, modern` and `vol step after worst months, modern` are the same two
+on the sessions after 1999-03-10. They grade the same response as the loading rows without the regression: the
+record reads 0.220, 0.050, 0.307 and 0.086 (S&P) and 0.163, 0.010, 0.185 and 0.021 (Nasdaq). They print with the
+ledger rows and in `-historyrows`, and are graded by the search's ledger where a row table (`-ledger`) names them.
+Fixture `ledgerrows-2026-12-07.tsv`, the 50 earlier rows reproduced. The 0.26.1 sets are re-judged with them,
+members, weights and every earlier row's verdict unchanged (a member's `score` is re-read): the record sits at the
+28th, 59th, 74th and 85th percentiles of the S&P's pooled histories, where the modern loadings read the 96th and
+3rd, and at the 35th, 39th, 60th and 58th of the Nasdaq's. `0.26.1-sp500` reads `OFF` on the modern worst months
+(pool 0.041), `WIDE` on the two whole-window rows and a member `FAIL` on two; `0.26.1-nasdaq` passes all four.
+Rust only (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
+
 **`UPath` answers to the `std` and `pathlib` names** (Rust). A script can be written by guessing from
 `std::path` / `std::fs` or from Python's `pathlib` / `os.path`; the Scala spellings are unchanged.
 - Construction is total and needs no context: `UPath::new(s)`, `UPath::from(s)`, `s.parse()`, `UPath::cwd()`,

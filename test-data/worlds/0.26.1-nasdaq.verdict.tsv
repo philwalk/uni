@@ -1,4 +1,4 @@
-# THE SET VERDICT of 0.26.1-nasdaq: 66 members, 165 graded rows, each member's histories of the record's length
+# THE SET VERDICT of 0.26.1-nasdaq: 66 members, 169 graded rows, each member's histories of the record's length
 # (four reads of 200), pooled by coverageWeight. One line a row, three questions:
 #   member  could the record come from each world on its own? The record's percentile in each member's own
 #           histories; a member is implausible on the row with the record outside its central 99%. The row FAILS
@@ -177,3 +177,7 @@ abs return autocorr lag 1 less lag 2	-0.026911	0.0174534	record resample	-0.0132
 vol loading on falls, modern	0.868478	0.309209	record resample	0.588847	0.312792	1.01289	86.6	+0.90	pass	0	pass	1.05	ok
 vol loading on rises, modern	-0.628677	0.33327	record resample	-0.415541	-0.741962	-0.108237	14.2	-0.64	pass	0	pass	1.13	ok
 drawdown-vol corr, modern	0.840714	0.138557	record resample	0.726789	0.455006	0.867617	87.6	+0.82	pass	1	pass	1.03	ok
+vol step after worst less best months	0.16283	0.0368858	record resample	0.174923	0.122356	0.229398	35.4	-0.33	pass	1	pass	1.28	ok
+vol step after worst months	0.010396	0.0209244	record resample	0.01543	-0.0146218	0.0460145	38.8	-0.24	pass	1	pass	1.32	ok
+vol step after worst less best months, modern	0.185443	0.0637372	record resample	0.174107	0.100166	0.251141	59.6	+0.18	pass	0	pass	1.12	ok
+vol step after worst months, modern	0.020531	0.0342242	record resample	0.0151086	-0.0279806	0.0579466	58.3	+0.16	pass	0	pass	1.13	ok

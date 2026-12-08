@@ -1,4 +1,4 @@
-# THE SET VERDICT of 0.26.1-sp500: 59 members, 183 graded rows, each member's histories of the record's length
+# THE SET VERDICT of 0.26.1-sp500: 59 members, 187 graded rows, each member's histories of the record's length
 # (four reads of 200), pooled by coverageWeight. One line a row, three questions:
 #   member  could the record come from each world on its own? The record's percentile in each member's own
 #           histories; a member is implausible on the row with the record outside its central 99%. The row FAILS
@@ -10,7 +10,7 @@
 #           longest spell.
 #   width   is the pool wider than one world? The pool's 5-95% range over the typical member's own. WIDE above
 #           1.5; reported, not a failure.
-# This set: member FAIL on 2 rows, centre OFF on 13, width WIDE on 1.
+# This set: member FAIL on 4 rows, centre OFF on 14, width WIDE on 3.
 row	record	band half-width	band	pool median	pool p5	pool p95	record at pool %	centre	centre verdict	members outside 99% (of 59; fails at 4)	member verdict	width	width verdict
 bond10 excess return pts/yr	0.781738	1.77494	record resample	0.0795073	-1.87529	1.91486	74.3	+0.40	pass	0	pass	1.02	ok
 dividend yield %	1.95	0.0997166	record resample	1.90492	1.11613	2.46666	54.4	+0.45	pass	0	pass	1.01	ok
@@ -195,3 +195,7 @@ abs return autocorr lag 1 less lag 2	-0.047888	0.0290622	record resample	-0.0275
 vol loading on falls, modern	1.14164	0.324402	record resample	0.743686	0.392044	1.12036	95.9	+1.23	OFF	2	pass	1.08	ok
 vol loading on rises, modern	-1.21183	0.354057	record resample	-0.68307	-1.14081	-0.270997	2.8	-1.49	OFF	15	FAIL	1.13	ok
 drawdown-vol corr, modern	0.780968	0.132001	record resample	0.640026	0.420921	0.807304	91.1	+1.07	OFF	0	pass	1.07	ok
+vol step after worst less best months	0.219715	0.0468151	record resample	0.25433	0.162182	0.37385	28.5	-0.74	pass	3	pass	1.58	WIDE
+vol step after worst months	0.050177	0.0245566	record resample	0.04249	-0.00588051	0.101068	59.2	+0.31	pass	4	FAIL	1.60	WIDE
+vol step after worst less best months, modern	0.307091	0.0609045	record resample	0.251133	0.134876	0.399846	74.4	+0.92	pass	2	pass	1.29	ok
+vol step after worst months, modern	0.085726	0.0343081	record resample	0.0414908	-0.0199772	0.113812	85.2	+1.29	OFF	4	FAIL	1.28	ok

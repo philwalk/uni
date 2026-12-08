@@ -157,7 +157,8 @@ const USAGE: &str =
                 (`ledger_gap_of`) on the same sessions, likewise; then the volatility's response
                 (`ledger_response_of`) and the absolute return's autocorrelation by lag
                 (`ledger_shape_of`) on the window, and the response again on the sessions after
-                the lag cut
+                the lag cut; then the volatility's step (`ledger_step_of`) on the window and on
+                the sessions after the lag cut
   -basket       THE BASKET RULER for `-basketruler` (`basket_ruler_tsv`): -closes WIDE.csv is one row a
                 session, `date`, the index's column named by its ticker, then one column per name,
                 a name's cell empty before its listing (adjusted closes, dividends reinvested);
@@ -2372,6 +2373,27 @@ fn print_response_families(
         &reads,
         joint,
     );
+    let whole = format!("{prefix}\t{window}");
+    for (lead, first, x) in [
+        (&whole, ms::LEDGER_STEP_ROWS, r),
+        (&lead, ms::LEDGER_STEP_MODERN_ROWS, after.as_slice()),
+    ] {
+        let reads = ms::ledger_step_resamples(x, resamples, seed, block_years());
+        let record = ms::ledger_step_of(x);
+        let (c, edges) = ms::record_band_joint(&reads, &[0, 1], joint);
+        for (k, (lo, hi)) in edges.iter().enumerate() {
+            let col: Vec<f64> = reads.iter().map(|v| v[k]).collect();
+            let qs = band_quantiles(record[k], &col);
+            println!(
+                "{}\t{}\t{}\t{:.6}\t{}\t{c:.6}\t{lo:.6}\t{hi:.6}",
+                lead.replace("{}", ms::LEDGER_ROWS[first + k]),
+                x.len(),
+                reads.len(),
+                record[k],
+                qs.join("\t")
+            );
+        }
+    }
 }
 
 /// Three rows of one family (`-ledgerrows`), `LEDGER_ROWS[first..first + 3]`: the record's readings,
