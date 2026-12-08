@@ -35,6 +35,7 @@ pub mod matf;
 pub mod matmath;
 pub mod matmul;
 pub mod matmut;
+pub mod matsnake;
 pub mod matutil;
 pub mod numpy;
 pub mod pandas;

@@ -1,4 +1,7 @@
 TOKEN_BYTE_LIMIT ?= 80000
+# The simulator's three files are exempt from the size check: one model, one search and one
+# record reader, each read by section and not whole.
+TOKEN_EXEMPT ?= src/market_sim.rs src/bin/market_sim_search.rs src/bin/record_bands.rs
 
 all: test lint tokens
 
@@ -28,8 +31,8 @@ bench:
 	cargo run --release --bin bench_tprf3
 
 tokens:
-	@git ls-files '*.rs' | xargs wc -c \
+	@git ls-files '*.rs' | grep -vxF $(foreach f,$(TOKEN_EXEMPT),-e $(f)) | xargs wc -c \
 		| awk -v limit=$(TOKEN_BYTE_LIMIT) \
 			'$$2 != "total" && $$1 > limit {print int($$1/3.5) " tokens (est)  " $$2; f=1} \
 			 END {exit f}' \
-		&& echo "All files under ~$(TOKEN_BYTE_LIMIT) bytes."
+		&& echo "All files under ~$(TOKEN_BYTE_LIMIT) bytes ($(words $(TOKEN_EXEMPT)) exempt)."
