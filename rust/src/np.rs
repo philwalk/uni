@@ -384,6 +384,15 @@ pub fn searchsorted<V: Elements>(a: &[f64], v: V, side: impl Into<Side>) -> V::M
     })
 }
 
+/// [`searchsorted`] over any ordered type (dates, positions, text): where `v` would go in the
+/// ascending `a`.
+pub fn searchsorted_ord<T: Ord>(a: &[T], v: &T, side: impl Into<Side>) -> usize {
+    match side.into() {
+        Side::Left => a.partition_point(|e| e < v),
+        Side::Right => a.partition_point(|e| e <= v),
+    }
+}
+
 /// NumPy's pairwise sum of the `n` values `at(from)..at(from + n)`.
 fn pairwise_by(from: usize, n: usize, at: &impl Fn(usize) -> f64) -> f64 {
     if n < 8 {
@@ -920,7 +929,8 @@ pub fn bisect(f: impl FnMut(f64) -> f64, a: f64, b: f64) -> Option<f64> {
 }
 
 /// `scipy.optimize.bisect(f, a, b, xtol=xtol, rtol=rtol, maxiter=maxiter)`. `None` if `f(a)` and
-/// `f(b)` have the same sign, or the halving has not converged in `maxiter` steps.
+/// `f(b)` have the same sign, or the halving has not converged in `maxiter` steps. With both
+/// tolerances 0 it runs until the midpoint stops moving, the closest double the halving reaches.
 pub fn bisect_with(
     mut f: impl FnMut(f64) -> f64,
     a: f64,
@@ -944,10 +954,11 @@ pub fn bisect_with(
         width *= 0.5;
         let middle = from + width;
         let fm = f(middle);
+        let stalled = middle == from;
         if fm * fa >= 0.0 {
             from = middle;
         }
-        if fm == 0.0 || width.abs() < xtol + rtol * middle.abs() {
+        if fm == 0.0 || width.abs() < xtol + rtol * middle.abs() || stalled {
             return Some(middle);
         }
     }
@@ -1605,4 +1616,192 @@ pub fn nnls(a: &MatD, b: &[f64]) -> (Vec<f64>, f64) {
     }
     let norm = residual(&x).iter().fold(0.0, |s, v| s + v * v).sqrt();
     (x, norm)
+}
+
+/// `np.nanmax(x)`: the largest element that is not NaN. NaN when every element is.
+///
+/// # Panics
+/// On an empty slice.
+pub fn nanmax(x: &[f64]) -> f64 {
+    assert!(!x.is_empty(), "zero-size array to reduction operation");
+    let kept = x.iter().copied().filter(|v| !v.is_nan());
+    kept.reduce(larger).unwrap_or(f64::NAN)
+}
+
+/// `np.nanmin(x)`: the smallest element that is not NaN. NaN when every element is.
+///
+/// # Panics
+/// On an empty slice.
+pub fn nanmin(x: &[f64]) -> f64 {
+    assert!(!x.is_empty(), "zero-size array to reduction operation");
+    let kept = x.iter().copied().filter(|v| !v.is_nan());
+    kept.reduce(smaller).unwrap_or(f64::NAN)
+}
+
+/// `np.max(x, initial=initial)`: the largest of `initial` and the elements, so an empty slice
+/// gives `initial`. NaN if any of them is.
+pub fn max_initial(x: &[f64], initial: f64) -> f64 {
+    x.iter().fold(initial, |m, &v| larger(m, v))
+}
+
+/// `np.min(x, initial=initial)`: the smallest of `initial` and the elements.
+pub fn min_initial(x: &[f64], initial: f64) -> f64 {
+    x.iter().fold(initial, |m, &v| smaller(m, v))
+}
+
+/// What [`drawdown`] reads off a path in one pass.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drawdown {
+    /// The deepest fall of the path below its running high.
+    pub deepest: f64,
+    /// The path's last value: the sum of the steps.
+    pub total: f64,
+    /// How many points sit more than the limit below the running high.
+    pub below: usize,
+}
+
+/// One pass over the path `np.cumsum(steps)`, with no array made: its deepest fall below its
+/// running high (`(np.maximum.accumulate(path) - path).max()`), its last value, and the count of
+/// points more than `limit` below the high. The same bits as the NumPy expressions; all zero
+/// for no steps.
+pub fn drawdown(steps: &[f64], limit: f64) -> Drawdown {
+    let mut seen = Drawdown {
+        deepest: 0.0,
+        total: 0.0,
+        below: 0,
+    };
+    let mut high = 0.0;
+    for (i, &step) in steps.iter().enumerate() {
+        seen.total += step;
+        high = if i == 0 {
+            seen.total
+        } else {
+            larger(high, seen.total)
+        };
+        let depth = high - seen.total;
+        seen.deepest = if i == 0 {
+            depth
+        } else {
+            larger(seen.deepest, depth)
+        };
+        seen.below += usize::from(depth > limit);
+    }
+    seen
+}
+
+/// `(np.maximum.accumulate(path) - path).max()` for `path = np.cumsum(steps)`: the deepest fall
+/// of the running sum below its running high, in one pass with no array made. 0 for no steps.
+pub fn max_drawdown(steps: &[f64]) -> f64 {
+    drawdown(steps, f64::INFINITY).deepest
+}
+
+/// The `count` bits of `words` from bit `at`, low bits first; bit `i` is bit `i % 64` of word
+/// `i / 64`.
+fn bits_at(words: &[u64], at: usize, count: usize) -> u64 {
+    let (word, offset) = (at / 64, at % 64);
+    let low = words[word] >> offset;
+    let both = match words.get(word + 1) {
+        Some(&next) if offset > 0 => low | (next << (64 - offset)),
+        _ => low,
+    };
+    if count == 64 {
+        both
+    } else {
+        both & ((1 << count) - 1)
+    }
+}
+
+/// ORs the `count` bits of `from` that start at `from_at` into `into` at `into_at`.
+fn copy_bits(from: &[u64], from_at: usize, into: &mut [u64], into_at: usize, count: usize) {
+    let mut done = 0;
+    while done < count {
+        let offset = (into_at + done) % 64;
+        let take = (count - done).min(64 - offset);
+        into[(into_at + done) / 64] |= bits_at(from, from_at + done, take) << offset;
+        done += take;
+    }
+}
+
+/// `np.roll(x[from:], shift)` on packed bits: the `len` bits of `words` (bit `i` is bit `i % 64`
+/// of word `i / 64`) with those from `from` on moved `shift` places later, wrapping within
+/// `from..len`; the bits before `from` are clear in the result.
+///
+/// # Panics
+/// If `from` is past `len` or `words` is too short for `len` bits.
+pub fn roll_bits(words: &[u64], len: usize, from: usize, shift: isize) -> Vec<u64> {
+    assert!(from <= len, "the start {from} is past the length {len}");
+    assert!(
+        words.len() >= len.div_ceil(64),
+        "{len} bits need more words"
+    );
+    let mut out = vec![0_u64; len.div_ceil(64)];
+    let span = len - from;
+    if span > 0 {
+        let later = shift.rem_euclid(span as isize) as usize;
+        copy_bits(words, from, &mut out, from + later, span - later);
+        copy_bits(words, from + span - later, &mut out, from, later);
+    }
+    out
+}
+
+/// A path walked one step at a time from a start value, with what [`drawdown_from`] reads off
+/// it so far. A copy is a snapshot: push to the copy and the original is where it was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawdownWalk {
+    /// The path's current value: the start plus the steps so far.
+    pub path: f64,
+    /// The highest value so far, the start included.
+    pub high: f64,
+    /// The deepest fall below the running high so far.
+    pub deepest: f64,
+    /// How many points, the start included, sit more than the limit below the running high.
+    pub below: usize,
+    limit: f64,
+}
+
+impl DrawdownWalk {
+    /// A path at `start` with no step taken, counting points more than `limit` below the high.
+    #[must_use]
+    pub fn new(start: f64, limit: f64) -> Self {
+        // the start's own depth: 0, or NaN for a start that is not finite, as NumPy's
+        let high = start;
+        let depth = high - start;
+        Self {
+            path: start,
+            high: start,
+            deepest: depth,
+            below: usize::from(depth > limit),
+            limit,
+        }
+    }
+
+    /// Takes one step.
+    pub fn push(&mut self, step: f64) {
+        self.path += step;
+        self.high = larger(self.high, self.path);
+        let depth = self.high - self.path;
+        self.deepest = larger(self.deepest, depth);
+        self.below += usize::from(depth > self.limit);
+    }
+
+    /// The walk so far as [`drawdown`] reports one.
+    #[must_use]
+    pub fn summary(&self) -> Drawdown {
+        Drawdown {
+            deepest: self.deepest,
+            total: self.path,
+            below: self.below,
+        }
+    }
+}
+
+/// [`drawdown`] of a path that starts at `start` before its first step, the steps from any
+/// iterator: the NumPy expressions on `c = np.cumsum(np.concatenate(([start], steps)))`, so a
+/// first step down is already a fall. One pass, no array made.
+pub fn drawdown_from(steps: impl IntoIterator<Item = f64>, start: f64, limit: f64) -> Drawdown {
+    let mut walk = DrawdownWalk::new(start, limit);
+    for step in steps {
+        walk.push(step);
+    }
+    walk.summary()
 }

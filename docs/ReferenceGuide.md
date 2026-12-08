@@ -813,7 +813,7 @@ The Rust twin is `uni::np`, same names.
 | `np.where(cond, a, b)`, `np.nonzero(x)`, `np.flatnonzero(x)` | `where(cond, a, b)` (arrays or single values), `nonzero(x)`, `flatnonzero(x)` |
 | `np.concatenate`, `np.roll`, `np.take`, `np.delete`, `np.diff`, `np.clip` | the same names |
 | `np.sort`, `np.argsort(kind="stable")`, `np.argsort(-x, kind="stable")`, `np.unique`, `np.lexsort` | `sort`, `argsort`, `argsort_desc`, `unique`, `lexsort` |
-| `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")`, `v` one value or many |
+| `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")`, `v` one value or many; `searchsorted_ord` for any ordered type |
 | `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, each with a `ddof` overload; `variance` where `var` would need backticks |
 | `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
 | `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
@@ -829,7 +829,7 @@ The Rust twin is `uni::np`, same names.
 | `scipy.optimize.bisect(f, a, b)` | `bisect(f, a, b)`, `bisect(f, a, b, xtol, rtol, maxiter)`; an `Option`, empty without a sign change |
 | `np.packbits`, `np.unpackbits` (and `count=`), `np.bitwise_count` | `packbits`, `unpackbits`, `unpackbits(bytes, count)`, `bitwise_count` |
 | `np.take_along_axis(m, indices, axis)` | `np.take_along_axis(m, indices, axis)`; `take` for one dimension |
-| `np.array`, `np.zeros(n, dtype=np.float32)`, `np.ones`, `np.full`, `*_like`, `np.arange`, `np.linspace` | `array`, `zeros[np.float32](n)`, `ones`, `full`, `zeros_like` …, `arange(n)`, `arange(start, stop, step)`, `linspace` |
+| `np.array`, `np.zeros(n, dtype=np.float32)`, `np.ones`, `np.full`, `*_like`, `np.arange`, `np.linspace` | `array`, `asarray`, `zeros[np.float32](n)`, `ones`, `full`, `zeros_like`, `ones_like`, `full_like`, `arange(n)`, `arange(start, stop, step)`, `linspace` |
 | `x.astype(np.int64)`, the dtypes | `astype[np.int64](x)`; `np.float32` `float64` `int8` `int16` `int32` `int64` are type aliases (the JVM has no unsigned types: use `Byte` for `uint8`, `Long` for `uint64`) |
 | `np.inf`, `np.nan`, `np.pi`, `np.e` | the same names |
 | `np.isfinite`, `np.isnan`, `np.isinf`, `np.sqrt`, `np.abs`, `np.square`, `np.sign` | the same names, a value or an array |
@@ -842,6 +842,9 @@ The Rust twin is `uni::np`, same names.
 | `math.fsum`, `statistics.fmean`, `statistics.quantiles(x, n=n)` | `fsum`, `fmean`, `quantiles(x, n)` |
 | `itertools.combinations(x, k)` | `combinations(x, k)`, an iterator of arrays |
 | `x.tobytes()`, `x.view(np.uint8)` | `tobytes(x)`, `view_u8(x)`: little-endian bytes, a copy |
+| `np.nanmax`, `np.nanmin`, `np.max(x, initial=v)` | `nanmax`, `nanmin`, `max(x, v)` / `max_initial(x, v)`, `min(x, v)` / `min_initial(x, v)` |
+| `(np.maximum.accumulate(c) - c).max()` for `c = np.cumsum(steps)` | `max_drawdown(steps)`; `drawdown(steps, limit)` also gives the final sum and the count below the limit; `drawdown_from(steps, start, limit)` and `DrawdownWalk.push` / `summary` for a path with its start included; results are a `Drawdown(deepest, total, below)`; one pass, no array |
+| `np.roll(x[from:], shift)` on packed bits | `roll_bits(words, len, from, shift)`: `Long` words, bit `i` in word `i / 64` |
 | `np.save`, `np.savez`, `np.load` | `save(path, np.NpArray(x))`, `savez(path, "name" -> np.NpArray(x))`, `load(path)`: a map of `NpArray`; uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(a, b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni.time`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(a, b)` |

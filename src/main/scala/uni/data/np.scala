@@ -192,6 +192,18 @@ object np:
   /** `np.searchsorted(a, v)` of each value: before equal values. */
   def searchsorted(a: Array[Double], v: Array[Double]): Array[Int] = searchsorted(a, v, "left")
 
+  /** [[searchsorted]] over any ordered type (dates, positions, text): where `v` would go in the ascending `a`. */
+  def searchsorted_ord[T](a: IndexedSeq[T], v: T, side: String)(using ord: Ordering[T]): Int =
+    require(side == "left" || side == "right", s"""side must be "left" or "right", got "$side"""")
+    @annotation.tailrec
+    def narrow(lo: Int, hi: Int): Int =
+      if lo >= hi then lo
+      else
+        val mid   = (lo + hi) >>> 1
+        val goesAfter = if side == "left" then ord.lt(a(mid), v) else ord.lteq(a(mid), v)
+        if goesAfter then narrow(mid + 1, hi) else narrow(lo, mid)
+    narrow(0, a.length)
+
   /** NumPy's pairwise sum of the values `at(from) until at(until)`. */
   private def pairwiseBy(from: Int, until: Int)(at: Int => Double): Double =
     val n = until - from
@@ -513,7 +525,8 @@ object np:
 
   /**
    * `scipy.optimize.bisect(f, a, b, xtol=xtol, rtol=rtol, maxiter=maxiter)`. `None` if `f(a)` and
-   * `f(b)` have the same sign, or the halving has not converged in `maxiter` steps.
+   * `f(b)` have the same sign, or the halving has not converged in `maxiter` steps. With both tolerances 0
+   * it runs until the midpoint stops moving, the closest double the halving reaches.
    */
   def bisect(f: Double => Double, a: Double, b: Double, xtol: Double, rtol: Double, maxiter: Int): Option[Double] =
     val (fa, fb) = (f(a), f(b))
@@ -525,7 +538,7 @@ object np:
         val half   = width * 0.5
         val middle = from + half
         val fm     = f(middle)
-        if fm == 0.0 || math.abs(half) < xtol + rtol * math.abs(middle) then Some(middle)
+        if fm == 0.0 || math.abs(half) < xtol + rtol * math.abs(middle) || middle == from then Some(middle)
         else halve(if fm * fa >= 0.0 then middle else from, half, left - 1)
     if fa == 0.0 then Some(a)
     else if fb == 0.0 then Some(b)
@@ -1077,3 +1090,109 @@ object np:
           finally in.close()
         .toMap
       finally zip.close()
+
+  /** `np.nanmax(x)`: the largest element that is not NaN. NaN when every element is. */
+  def nanmax(x: Array[Double]): Double =
+    require(x.nonEmpty, "zero-size array to reduction operation")
+    x.iterator.filterNot(_.isNaN).reduceOption(larger).getOrElse(Double.NaN)
+
+  /** `np.nanmin(x)`: the smallest element that is not NaN. NaN when every element is. */
+  def nanmin(x: Array[Double]): Double =
+    require(x.nonEmpty, "zero-size array to reduction operation")
+    x.iterator.filterNot(_.isNaN).reduceOption(smaller).getOrElse(Double.NaN)
+
+  /** `np.max(x, initial=initial)`: the largest of `initial` and the elements, so an empty array gives `initial`. */
+  def max(x: Array[Double], initial: Double): Double = x.foldLeft(initial)(larger)
+
+  /** `np.min(x, initial=initial)`: the smallest of `initial` and the elements. */
+  def min(x: Array[Double], initial: Double): Double = x.foldLeft(initial)(smaller)
+
+  /** Alias for `max` with a start value: the Rust twin's name. */
+  def max_initial(x: Array[Double], initial: Double): Double = max(x, initial)
+
+  /** Alias for `min` with a start value: the Rust twin's name. */
+  def min_initial(x: Array[Double], initial: Double): Double = min(x, initial)
+
+  /** What [[drawdown]] reads off a path in one pass: its deepest fall below its running high, its last value, and the count of points more than the limit below the high. */
+  final case class Drawdown(deepest: Double, total: Double, below: Int)
+
+  /**
+   * One pass over the path `np.cumsum(steps)`, with no array made: its deepest fall below its running
+   * high (`(np.maximum.accumulate(path) - path).max()`), its last value, and the count of points more
+   * than `limit` below the high. The same bits as the NumPy expressions; all zero for no steps.
+   */
+  def drawdown(steps: Array[Double], limit: Double): Drawdown =
+    var (deepest, total, high, below) = (0.0, 0.0, 0.0, 0)
+    var i = 0
+    while i < steps.length do
+      total += steps(i)
+      high = if i == 0 then total else larger(high, total)
+      val depth = high - total
+      deepest = if i == 0 then depth else larger(deepest, depth)
+      if depth > limit then below += 1
+      i += 1
+    Drawdown(deepest, total, below)
+
+  /** The deepest fall of the running sum of `steps` below its running high, in one pass. 0 for no steps. */
+  def max_drawdown(steps: Array[Double]): Double = drawdown(steps, Double.PositiveInfinity).deepest
+
+  /** The `count` bits of `words` from bit `at`, low bits first; bit `i` is bit `i % 64` of word `i / 64`. */
+  private def bitsAt(words: Array[Long], at: Int, count: Int): Long =
+    val (word, offset) = (at / 64, at % 64)
+    val low  = words(word) >>> offset
+    val both = if offset > 0 && word + 1 < words.length then low | (words(word + 1) << (64 - offset)) else low
+    if count == 64 then both else both & ((1L << count) - 1)
+
+  /**
+   * `np.roll(x[from:], shift)` on packed bits: the `len` bits of `words` (bit `i` is bit `i % 64` of
+   * word `i / 64`) with those from `from` on moved `shift` places later, wrapping within `from until len`;
+   * the bits before `from` are clear in the result.
+   */
+  def roll_bits(words: Array[Long], len: Int, from: Int, shift: Int): Array[Long] =
+    require(from <= len, s"the start $from is past the length $len")
+    require(words.length >= (len + 63) / 64, s"$len bits need more words")
+    val out  = new Array[Long]((len + 63) / 64)
+    val span = len - from
+    def copy(fromAt: Int, intoAt: Int, count: Int): Unit =
+      var done = 0
+      while done < count do
+        val offset = (intoAt + done) % 64
+        val take   = math.min(count - done, 64 - offset)
+        out((intoAt + done) / 64) |= bitsAt(words, fromAt + done, take) << offset
+        done += take
+    if span > 0 then
+      val later = Math.floorMod(shift, span)
+      copy(from, from + later, span - later)
+      copy(from + span - later, from, later)
+    out
+
+  /**
+   * A path walked one step at a time from a start value, with what [[drawdown_from]] reads off it so
+   * far: its current value, its highest value (the start included), the deepest fall below the running
+   * high, and the count of points more than `limit` below the high. Each `push` returns the next state,
+   * so any state is a snapshot a walk can resume from.
+   */
+  final case class DrawdownWalk(path: Double, high: Double, deepest: Double, below: Int, limit: Double):
+    /** The walk after one more step. */
+    def push(step: Double): DrawdownWalk =
+      val next  = path + step
+      val top   = larger(high, next)
+      val depth = top - next
+      DrawdownWalk(next, top, larger(deepest, depth), if depth > limit then below + 1 else below, limit)
+
+    /** The walk so far as [[drawdown]] reports one. */
+    def summary: Drawdown = Drawdown(deepest, path, below)
+
+  object DrawdownWalk:
+    /** A path at `start` with no step taken, counting points more than `limit` below the high. */
+    def apply(start: Double, limit: Double): DrawdownWalk =
+      val depth = start - start
+      DrawdownWalk(start, start, depth, if depth > limit then 1 else 0, limit)
+
+  /**
+   * [[drawdown]] of a path that starts at `start` before its first step, the steps from any collection
+   * or iterator: the NumPy expressions on `c = np.cumsum(np.concatenate(([start], steps)))`, so a first
+   * step down is already a fall. One pass, no array made.
+   */
+  def drawdown_from(steps: IterableOnce[Double], start: Double, limit: Double): Drawdown =
+    steps.iterator.foldLeft(DrawdownWalk(start, limit))(_.push(_)).summary

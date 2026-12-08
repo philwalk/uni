@@ -318,6 +318,48 @@ for axis in (0, 1):
     case(f"add_reduceat_axis#{axis}", shape + [("i", idx), ("i", [axis])], "f", np.add.reduceat(m, idx, axis=axis))
     case(f"maximum_reduceat_axis#{axis}", shape + [("i", idx), ("i", [axis])], "f", np.maximum.reduceat(m, idx, axis=axis))
 
+# NaN-skipping and seeded extremes, the one-pass drawdown, a roll on packed bits
+for n in (1, 9, 200):
+    v = floats(n, wild=True)
+    vn = with_nans(v) if n > 1 else v
+    case(f"nanmax#{n}", [("f", vn)], "f", [np.nanmax(vn)])
+    case(f"nanmin#{n}", [("f", vn)], "f", [np.nanmin(vn)])
+    for seed in (-np.inf, 0.0, 1e9):
+        case(f"max_initial#{n}_{seed}", [("f", v), ("f", [seed])], "f", [np.max(v, initial=seed)])
+        case(f"min_initial#{n}_{seed}", [("f", v), ("f", [-seed])], "f", [np.min(v, initial=-seed)])
+case("max_initial#empty", [("f", []), ("f", [-np.inf])], "f", [np.max(np.array([]), initial=-np.inf)])
+case("min_initial#empty", [("f", []), ("f", [np.inf])], "f", [np.min(np.array([]), initial=np.inf)])
+for n in (1, 2, 50, 3000):
+    steps = floats(n) * 0.02
+    path = np.cumsum(steps)
+    depth = np.maximum.accumulate(path) - path
+    for limit in (0.0, 0.05):
+        case(f"drawdown#{n}_{limit}", [("f", steps), ("f", [limit])], "f", [depth.max(), path[-1], float((depth > limit).sum())])
+steps = np.array([0.1, -0.2, np.nan, 0.3])
+path = np.cumsum(steps)
+depth = np.maximum.accumulate(path) - path
+case("drawdown#nan", [("f", steps), ("f", [0.0])], "f", [depth.max(), path[-1], float((depth > 0.0).sum())])
+for n in (1, 63, 64, 65, 200, 5142):
+    flags = rng.random(n) < 0.5
+    for start in sorted({0, 7, 64, 100, n} & set(range(n + 1))):
+        for shift in (0, 1, 63, 64, 65, -3, 3 * n + 5):
+            rolled = np.concatenate([np.zeros(start, dtype=bool), np.roll(flags[start:], shift)])
+            case(f"roll_bits#{n}_{start}_{shift}", [("b", flags), ("i", [start]), ("i", [shift])], "b", rolled)
+
+# a drawdown with the path's start included
+for n in (0, 1, 2, 50, 3000):
+    steps = floats(n) * 0.02
+    for start in (0.0, 1.0, -2.5):
+        path = np.cumsum(np.concatenate(([start], steps)))
+        depth = np.maximum.accumulate(path) - path
+        for limit in (0.0, 0.05, -1.0):
+            case(f"drawdown_from#{n}_{start}_{limit}", [("f", steps), ("f", [start]), ("f", [limit])], "f",
+                 [depth.max(), path[-1], float((depth > limit).sum())])
+steps = np.array([0.1, -0.2, np.nan, 0.3])
+path = np.cumsum(np.concatenate(([0.0], steps)))
+depth = np.maximum.accumulate(path) - path
+case("drawdown_from#nan", [("f", steps), ("f", [0.0]), ("f", [0.0])], "f", [depth.max(), path[-1], float((depth > 0.0).sum())])
+
 # non-negative least squares: matrix row-major, its shape, then b; x followed by the residual norm,
 # held to a relative 1e-9 (kind t), the tolerance of a least-squares solve
 for label, (rows, cols) in {"tall": (9, 4), "square": (6, 6), "wide": (4, 7), "thin": (12, 2)}.items():

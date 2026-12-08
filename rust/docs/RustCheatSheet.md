@@ -110,7 +110,7 @@ The Scala twin is `uni.data.np`, same names.
 | `np.where(cond, a, b)`, `np.nonzero(x)`, `np.flatnonzero(x)` | `where_(cond, a, b)` (arrays or single values), `nonzero(x)`, `flatnonzero(x)` |
 | `np.concatenate`, `np.roll`, `np.take`, `np.delete`, `np.diff`, `np.clip` | the same names |
 | `np.sort`, `np.argsort(kind="stable")`, `np.argsort(-x, kind="stable")`, `np.unique`, `np.lexsort` | `sort`, `argsort`, `argsort_desc`, `unique`, `lexsort` |
-| `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")`, `v` one value or many |
+| `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")` (or `np::Side::Left` / `Right`), `v` one value or many; `searchsorted_ord` for any ordered type |
 | `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, `var_ddof`, `std_ddof` |
 | `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
 | `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
@@ -119,15 +119,15 @@ The Scala twin is `uni.data.np`, same names.
 | `np.nan_to_num(x)`, with `nan=` `posinf=` `neginf=` | `nan_to_num(x)`, `nan_to_num_with(x, nan, posinf, neginf)` |
 | `np.log`, `np.log1p`, `np.exp`, `np.expm1` | the same names, a value or an array |
 | `np.interp(x, xp, fp)` | `interp`, `x` one value or many |
-| `scipy.stats.rankdata(x, method)` | `rankdata(x)`, `rankdata_by(x, "min")` |
+| `scipy.stats.rankdata(x, method)` | `rankdata(x)`, `rankdata_by(x, "min")` (or `np::RankMethod::Min`) |
 | `np.corrcoef(a, b)[0, 1]`, `scipy.stats.spearmanr(a, b).statistic` | `corrcoef(a, b)`, `spearmanr(a, b)` |
 | `scipy.stats.median_abs_deviation(x, scale)` | `median_abs_deviation(x, scale)`; `NORMAL_SCALE` for `"normal"` |
 | pandas `x.expanding(min_periods).median()`, the same for the MAD | `expanding_median(x, min_periods)`, `expanding_mad(x, min_periods)` |
 | `scipy.optimize.bisect(f, a, b)` | `bisect(f, a, b)`, `bisect_with(f, a, b, xtol, rtol, maxiter)`; an `Option`, empty without a sign change |
 | `np.packbits`, `np.unpackbits` (and `count=`), `np.bitwise_count` | `packbits`, `unpackbits`, `unpackbits_n`, `bitwise_count` |
 | `np.take_along_axis(m, indices, axis)` | `MatD::take_along_axis(&indices, axis)`; `take` for one dimension |
-| `np.array`, `np.zeros(n, dtype=np.float32)`, `np.ones`, `np.full`, `*_like`, `np.arange`, `np.linspace` | `array`, `zeros::<np::float32>(n)`, `ones`, `full`, `zeros_like` …, `arange(n)`, `arange_step(start, stop, step)`, `linspace` |
-| `x.astype(np.int64)`, the dtypes | `astype::<np::int64>(&x)`; `np::float32` `float64` `int8`…`int64` `uint8`…`uint64` are type aliases |
+| `np.array`, `np.zeros(n, dtype=np.float32)`, `np.ones`, `np.full`, `*_like`, `np.arange`, `np.linspace` | `array`, `asarray`, `zeros::<np::float32>(n)`, `ones`, `full`, `zeros_like`, `ones_like`, `full_like`, `arange(n)`, `arange_step(start, stop, step)`, `linspace` |
+| `x.astype(np.int64)`, the dtypes | `astype::<np::int64>(&x)`; `np::float32` `float64` `int8` `int16` `int32` `int64` `uint8` `uint16` `uint32` `uint64` are type aliases |
 | `np.inf`, `np.nan`, `np.pi`, `np.e` | `np::INF`, `np::NAN`, `np::PI`, `np::E` |
 | `np.isfinite`, `np.isnan`, `np.isinf`, `np.sqrt`, `np.abs`, `np.square`, `np.sign` | the same names, a value or a slice |
 | `np.maximum(a, b)`, `np.minimum(a, b)`; with `out=x` | `maximum(&a, b)`, `minimum(&a, b)` (`b` a slice or a value); `maximum_inplace`, `minimum_inplace`, `clip_inplace` |
@@ -139,7 +139,10 @@ The Scala twin is `uni.data.np`, same names.
 | `math.fsum`, `statistics.fmean`, `statistics.quantiles(x, n=n)` | `fsum`, `fmean`, `quantiles(&x, n)` |
 | `itertools.combinations(x, k)` | `combinations(&x, k)`, an iterator of `Vec`s |
 | `x.tobytes()`, `x.view(np.uint8)` | `tobytes(&x)`, `view_u8(&x)`: little-endian bytes, a copy |
-| `np.save`, `np.savez`, `np.load` | `save(path, &x)`, `savez(path, &[("name", (&x).into())])`, `load(path)`: a map of `NpArray`; uncompressed only, a `savez_compressed` file is refused |
+| `np.nanmax`, `np.nanmin`, `np.max(x, initial=v)` | `nanmax`, `nanmin`, `max_initial(&x, v)`, `min_initial(&x, v)` |
+| `(np.maximum.accumulate(c) - c).max()` for `c = np.cumsum(steps)` | `max_drawdown(&steps)`; `drawdown(&steps, limit)` also gives the final sum and the count below the limit; `drawdown_from(steps, start, limit)` and `DrawdownWalk::push` / `summary` for a path with its start included, from any iterator; results are a `Drawdown { deepest, total, below }`; one pass, no array |
+| `np.roll(x[from:], shift)` on packed bits | `roll_bits(&words, len, from, shift)`: `u64` words, bit `i` in word `i / 64` |
+| `np.save`, `np.savez`, `np.load` | `save(path, &x)`, `savez(path, &[("name", (&x).into())])`, `load(path)`: a map of `NpArray` (`shape`, `data`, `to_vec()`, `to_mat()`); uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(&a, &b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni::utime`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(&a, &b)` |
 

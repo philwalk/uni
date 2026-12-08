@@ -119,6 +119,24 @@ fn matrix(values: &[u64], shape: &[u64]) -> MatD {
     MatD::create(floats(values), shape[0] as usize, shape[1] as usize)
 }
 
+/// `drawdown_from`'s three figures, after checking that a walk snapshotted half way and resumed
+/// reads the same.
+fn walked(steps: &[f64], start: f64, limit: f64) -> Vec<f64> {
+    let seen = np::drawdown_from(steps.iter().copied(), start, limit);
+    let mut walk = np::DrawdownWalk::new(start, limit);
+    steps[..steps.len() / 2].iter().for_each(|&s| walk.push(s));
+    let mut resumed = walk;
+    steps[steps.len() / 2..]
+        .iter()
+        .for_each(|&s| resumed.push(s));
+    assert_eq!(
+        bits(&[resumed.deepest, resumed.path]),
+        bits(&[seen.deepest, seen.total])
+    );
+    assert_eq!(resumed.below, seen.below);
+    vec![seen.deepest, seen.total, seen.below as f64]
+}
+
 /// The words `uni::np` returns for the case, computed as the generator script computes them.
 #[expect(
     clippy::too_many_lines,
@@ -313,6 +331,27 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
                 .maximum_reduceat(&places(&a[2]), count(3))
                 .toArray(),
         ),
+        "nanmax" => one(np::nanmax(&f(0))),
+        "nanmin" => one(np::nanmin(&f(0))),
+        "max_initial" => one(np::max_initial(&f(0), scalar(1))),
+        "min_initial" => one(np::min_initial(&f(0), scalar(1))),
+        "drawdown" => {
+            let seen = np::drawdown(&f(0), scalar(1));
+            assert_eq!(np::max_drawdown(&f(0)).to_bits(), seen.deepest.to_bits());
+            from_floats(vec![seen.deepest, seen.total, seen.below as f64])
+        }
+        "drawdown_from" => from_floats(walked(&f(0), scalar(1), scalar(2))),
+        "roll_bits" => {
+            let set = flags(&a[0]);
+            let mut words = vec![0_u64; set.len().div_ceil(64)];
+            for i in (0..set.len()).filter(|&i| set[i]) {
+                words[i / 64] |= 1 << (i % 64);
+            }
+            let rolled = np::roll_bits(&words, set.len(), count(1), a[2][0] as i64 as isize);
+            (0..set.len())
+                .map(|i| (rolled[i / 64] >> (i % 64)) & 1)
+                .collect()
+        }
         "nnls" => {
             let (x, norm) = np::nnls(&matrix(&a[0], &a[1]), &f(2));
             from_floats(np::append(&x, norm))
@@ -411,6 +450,27 @@ fn a_scalar_or_a_slice_is_taken_alike() {
     );
     assert_eq!(np::bisect(|v| v * v + 1.0, -1.0, 1.0), None);
     assert_eq!(np::bisect_with(|v| v - 0.3, 0.0, 1.0, 0.0, 0.0, 3), None);
+}
+
+#[test]
+fn the_variants_beyond_numpy_defaults() {
+    let closest = np::bisect_with(|v| v * v - 2.0, 0.0, 2.0, 0.0, 0.0, 200).expect("a root");
+    assert!(
+        (closest - 2.0_f64.sqrt()).abs() <= 2.0 * f64::EPSILON,
+        "{closest}"
+    );
+    let days = [3_u32, 7, 7, 12];
+    assert_eq!(np::searchsorted_ord(&days, &7, "left"), 1);
+    assert_eq!(np::searchsorted_ord(&days, &7, "right"), 3);
+    assert_eq!(
+        np::searchsorted_ord(&["ant", "bee"], &"cat", np::Side::Left),
+        2
+    );
+    assert_eq!(np::max_drawdown(&[]), 0.0);
+    assert_eq!(np::max_drawdown(&[1.0, -3.0, 1.0, 4.0, -2.5]), 3.0);
+    assert!(np::nanmax(&[f64::NAN, f64::NAN]).is_nan());
+    // bits 1, 2, 3 of 0b1011 are 1, 0, 1; one place later within them: 1, 1, 0
+    assert_eq!(np::roll_bits(&[0b1011], 4, 1, 1), [0b0110]);
 }
 
 #[test]
@@ -561,4 +621,67 @@ fn files_written_are_read_back() {
     np::save(&one, &table).expect("save");
     assert_eq!(np::load(&one).expect("load")["arr_0"], (&table).into());
     assert!(np::load(dir.path().join("absent.npz")).is_err());
+}
+
+#[test]
+fn constructors_constants_and_casts() {
+    assert_eq!(np::zeros::<np::float64>(3), [0.0; 3]);
+    assert_eq!(np::ones::<np::int16>(2), [1_i16; 2]);
+    assert_eq!(np::full(2, 7_u8), [7, 7]);
+    let like = [4.0, 5.0];
+    assert_eq!(np::zeros_like(&like), [0.0, 0.0]);
+    assert_eq!(np::ones_like(&like), [1.0, 1.0]);
+    assert_eq!(np::full_like(&like, 2.5), [2.5, 2.5]);
+    assert_eq!(np::arange(4), [0, 1, 2, 3]);
+    assert_eq!(np::array(&like), np::asarray(&like));
+    assert!(np::INF.is_infinite() && np::NAN.is_nan());
+    assert_eq!((np::PI, np::E), (std::f64::consts::PI, std::f64::consts::E));
+}
+
+#[test]
+fn casts_take_the_nearest_value_of_the_type() {
+    assert_eq!(np::astype::<np::int8>(&[300.0, -1.5]), [127_i8, -1]);
+    assert_eq!(np::astype::<np::uint16>(&[70_000_i64]), [4464_u16]);
+    assert_eq!(np::astype::<np::uint32>(&[-1.0]), [0_u32]);
+    assert_eq!(np::astype::<np::uint64>(&[true, false]), [1_u64, 0]);
+    assert_eq!(np::astype::<np::float32>(&[1_u8]), [1.0_f32]);
+    assert_eq!(
+        np::rankdata_by(&[2.0, 1.0, 2.0], np::RankMethod::Dense),
+        [2.0, 1.0, 2.0]
+    );
+}
+
+#[test]
+fn shapes_flags_and_in_place_forms() {
+    assert_eq!(np::hstack(&[&[1, 2][..], &[3][..]]), [1, 2, 3]);
+    let rows = np::vstack(&[&[1.0, 2.0], &[3.0, 4.0]]);
+    assert_eq!((rows.rows(), rows.cols(), rows.at(1, 0)), (2, 2, 3.0));
+    let row = np::expand_dims(&[1.0, 2.0, 3.0], 0);
+    let column = np::expand_dims(&[1.0, 2.0, 3.0], 1);
+    assert_eq!((row.rows(), row.cols()), (1, 3));
+    assert_eq!((column.rows(), column.cols(), column.at(2, 0)), (3, 1, 3.0));
+    assert!(np::any(&[false, true]) && !np::any(&[false]) && !np::any(&[]));
+    assert!(np::all(&[true, true]) && !np::all(&[true, false]) && np::all(&[]));
+
+    let mut x = [-2.0, 0.5, 3.0, f64::NAN];
+    np::maximum_inplace(&mut x, 0.0);
+    assert_eq!(
+        bits(&x),
+        bits(&np::maximum(&[-2.0, 0.5, 3.0, f64::NAN], 0.0))
+    );
+    np::minimum_inplace(&mut x, &[1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(bits(&x), bits(&[0.0, 0.5, 1.0, f64::NAN]));
+    let mut y = [-2.0, 0.5, 3.0];
+    np::clip_inplace(&mut y, -1.0, 1.0);
+    assert_eq!(y, np::clip(&[-2.0, 0.5, 3.0], -1.0, 1.0)[..]);
+
+    let mut walk = np::DrawdownWalk::new(0.0, 0.5);
+    [-1.0, 2.0, -0.25].into_iter().for_each(|s| walk.push(s));
+    let seen: np::Drawdown = walk.summary();
+    assert_eq!((seen.deepest, seen.total, seen.below), (1.0, 0.75, 1));
+    let stored: np::NpArray = (&vec![1.0, 2.0]).into();
+    assert_eq!(
+        (stored.to_vec(), stored.to_mat().cols()),
+        (vec![1.0, 2.0], 2)
+    );
 }
