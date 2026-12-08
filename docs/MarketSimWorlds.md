@@ -439,8 +439,8 @@ The pool weighs each history by its member's `coverageWeight`, as a draw by `-wo
 passes by being wide shows in the width column, and a pool centred off the record shows in the centre column
 whatever its width. A row that reads the longest spell of a kind in the history (`bond stress spell max sessions`,
 `cpi deflation spell max months`, `rate floor stay max years`) takes the typical member's own spread as its band,
-marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.1-sp500` (59 members, 183
-rows) reads member `FAIL` on 2 rows, centre `OFF` on 13 and `WIDE` on 1; `0.26.1-nasdaq` (66 members, 165 rows) 5, 4
+marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.1-sp500` (59 members, 187
+rows) reads member `FAIL` on 4 rows, centre `OFF` on 14 and `WIDE` on 3; `0.26.1-nasdaq` (66 members, 169 rows) 5, 4
 and 2; `0.26.0-sp500` (59 members, 183
 rows) reads member `FAIL` on 2 rows, centre `OFF` on 13 and `WIDE` on 1; `0.26.0-nasdaq` (66 members, 164 rows) 5, 5
 and 2; `0.25.2-sp500` (80 members, 174 rows) 1, 7 and 1; `0.25.2-nasdaq` (80 members, 154 rows) 5, 3 and 3. Every `OFF` and `FAIL` row is an open item, named
