@@ -14208,9 +14208,11 @@ pub fn vol_exit_resamples(
 /// and the downside gap (`ledger_gap_of`, 2026-11-27) on the same sessions of both; then the
 /// volatility's response (`ledger_response_of`, 2026-11-29) on the volatility-state window; then
 /// the absolute return's autocorrelation by lag (`ledger_shape_of`, 2026-12-02) on that window and
-/// the volatility's response again on the sessions after `UNLAG_CUT`, the modern stretch.
-/// The records in `ledgerrows-2026-12-02.tsv`.
-pub const LEDGER_ROWS: [&str; 50] = [
+/// the volatility's response again on the sessions after `UNLAG_CUT`, the modern stretch; then the
+/// volatility's step after the worst months (`ledger_step_of`, 2026-12-07) on that window and on
+/// the modern stretch.
+/// The records in `ledgerrows-2026-12-07.tsv`.
+pub const LEDGER_ROWS: [&str; 54] = [
     "vol-exit 1x edge 1.0/1.5 pts/yr",
     "vol-exit 3x edge 1.0/1.5 pts/yr",
     "vol-exit 1x edge 1.0/2.0 pts/yr",
@@ -14261,13 +14263,17 @@ pub const LEDGER_ROWS: [&str; 50] = [
     "vol loading on falls, modern",
     "vol loading on rises, modern",
     "drawdown-vol corr, modern",
+    "vol step after worst less best months",
+    "vol step after worst months",
+    "vol step after worst less best months, modern",
+    "vol step after worst months, modern",
 ];
 /// The ledger rows' families, as `LEDGER_ROWS` lays them out: the surface, the parts, the coupling,
 /// the declines, the vol process's innovation and level, the level's persistence, the state
 /// profile, the run-up's volatility, the bear state's up-day share, the one-day reversion, the
 /// downside gap, the volatility's response, the absolute return's autocorrelation by lag, the
-/// response on the modern stretch.
-pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 14] = [
+/// response on the modern stretch, the volatility's step, the step on the modern stretch.
+pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 16] = [
     0..14,
     14..24,
     24..27,
@@ -14282,6 +14288,8 @@ pub const LEDGER_FAMILIES: [std::ops::Range<usize>; 14] = [
     41..44,
     44..47,
     47..50,
+    50..52,
+    52..54,
 ];
 /// The ledger rows `ledger_readings_of` reads on the volatility-state window: all but the one-day
 /// reversion, the downside gap, the volatility's response, the autocorrelation by lag and the
@@ -14293,6 +14301,10 @@ pub const LEDGER_RESPONSE_ROWS: usize = 41;
 pub const LEDGER_SHAPE_ROWS: usize = 44;
 /// The first of the volatility's response rows on the modern stretch.
 pub const LEDGER_MODERN_ROWS: usize = 47;
+/// The first of the volatility's step rows (`ledger_step_of`).
+pub const LEDGER_STEP_ROWS: usize = 50;
+/// The first of the volatility's step rows on the modern stretch.
+pub const LEDGER_STEP_MODERN_ROWS: usize = 52;
 /// THE EXIT'S SURFACE: (hold below, cash at) besides the production pair, as decimals of the
 /// trailing sd.
 pub const VOL_EXIT_GRID: [(f64, f64); 7] = [
@@ -15020,16 +15032,71 @@ pub fn ledger_shape_resamples(
     block_resamples(r, block_years, resamples, seed, ledger_shape_of)
 }
 
-/// THE LEDGER ROWS' RECORDS (`ledgerrows-2026-12-02.tsv`): a set's reading of every `LEDGER_ROWS`
+/// THE VOLATILITY'S STEP AFTER THE WORST MONTHS (`LEDGER_ROWS`, 2026-12-07) on daily log returns
+/// `r`, a = |r|. A session's step is the log of the mean a of the next 5 sessions over the mean a
+/// of the last `STEP_MONTH`, itself included; its month is the sum of r over those `STEP_MONTH`.
+/// The sessions are ranked by their month (ties in session order) and the rows are the mean step
+/// of the lowest fifth less that of the highest fifth, and the mean step of the lowest fifth. A
+/// session whose next five or last `STEP_MONTH` are all flat is left out. It reads the response
+/// of the volatility to a fall with no regression, so no term shares the reading with another.
+/// NaN each where the series is under `STEP_MIN` sessions. Read on the volatility-state window
+/// and on the sessions after `UNLAG_CUT` of the record and of each history; judged by where the
+/// record falls among the model's histories (`record@`).
+const STEP_MONTH: usize = 21;
+const STEP_MIN: usize = 252;
+
+#[must_use]
+pub fn ledger_step_of(r: &[f64]) -> [f64; 2] {
+    let n = r.len();
+    if n < STEP_MIN {
+        return [f64::NAN; 2];
+    }
+    let (mut c, mut lp) = (vec![0.0f64; n + 1], vec![0.0f64; n + 1]);
+    for i in 0..n {
+        c[i + 1] = c[i] + r[i].abs();
+        lp[i + 1] = lp[i] + r[i];
+    }
+    let mut obs: Vec<(f64, f64)> = Vec::with_capacity(n);
+    for i in STEP_MONTH - 1..n.saturating_sub(5) {
+        let trail = (c[i + 1] - c[i + 1 - STEP_MONTH]) / STEP_MONTH as f64;
+        let lead = (c[i + 6] - c[i + 1]) / 5.0;
+        if trail > 0.0 && lead > 0.0 {
+            obs.push((
+                lp[i + 1] - lp[i + 1 - STEP_MONTH],
+                ln_det(lead) - ln_det(trail),
+            ));
+        }
+    }
+    let fifth = obs.len() / 5;
+    if fifth == 0 {
+        return [f64::NAN; 2];
+    }
+    obs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mean = |x: &[(f64, f64)]| x.iter().map(|o| o.1).sum::<f64>() / x.len() as f64;
+    let (worst, best) = (mean(&obs[..fifth]), mean(&obs[obs.len() - fifth..]));
+    [worst - best, worst]
+}
+
+/// `ledger_step_of` on one-year-block resamples of a record's daily log returns.
+pub fn ledger_step_resamples(
+    r: &[f64],
+    resamples: usize,
+    seed: u64,
+    block_years: Option<usize>,
+) -> Vec<[f64; 2]> {
+    block_resamples(r, block_years, resamples, seed, ledger_step_of)
+}
+
+/// THE LEDGER ROWS' RECORDS (`ledgerrows-2026-12-07.tsv`): a set's reading of every `LEDGER_ROWS`
 /// row, and the banded rows' resamples and joint bands, which they are judged by (`model@`): the
 /// coupling's, the vol process's innovation and level, the state profile's and the one-day
 /// reversion's; the surface, the parts, the declines and the level's persistence are judged by
 /// where the record falls among the model's histories (`record@`), as the downside gap, the
-/// volatility's response and the autocorrelation by lag are.
+/// volatility's response, the autocorrelation by lag and the volatility's step are.
 /// `lag1_sessions` is the record's session count after `UNLAG_CUT`, the length the model's
 /// histories of the reversion, of the downside gap and of the modern response are read at.
 pub struct LedgerRecords {
-    pub record: [f64; 50],
+    pub record: [f64; 54],
     pub bands: [RecordBand; 11],
     pub lag1_sessions: usize,
 }
@@ -15042,7 +15109,7 @@ const NASDAQ_LEDGER: LedgerRecords = LedgerRecords {
         -0.285806, -0.377615, -1.579370, 69.402368, 1.340024, 0.336385, 0.442641, 3.707995,
         252.624621, 0.680897, 0.283904, 2.956044, 68.378600, 1.179127, 50.319149, -0.056147,
         2.880836, 0.572140, -0.290770, 0.698230, 0.269423, 0.264704, -0.026911, 0.868478,
-        -0.628677, 0.840714,
+        -0.628677, 0.840714, 0.162830, 0.010396, 0.185443, 0.020531,
     ],
     bands: [
         RecordBand {
@@ -15184,7 +15251,7 @@ const SP500_LEDGER: LedgerRecords = LedgerRecords {
         -0.410259, -0.530453, -3.383634, 38.942546, 1.442148, 0.370207, 0.455485, 3.716609,
         84.839119, 0.657588, 0.238687, 3.089888, 44.921773, 1.017996, 50.696379, -0.078768,
         2.449696, 0.679037, -0.702655, 0.719248, 0.296725, 0.284703, -0.047888, 1.141639,
-        -1.211826, 0.780968,
+        -1.211826, 0.780968, 0.219715, 0.050177, 0.307091, 0.085726,
     ],
     bands: [
         RecordBand {
@@ -15330,6 +15397,43 @@ pub fn ledger_records(a: Anchors) -> Option<&'static LedgerRecords> {
     }
 }
 
+/// One history's readings on the volatility-state window: the state rows, the response, the
+/// autocorrelation by lag and the step.
+type LedgerWindowRead = ([f64; LEDGER_STATE_ROWS], [f64; 3], [f64; 3], [f64; 2]);
+
+/// `LedgerWindowRead` of every history in `sims`, in path order, on its last `years`.
+fn ledger_window_reads(sims: &[Path], years: usize) -> Vec<LedgerWindowRead> {
+    let surface = &LEDGER_FAMILIES[0];
+    sims.par_iter()
+        .map(|p| {
+            let days = vol_state_days_of_path(&record_window_lean(p, years));
+            let mut x = ledger_readings_of(&days);
+            for k in surface.clone().filter(|k| k % 2 == 1) {
+                if x[k].is_nan() {
+                    x[k] = f64::NEG_INFINITY;
+                }
+            }
+            let r: Vec<f64> = days.iter().map(|d| d.log_ret).collect();
+            (
+                x,
+                ledger_response_of(&r),
+                ledger_shape_of(&r),
+                ledger_step_of(&r),
+            )
+        })
+        .collect()
+}
+
+/// `f` of every history's last `n` price returns, in path order.
+fn ledger_tail_reads<T: Send>(sims: &[Path], n: usize, f: fn(&[f64]) -> T) -> Vec<T> {
+    sims.par_iter()
+        .map(|p| {
+            let r = p.price_returns();
+            f(&r[r.len().saturating_sub(n)..])
+        })
+        .collect()
+}
+
 /// Each ledger row's reading on every history in `sims`, in path order: the volatility-state rows
 /// on the last `Anchors::vol_state_years` of each path (as `record_window` cuts a history), the
 /// one-day reversion and the downside gap on its last `LedgerRecords::lag1_sessions` sessions,
@@ -15345,44 +15449,13 @@ pub fn ledger_histories(a: Anchors, sims: &[Path]) -> Vec<HistoryRow> {
         return Vec::new();
     };
     let years = a.vol_state_years;
-    let surface = &LEDGER_FAMILIES[0];
-    let both: Vec<([f64; LEDGER_STATE_ROWS], [f64; 3], [f64; 3])> = sims
-        .par_iter()
-        .map(|p| {
-            let days = vol_state_days_of_path(&record_window_lean(p, years));
-            let mut x = ledger_readings_of(&days);
-            for k in surface.clone().filter(|k| k % 2 == 1) {
-                if x[k].is_nan() {
-                    x[k] = f64::NEG_INFINITY;
-                }
-            }
-            let r: Vec<f64> = days.iter().map(|d| d.log_ret).collect();
-            (x, ledger_response_of(&r), ledger_shape_of(&r))
-        })
-        .collect();
+    let both = ledger_window_reads(sims, years);
     let reads: Vec<[f64; LEDGER_STATE_ROWS]> = both.iter().map(|b| b.0).collect();
     let n = rec.lag1_sessions;
-    let lag1: Vec<f64> = sims
-        .par_iter()
-        .map(|p| {
-            let r = p.price_returns();
-            ledger_lag1_of(&r[r.len().saturating_sub(n)..])
-        })
-        .collect();
-    let gap: Vec<f64> = sims
-        .par_iter()
-        .map(|p| {
-            let r = p.price_returns();
-            ledger_gap_of(&r[r.len().saturating_sub(n)..])
-        })
-        .collect();
-    let modern: Vec<[f64; 3]> = sims
-        .par_iter()
-        .map(|p| {
-            let r = p.price_returns();
-            ledger_response_of(&r[r.len().saturating_sub(n)..])
-        })
-        .collect();
+    let lag1: Vec<f64> = ledger_tail_reads(sims, n, ledger_lag1_of);
+    let gap: Vec<f64> = ledger_tail_reads(sims, n, ledger_gap_of);
+    let modern: Vec<[f64; 3]> = ledger_tail_reads(sims, n, ledger_response_of);
+    let modern_step: Vec<[f64; 2]> = ledger_tail_reads(sims, n, ledger_step_of);
     let modern_years = (n as f64 / DAYS_PER_YEAR as f64).round() as usize;
     LEDGER_ROWS
         .iter()
@@ -15393,6 +15466,23 @@ pub fn ledger_histories(a: Anchors, sims: &[Path]) -> Vec<HistoryRow> {
                     name,
                     horizon: years,
                     reads: reads.iter().map(|x| x[k]).collect(),
+                    record: None,
+                }
+            } else if k >= LEDGER_STEP_MODERN_ROWS {
+                HistoryRow {
+                    name,
+                    horizon: modern_years,
+                    reads: modern_step
+                        .iter()
+                        .map(|x| x[k - LEDGER_STEP_MODERN_ROWS])
+                        .collect(),
+                    record: None,
+                }
+            } else if k >= LEDGER_STEP_ROWS {
+                HistoryRow {
+                    name,
+                    horizon: years,
+                    reads: both.iter().map(|b| b.3[k - LEDGER_STEP_ROWS]).collect(),
                     record: None,
                 }
             } else if k >= LEDGER_MODERN_ROWS {
@@ -40491,7 +40581,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         // a blank line first: the gap ledger tool skips REPORTED RECORDS through the next one
         println!();
         println!(
-            "    LEDGER ROWS, ledgered and never graded: the vol exit's surface and parts, the vol coupling, the declines, the volatility's response and the absolute return's autocorrelation by lag, on {}; the one-day reversion, the downside gap and the modern response on the sessions after {UNLAG_CUT}",
+            "    LEDGER ROWS, ledgered and never graded: the vol exit's surface and parts, the vol coupling, the declines, the volatility's response and step and the absolute return's autocorrelation by lag, on {}; the one-day reversion, the downside gap and the modern response and step on the sessions after {UNLAG_CUT}",
             anchors.vol_state_window
         );
         for r in &verdict.ledger {
@@ -40884,7 +40974,7 @@ mod bubble_ramp_tests {
     }
 }
 
-/// THE LEDGER ROWS (`LEDGER_ROWS`, `ledgerrows-2026-12-02.tsv`): the shipped records re-derived from
+/// THE LEDGER ROWS (`LEDGER_ROWS`, `ledgerrows-2026-12-07.tsv`): the shipped records re-derived from
 /// the fixture; the surface's reader at the production pair is `vol_exit_of`'s to the bit; the
 /// parts, the coupling, the declines, the vol process and the ruin rule on series built to show
 /// them; and the rows never reach the placement.
@@ -40893,7 +40983,7 @@ mod ledger_row_tests {
     use super::*;
 
     fn fixture() -> Vec<Vec<String>> {
-        std::fs::read_to_string("../test-data/equity-anchors/ledgerrows-2026-12-02.tsv")
+        std::fs::read_to_string("../test-data/equity-anchors/ledgerrows-2026-12-07.tsv")
             .expect("fixture")
             .lines()
             .filter(|l| !(l.starts_with('#') || l.trim().is_empty()))
@@ -40943,6 +41033,41 @@ mod ledger_row_tests {
                         (num(li).to_bits(), num(hi).to_bits())
                     );
                 }
+            }
+        }
+    }
+
+    /// The volatility's step against an independent reading of its definition on a built series,
+    /// no reading on a series under a year, and its rows read on each path's window and last
+    /// sessions.
+    #[test]
+    fn the_volatility_step_reads_its_definition() {
+        let r: Vec<f64> = (0..3000)
+            .map(|i| {
+                let x = f64::from(i);
+                0.01 * (x * 0.37).sin() * (1.0 + 0.5 * (x * 0.011).sin()) + 0.002 * (x * 1.3).cos()
+                    - if i % 397 == 0 { 0.03 } else { 0.0 }
+            })
+            .collect();
+        let got = ledger_step_of(&r);
+        let want = [-0.014_086_707_796_727_16, -0.263_642_971_125_111];
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-9, "{got:?}");
+        }
+        assert!(ledger_step_of(&r[..200]).iter().all(|x| x.is_nan()));
+        let a = anchors_named("sp500");
+        let rec = ledger_records(a).expect("records");
+        let w = named_world("0.25.0-sp500").expect("recipe").0;
+        let sims = sim_paths(&verdict_world(a, &w), 2, 100, 11);
+        let h = ledger_histories(a, &sims);
+        for (j, p) in sims.iter().enumerate() {
+            let r = p.price_returns();
+            let want = ledger_step_of(&r[r.len() - rec.lag1_sessions..]);
+            for k in 0..2 {
+                let row = &h[LEDGER_STEP_MODERN_ROWS + k];
+                assert_eq!(row.horizon, 27);
+                assert_eq!(row.reads[j].to_bits(), want[k].to_bits(), "{}", row.name);
+                assert!(h[LEDGER_STEP_ROWS + k].reads[j].is_finite());
             }
         }
     }
