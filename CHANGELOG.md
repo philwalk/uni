@@ -1,4 +1,4 @@
-## v0.26.1 — unreleased
+## v0.26.1 — 2026-12-08
 
 **The conditions index's crowd weight.** The world key `macroCondCrowd` (`-macrocondcrowd`) is the weight of the
 trend-followers' excess share in the macro panel's conditions index. Unset (0) it reads the panel's constant, 2,
