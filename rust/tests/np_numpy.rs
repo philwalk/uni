@@ -216,6 +216,8 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
         "median_abs_deviation" => one(np::median_abs_deviation(&f(0), scalar(1))),
         "expanding_median" => from_floats(np::expanding_median(&f(0), count(1))),
         "expanding_mad" => from_floats(np::expanding_mad(&f(0), count(1))),
+        "rolling_median" => from_floats(np::rolling_median(&f(0), count(1), count(2))),
+        "rolling_mad" => from_floats(np::rolling_mad(&f(0), count(1), count(2))),
         "corrcoef" => one(np::corrcoef(&f(0), &f(1))),
         "spearmanr" => one(np::spearmanr(&f(0), &f(1))),
         "bisect" => one(root(tag, scalar(0), scalar(1))),
@@ -225,6 +227,16 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
             .collect(),
         "unpackbits" => from_flags(np::unpackbits(&bytes(&a[0]))),
         "unpackbits_n" => from_flags(np::unpackbits_n(&bytes(&a[0]), count(1))),
+        "packbits_order" => np::packbits_order(&flags(&a[0]), order_of(tag))
+            .into_iter()
+            .map(u64::from)
+            .collect(),
+        "unpackbits_order" => from_flags(np::unpackbits_order(&bytes(&a[0]), order_of(tag))),
+        "unpackbits_rows" => {
+            let all = bytes(&a[0]);
+            let rows: Vec<&[u8]> = all.chunks(a[1][1] as usize).collect();
+            from_flags(np::unpackbits_rows(&rows, order_of(tag)).concat())
+        }
         "bitwise_count" => np::bitwise_count(&a[0])
             .into_iter()
             .map(u64::from)
@@ -358,6 +370,11 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
         }
         other => panic!("fixture names function {other}, which this test cannot call"),
     }
+}
+
+/// The `bitorder` a case's tag starts with.
+fn order_of(tag: &str) -> &str {
+    tag.split('_').next().unwrap_or(tag)
 }
 
 fn bytes(words: &[u64]) -> Vec<u8> {

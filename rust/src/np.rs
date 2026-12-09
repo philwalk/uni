@@ -186,6 +186,42 @@ impl From<&str> for Side {
     }
 }
 
+/// Which bit of a byte the first flag takes in [`packbits_order`] and [`unpackbits_order`]:
+/// NumPy's `bitorder`. `"big"` and `"little"` convert.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BitOrder {
+    /// The high bit first.
+    Big,
+    /// The low bit first.
+    Little,
+}
+
+impl BitOrder {
+    /// The bit of its byte that flag `i` of eight takes.
+    const fn place(self, i: usize) -> usize {
+        match self {
+            Self::Big => 7 - i,
+            Self::Little => i,
+        }
+    }
+}
+
+impl From<&str> for BitOrder {
+    /// # Panics
+    /// On any text but `big` or `little`.
+    fn from(bitorder: &str) -> Self {
+        assert!(
+            bitorder == "big" || bitorder == "little",
+            "bitorder must be \"big\" or \"little\", got {bitorder:?}"
+        );
+        if bitorder == "big" {
+            Self::Big
+        } else {
+            Self::Little
+        }
+    }
+}
+
 /// How [`rankdata_by`] ranks equal values: SciPy's `method`. The lower-case names convert.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RankMethod {
@@ -909,17 +945,80 @@ pub fn expanding_mad(x: &[f64], min_periods: usize) -> Vec<f64> {
             if has_nan || i + 1 < min_periods {
                 return f64::NAN;
             }
-            let n = sorted.len();
-            let centre = median_of_sorted(&sorted);
-            let split = sorted.partition_point(|&e| e < centre);
-            let upper = kth_distance(&sorted, centre, split, n / 2);
-            if n % 2 == 1 {
-                mean(&[upper])
+            mad_of_sorted(&sorted)
+        })
+        .collect()
+}
+
+/// The median distance from the median of an ascending slice with no NaN.
+fn mad_of_sorted(sorted: &[f64]) -> f64 {
+    let n = sorted.len();
+    if n == 0 {
+        return f64::NAN;
+    }
+    let centre = median_of_sorted(sorted);
+    let split = sorted.partition_point(|&e| e < centre);
+    let upper = kth_distance(sorted, centre, split, n / 2);
+    if n % 2 == 1 {
+        mean(&[upper])
+    } else {
+        mean(&[kth_distance(sorted, centre, split, n / 2 - 1), upper])
+    }
+}
+
+/// One statistic of the `window` elements ending at each `i`, read from them in ascending order;
+/// NaN while they number fewer than `min_periods` or hold a NaN.
+fn rolling(x: &[f64], window: usize, min_periods: usize, read: impl Fn(&[f64]) -> f64) -> Vec<f64> {
+    assert!(
+        (1..=window).contains(&min_periods),
+        "min_periods {min_periods} must be from 1 to the window {window}"
+    );
+    let mut sorted: Vec<f64> = Vec::with_capacity(window);
+    let mut nans = 0_usize;
+    x.iter()
+        .enumerate()
+        .map(|(i, &v)| {
+            if let Some(&gone) = i.checked_sub(window).and_then(|at| x.get(at)) {
+                if gone.is_nan() {
+                    nans -= 1;
+                } else {
+                    sorted.remove(sorted.partition_point(|e| e.total_cmp(&gone).is_lt()));
+                }
+            }
+            if v.is_nan() {
+                nans += 1;
             } else {
-                mean(&[kth_distance(&sorted, centre, split, n / 2 - 1), upper])
+                let at = sorted.partition_point(|e| e.total_cmp(&v).is_le());
+                sorted.insert(at, v);
+            }
+            if nans > 0 || (i + 1).min(window) < min_periods {
+                f64::NAN
+            } else {
+                read(&sorted)
             }
         })
         .collect()
+}
+
+/// pandas `x.rolling(window, min_periods).median()` on data without NaN: the median of the
+/// `window` elements ending at `i`, the element at `i` included, NaN before `min_periods` of
+/// them. For the window before each element, read the result one place earlier. A window that
+/// holds a NaN reads NaN, as `np.median` of it. The window is kept in order, so a step costs one
+/// removal and one insertion.
+///
+/// # Panics
+/// If `min_periods` is 0 or above `window`.
+pub fn rolling_median(x: &[f64], window: usize, min_periods: usize) -> Vec<f64> {
+    rolling(x, window, min_periods, median_of_sorted)
+}
+
+/// [`median_abs_deviation`] (scale 1) of the `window` elements ending at each `i`, the element
+/// at `i` included, NaN before `min_periods` of them; the windows of [`rolling_median`].
+///
+/// # Panics
+/// If `min_periods` is 0 or above `window`.
+pub fn rolling_mad(x: &[f64], window: usize, min_periods: usize) -> Vec<f64> {
+    rolling(x, window, min_periods, mad_of_sorted)
 }
 
 /// `scipy.optimize.bisect(f, a, b)`: a root of `f` between `a` and `b`, by halving, with SciPy's
@@ -968,21 +1067,35 @@ pub fn bisect_with(
 /// `np.packbits(bits)`: eight flags a byte, the first in the high bit, the last byte padded with
 /// zeros.
 pub fn packbits(bits: &[bool]) -> Vec<u8> {
+    packbits_order(bits, BitOrder::Big)
+}
+
+/// `np.packbits(bits, bitorder=bitorder)`: eight flags a byte, the first in the high bit
+/// (`"big"`) or the low bit (`"little"`), the last byte padded with zeros.
+pub fn packbits_order(bits: &[bool], bitorder: impl Into<BitOrder>) -> Vec<u8> {
+    let bitorder = bitorder.into();
     bits.chunks(8)
         .map(|chunk| {
-            chunk
-                .iter()
-                .enumerate()
-                .fold(0, |byte, (i, &bit)| byte | (u8::from(bit) << (7 - i)))
+            chunk.iter().enumerate().fold(0, |byte, (i, &bit)| {
+                byte | (u8::from(bit) << bitorder.place(i))
+            })
         })
         .collect()
 }
 
 /// `np.unpackbits(bytes)`: eight flags from each byte, high bit first.
 pub fn unpackbits(bytes: &[u8]) -> Vec<bool> {
+    unpackbits_order(bytes, BitOrder::Big)
+}
+
+/// `np.unpackbits(bytes, bitorder=bitorder)`: eight flags from each byte, high bit first
+/// (`"big"`) or low bit first (`"little"`). Low bit first on [`view_u8`] of 64-bit words gives
+/// flag `k` from bit `k % 64` of word `k / 64`.
+pub fn unpackbits_order(bytes: &[u8], bitorder: impl Into<BitOrder>) -> Vec<bool> {
+    let bitorder = bitorder.into();
     bytes
         .iter()
-        .flat_map(|&byte| (0..8).map(move |i| byte & (0x80 >> i) != 0))
+        .flat_map(|&byte| (0..8).map(move |i| byte >> bitorder.place(i) & 1 != 0))
         .collect()
 }
 
@@ -991,6 +1104,18 @@ pub fn unpackbits_n(bytes: &[u8], count: usize) -> Vec<bool> {
     let mut bits = unpackbits(bytes);
     bits.resize(count, false);
     bits
+}
+
+/// `np.unpackbits(m, axis=1, bitorder=bitorder)`: the flags of each row of a byte matrix, one
+/// row of flags for each row of bytes.
+pub fn unpackbits_rows<R: AsRef<[u8]>>(
+    rows: &[R],
+    bitorder: impl Into<BitOrder>,
+) -> Vec<Vec<bool>> {
+    let bitorder = bitorder.into();
+    rows.iter()
+        .map(|row| unpackbits_order(row.as_ref(), bitorder))
+        .collect()
 }
 
 /// An integer whose set bits [`bitwise_count`] counts.

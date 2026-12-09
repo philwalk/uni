@@ -111,12 +111,19 @@ class NpSuite extends FunSuite:
       case "median_abs_deviation" => one(np.median_abs_deviation(f(0), scalar(1)))
       case "expanding_median"     => fromFloats(np.expanding_median(f(0), count(1)))
       case "expanding_mad"        => fromFloats(np.expanding_mad(f(0), count(1)))
+      case "rolling_median"       => fromFloats(np.rolling_median(f(0), count(1), count(2)))
+      case "rolling_mad"          => fromFloats(np.rolling_mad(f(0), count(1), count(2)))
       case "corrcoef"             => one(np.corrcoef(f(0), f(1)))
       case "spearmanr"            => one(np.spearmanr(f(0), f(1)))
       case "bisect"               => one(root(tag, scalar(0), scalar(1)))
       case "packbits"             => np.packbits(flags(a(0))).map(_ & 0xffL)
       case "unpackbits"           => fromFlags(np.unpackbits(a(0).map(_.toByte)))
       case "unpackbits_n"         => fromFlags(np.unpackbits(a(0).map(_.toByte), count(1)))
+      case "packbits_order"       => np.packbits(flags(a(0)), tag.takeWhile(_ != '_')).map(_ & 0xffL)
+      case "unpackbits_order"     => fromFlags(np.unpackbits(a(0).map(_.toByte), tag.takeWhile(_ != '_')))
+      case "unpackbits_rows"      =>
+        val rows = a(0).map(_.toByte).grouped(a(1)(1).toInt).toArray
+        fromFlags(np.unpackbits_rows(rows, tag.takeWhile(_ != '_')).flatten)
       case "bitwise_count"        => fromPlaces(np.bitwise_count(a(0)))
       case "take_along_axis"      =>
         val m       = Mat.create(f(0), a(1)(0).toInt, a(1)(1).toInt)

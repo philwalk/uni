@@ -58,7 +58,7 @@ Both twins (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
 - `extension()` and `parent()` keep their Scala-mirroring signatures.
 
 **`np`: NumPy's functions under NumPy's names**, on `Array[Double]` (`uni.data.np`) and `&[f64]` (`uni::np`),
-bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 846 reference cases
+bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 1019 reference cases
 (`test-data/numpy-array-parity/numpy-reference.txt`, from `py/gen_numpy_array_reference.py`).
 - Selection: `where` (`where_` in Rust; arrays or single values) `nonzero` `flatnonzero` `concatenate` `roll`
   `take` `delete` `diff` `clip` `sort` `argsort` `argsort_desc` `unique` `lexsort` `searchsorted`.
@@ -66,7 +66,8 @@ bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 846 referenc
   `median` `percentile` `cumsum` `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`.
   Sums are in NumPy's pairwise order, so they are NumPy's bits and can differ from `Mat.sum`'s in the last one.
 - Statistics: `rankdata` (SciPy's five methods) `corrcoef(a, b)` `spearmanr` `median_abs_deviation` `interp`
-  `nan_to_num`, and the incremental `expanding_median` / `expanding_mad`.
+  `nan_to_num`, the incremental `expanding_median` / `expanding_mad`, and `rolling_median` / `rolling_mad` over a
+  trailing window that includes the element.
 - `nanmax` `nanmin`, and `max_initial` / `min_initial` for NumPy's `initial=`. `max_drawdown(steps)` and
   `drawdown(steps, limit)` read the deepest fall of a cumulative sum below its running high in one pass, the same
   bits as `(np.maximum.accumulate(c) - c).max()`; `drawdown_from(steps, start, limit)` includes the path's start and
@@ -74,7 +75,8 @@ bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 846 referenc
   64-bit words.
 - `searchsorted_ord` searches a sorted sequence of any ordered type. `bisect` with both tolerances 0 runs until the
   midpoint stops moving.
-- `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count`;
+- `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count`, with NumPy's `bitorder`
+  (`packbits(bits, "little")` / `packbits_order`) and `unpackbits_rows` for `axis=1` on a byte matrix;
   `take_along_axis` on a matrix.
 - Construction and casts: `array` `zeros` `ones` `full` and the `_like` forms, `arange` `linspace`, `astype` with
   NumPy's dtype names as type aliases (`np.zeros[np.float32](n)` / `np::zeros::<np::float32>(n)`), `tobytes`

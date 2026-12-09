@@ -123,8 +123,10 @@ The Scala twin is `uni.data.np`, same names.
 | `np.corrcoef(a, b)[0, 1]`, `scipy.stats.spearmanr(a, b).statistic` | `corrcoef(a, b)`, `spearmanr(a, b)` |
 | `scipy.stats.median_abs_deviation(x, scale)` | `median_abs_deviation(x, scale)`; `NORMAL_SCALE` for `"normal"` |
 | pandas `x.expanding(min_periods).median()`, the same for the MAD | `expanding_median(x, min_periods)`, `expanding_mad(x, min_periods)` |
+| pandas `x.rolling(window, min_periods).median()`, the same for the MAD (the element included; no NaN skipping) | `rolling_median(x, window, min_periods)`, `rolling_mad(x, window, min_periods)` |
 | `scipy.optimize.bisect(f, a, b)` | `bisect(f, a, b)`, `bisect_with(f, a, b, xtol, rtol, maxiter)`; an `Option`, empty without a sign change |
 | `np.packbits`, `np.unpackbits` (and `count=`), `np.bitwise_count` | `packbits`, `unpackbits`, `unpackbits_n`, `bitwise_count` |
+| `np.packbits(bits, bitorder='little')`, `np.unpackbits(x, bitorder='little')`, `np.unpackbits(m, axis=1, bitorder=...)` | `packbits_order(&bits, "little")`, `unpackbits_order(&bytes, "little")`, `unpackbits_rows(&rows, "little")` (or `np::BitOrder::Little`) |
 | `np.take_along_axis(m, indices, axis)` | `MatD::take_along_axis(&indices, axis)`; `take` for one dimension |
 | `np.array`, `np.zeros(n, dtype=np.float32)`, `np.ones`, `np.full`, `*_like`, `np.arange`, `np.linspace` | `array`, `asarray`, `zeros::<np::float32>(n)`, `ones`, `full`, `zeros_like`, `ones_like`, `full_like`, `arange(n)`, `arange_step(start, stop, step)`, `linspace` |
 | `x.astype(np.int64)`, the dtypes | `astype::<np::int64>(&x)`; `np::float32` `float64` `int8` `int16` `int32` `int64` `uint8` `uint16` `uint32` `uint64` are type aliases |

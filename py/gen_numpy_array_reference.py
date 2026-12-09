@@ -380,6 +380,39 @@ lines.append(" ".join(["arg", "i"] + words("i", a.shape)))
 lines.append(" ".join(["arg", "f"] + words("f", a @ exact)))
 lines.append(" ".join(["out", "t"] + words("f", np.append(solution, norm))))
 
+# bit order and rows of bytes
+for order in ("big", "little"):
+    for n in (1, 8, 9, 37, 64, 130):
+        bits = rng.random(n) < 0.5
+        packed = np.packbits(bits, bitorder=order)
+        case(f"packbits_order#{order}_{n}", [("b", bits)], "i", packed)
+        case(f"unpackbits_order#{order}_{n}", [("i", packed)], "b", np.unpackbits(packed, bitorder=order))
+    for rows, cols in ((1, 1), (3, 2), (4, 8)):
+        m = rng.integers(0, 256, (rows, cols), dtype=np.uint8)
+        case(
+            f"unpackbits_rows#{order}_{rows}x{cols}",
+            [("i", m), ("i", m.shape)],
+            "b",
+            np.unpackbits(m, axis=1, bitorder=order),
+        )
+words64 = rng.integers(0, 2**63, 3, dtype=np.int64).astype(np.uint64)
+case("unpackbits_order#little_words", [("i", words64.view(np.uint8))], "b", [(int(w) >> k) & 1 for w in words64 for k in range(64)])
+
+# trailing windows
+for n, windows in ((1, (1, 3)), (7, (1, 2, 7, 9)), (61, (5, 6, 40)), (300, (48,))):
+    series = [("plain", floats(n)), ("ties", ties(n))]
+    if n > 6:
+        series.append(("nans", with_nans(floats(n), every=17)))
+    for label, x in series:
+        for window in windows:
+            for least in sorted({1, (window + 1) // 2, window}):
+                held = [x[max(0, i - window + 1) : i + 1] for i in range(n)]
+                med = [np.median(h) if len(h) >= least else np.nan for h in held]
+                mad = [stats.median_abs_deviation(h) if len(h) >= least else np.nan for h in held]
+                args = [("f", x), ("i", [window]), ("i", [least])]
+                case(f"rolling_median#{label}{n}_{window}_{least}", args, "f", med)
+                case(f"rolling_mad#{label}{n}_{window}_{least}", args, "f", mad)
+
 # files NumPy wrote, for `load`
 NPZ = OUT.parent / "reference.npz"
 np.savez(

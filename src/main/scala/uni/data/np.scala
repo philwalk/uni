@@ -524,6 +524,47 @@ object np:
     expanding(x, min_periods)(madOfSorted)
 
   /**
+   * One statistic of the `window` elements ending at each `i`, read from them in ascending order; NaN
+   * while they number fewer than `minPeriods` or hold a NaN.
+   */
+  private def rolling(x: Array[Double], window: Int, minPeriods: Int)(read: (Array[Double], Int) => Double): Array[Double] =
+    require(minPeriods >= 1 && minPeriods <= window, s"min_periods $minPeriods must be from 1 to the window $window")
+    val sorted = new Array[Double](math.min(window, x.length))
+    var held   = 0
+    var nans   = 0
+    Array.tabulate(x.length): i =>
+      if i >= window then
+        val gone = x(i - window)
+        if gone.isNaN then nans -= 1
+        else
+          val at = partitionPoint(sorted, held)(java.lang.Double.compare(_, gone) < 0)
+          System.arraycopy(sorted, at + 1, sorted, at, held - at - 1)
+          held -= 1
+      val v = x(i)
+      if v.isNaN then nans += 1
+      else
+        val at = partitionPoint(sorted, held)(java.lang.Double.compare(_, v) <= 0)
+        System.arraycopy(sorted, at, sorted, at + 1, held - at)
+        sorted(at) = v
+        held += 1
+      if nans > 0 || math.min(i + 1, window) < minPeriods then Double.NaN else read(sorted, held)
+
+  /**
+   * pandas `x.rolling(window, min_periods).median()` on data without NaN: the median of the `window`
+   * elements ending at `i`, the element at `i` included, NaN before `min_periods` of them. For the window
+   * before each element, read the result one place earlier. A window that holds a NaN reads NaN.
+   */
+  def rolling_median(x: Array[Double], window: Int, min_periods: Int): Array[Double] =
+    rolling(x, window, min_periods)(medianOfSorted)
+
+  /**
+   * [[median_abs_deviation]] (scale 1) of the `window` elements ending at each `i`, the element at `i`
+   * included, NaN before `min_periods` of them.
+   */
+  def rolling_mad(x: Array[Double], window: Int, min_periods: Int): Array[Double] =
+    rolling(x, window, min_periods)(madOfSorted)
+
+  /**
    * `scipy.optimize.bisect(f, a, b, xtol=xtol, rtol=rtol, maxiter=maxiter)`. `None` if `f(a)` and
    * `f(b)` have the same sign, or the halving has not converged in `maxiter` steps. With both tolerances 0
    * it runs until the midpoint stops moving, the closest double the halving reaches.
@@ -549,13 +590,38 @@ object np:
   def bisect(f: Double => Double, a: Double, b: Double): Option[Double] =
     bisect(f, a, b, 2e-12, 4.0 * math.ulp(1.0), 100)
 
+  /** The bit of its byte that flag `i` of eight takes: the high bit first for `"big"`, the low bit first for `"little"`. */
+  private def bitPlace(bitorder: String): Int => Int =
+    require(bitorder == "big" || bitorder == "little", s"bitorder must be \"big\" or \"little\", got \"$bitorder\"")
+    if bitorder == "big" then i => 7 - i else i => i
+
   /** `np.packbits(bits)`: eight flags a byte, the first in the high bit, the last byte padded with zeros. */
-  def packbits(bits: Array[Boolean]): Array[Byte] =
-    bits.grouped(8).map(_.zipWithIndex.foldLeft(0)((byte, flag) => if flag._1 then byte | (0x80 >> flag._2) else byte).toByte).toArray
+  def packbits(bits: Array[Boolean]): Array[Byte] = packbits(bits, "big")
+
+  /**
+   * `np.packbits(bits, bitorder=bitorder)`: eight flags a byte, the first in the high bit (`"big"`) or the low bit
+   * (`"little"`), the last byte padded with zeros.
+   */
+  def packbits(bits: Array[Boolean], bitorder: String): Array[Byte] =
+    val place = bitPlace(bitorder)
+    bits.grouped(8).map(_.zipWithIndex.foldLeft(0)((byte, flag) => if flag._1 then byte | (1 << place(flag._2)) else byte).toByte).toArray
 
   /** `np.unpackbits(bytes)`: eight flags from each byte, high bit first. */
-  def unpackbits(bytes: Array[Byte]): Array[Boolean] =
-    bytes.flatMap(byte => Array.tabulate(8)(i => (byte & (0x80 >> i)) != 0))
+  def unpackbits(bytes: Array[Byte]): Array[Boolean] = unpackbits(bytes, "big")
+
+  /**
+   * `np.unpackbits(bytes, bitorder=bitorder)`: eight flags from each byte, high bit first (`"big"`) or low bit first
+   * (`"little"`). Low bit first on the bytes of 64-bit words gives flag `k` from bit `k % 64` of word `k / 64`.
+   */
+  def unpackbits(bytes: Array[Byte], bitorder: String): Array[Boolean] =
+    val place = bitPlace(bitorder)
+    bytes.flatMap(byte => Array.tabulate(8)(i => ((byte >> place(i)) & 1) != 0))
+
+  /**
+   * `np.unpackbits(m, axis=1, bitorder=bitorder)`: the flags of each row of a byte matrix, one row of flags for each
+   * row of bytes.
+   */
+  def unpackbits_rows(rows: Array[Array[Byte]], bitorder: String): Array[Array[Boolean]] = rows.map(unpackbits(_, bitorder))
 
   /** `np.unpackbits(bytes, count=count)`: the first `count` flags, padded with `false`. */
   def unpackbits(bytes: Array[Byte], count: Int): Array[Boolean] = unpackbits(bytes).take(count).padTo(count, false)
@@ -1034,7 +1100,7 @@ object np:
     val descr = headerValue(header, "'descr'").filterNot(_ == '\'')
     if descr.startsWith(">") then throw invalid(s"big-endian arrays ($descr) are not read")
     buffer.position(start + length)
-    val (width, read): (Int, () => Double) = descr.dropWhile(c => c == '<' || c == '|' || c == '=') match
+    val reader: (Int, () => Double) = descr.dropWhile(c => c == '<' || c == '|' || c == '=') match
       case "f8"        => (8, () => buffer.getDouble)
       case "f4"        => (4, () => buffer.getFloat.toDouble)
       case "i8"        => (8, () => buffer.getLong.toDouble)
@@ -1046,7 +1112,8 @@ object np:
       case "i1"        => (1, () => buffer.get.toDouble)
       case "u1" | "b1" => (1, () => (buffer.get & 0xff).toDouble)
       case other       => throw invalid(s"arrays of NumPy type $other are not read")
-    val count = shape.product
+    val (width, read) = reader
+    val count         = shape.product
     if buffer.remaining != count * width then throw invalid(s"${buffer.remaining / width} elements for a shape of ${shape.mkString("(", ", ", ")")}")
     NpArray(shape, Array.fill(count)(read()))
 
