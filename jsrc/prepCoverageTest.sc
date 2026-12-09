@@ -163,7 +163,7 @@ object PrepCoverageTest:
 
   def openReport(): Unit =
     import java.awt.Desktop
-    val report = "target/scala-3.8.4/jacoco/report/html/index.html".asPath
+    val report = "target/scala-3.9.0/jacoco/report/html/index.html".asPath
     if report.exists then
       println(s"Opening report: ${report.posx}")
       if Desktop.isDesktopSupported && Desktop.getDesktop.isSupported(Desktop.Action.BROWSE) then

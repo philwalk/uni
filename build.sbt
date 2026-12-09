@@ -1,4 +1,4 @@
-lazy val scala3 = "3.8.4"
+lazy val scala3 = "3.9.0"
 lazy val scalaVer = scala3
 
 lazy val supportedScalaVersions = List(scala3)
