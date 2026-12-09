@@ -7016,6 +7016,38 @@ impl Path {
         self.tail_sessions_keeping(sessions, true)
     }
 
+    /// The path's scalar summaries with every series empty: what a cut that keeps only the series
+    /// its reader takes is built on.
+    fn hollow(&self) -> Path {
+        self.tail_sessions_keeping(0, false)
+    }
+
+    /// `tail_sessions` for the bar rows' reader (`bar_rows_of_path`): the price, its kept returns,
+    /// the bars, the volume and the open, every other series empty.
+    fn bar_window(&self, sessions: usize) -> Path {
+        let m = sessions.min(self.price.len());
+        let cut = |v: &[f64]| v[v.len() - m.min(v.len())..].to_vec();
+        Path {
+            price: cut(&self.price),
+            price_lr: self.lr_window(self.price.len() - m, m),
+            log_hi: cut(&self.log_hi),
+            log_lo: cut(&self.log_lo),
+            log_volume: cut(&self.log_volume),
+            log_open: cut(&self.log_open),
+            ..self.hollow()
+        }
+    }
+
+    /// `tail` for the macro panel's reader (`macro_path_read`): the price and the panel alone.
+    fn macro_window(&self, years: usize) -> Path {
+        let m = (years * DAYS_PER_YEAR).min(self.price.len());
+        Path {
+            price: self.price[self.price.len() - m..].to_vec(),
+            macro_panel: self.macro_panel.as_ref().map(|p| p.tail(m)),
+            ..self.hollow()
+        }
+    }
+
     /// `tail_sessions`, with the channels, the basket, the sectors and the macro panels left
     /// empty unless `channels`: the cut for a reader of the price, the bonds, the rates and the
     /// real side, which those series are most of the bytes of.
@@ -11383,6 +11415,8 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         // carries it whole -- the repricing is of expected inflation and the premium, the record's
         // breakeven moving with the equity and its real yield against it -- so the real yield and
         // the TIPS leg do not.
+        // the pressure's damping of the term premium's drive and of the easing, once
+        let press_e = exp_det(-press.max(0.0) / 0.005);
         if term_on {
             let r_prev = if i >= 2 {
                 ln_det(px[i - 1] / px[i - 2])
@@ -11395,7 +11429,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             } else {
                 r_prev
             };
-            fq += -TERM_REVERT * fq * dt + w.yield_beta * exp_det(-press.max(0.0) / 0.005) * drive;
+            fq += -TERM_REVERT * fq * dt + w.yield_beta * press_e * drive;
         }
         // the ten-year breakeven: the expectation at its anchoring (`exp_anchor`), plus the
         // premium where it is on and the beta's state; the yield below carries the estimates whole
@@ -11425,7 +11459,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         // suppresses the easing, which is what ties policy's hands in 2022-like regimes; a
         // deflation regime (pressure below zero) suppresses nothing, rather than easing without
         // bound.
-        let acc_want = w.easing * eq_m.stress_idx * exp_det(-press.max(0.0) / 0.005);
+        let acc_want = w.easing * eq_m.stress_idx * press_e;
         acc = if acc_want > acc {
             acc + EASE_IN_SPEED * (acc_want - acc) * dt
         } else {
@@ -11666,6 +11700,8 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         } else {
             log_vol = w.vol_persist * log_vol + w.vol_of_vol * rng.randn();
         }
+        // the session's vol state, once: every reader below takes this value
+        let vol_e = exp_det(log_vol - vol_norm);
         // TRANSIENT, deliberately: the kick multiplies THIS session's diffusive noise and never
         // enters `log_vol` — fed into the 0.99-persistent state it self-excites (log-vol responds
         // per session while the normalising `scale` EWMA lags ~140, so every expansion reads as
@@ -11699,7 +11735,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         } else {
             exp_det(asym_g - asym_norm)
         };
-        let d_noise = news_damp * sigma_n * exp_det(log_vol - vol_norm) * z_body * asym_m * mix;
+        let d_noise = news_damp * sigma_n * vol_e * z_body * asym_m * mix;
         let d_noise = if w.day_after > 0.0 {
             d_noise * exp_det(-w.day_after * (z_prev.abs() - DAY_AFTER_MEAN))
         } else {
@@ -11711,8 +11747,14 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         } else {
             1.0
         };
+        // the kick's multiplier, read before this session's update, once for its readers below
+        let lev_e = if w.leverage > 0.0 {
+            exp_det(w.leverage * kick_s)
+        } else {
+            1.0
+        };
         let d_noise = if w.leverage > 0.0 {
-            d_noise * exp_det(w.leverage * kick_s)
+            d_noise * lev_e
         } else {
             d_noise
         };
@@ -11798,11 +11840,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             vp.drawdown_vol = w.drawdown_vol * gap_in;
             vp.asym = ln_det(asym_m);
             vp.regime = ln_det(regime_m);
-            let lev_mult = if w.leverage > 0.0 {
-                exp_det(w.leverage * kick_s)
-            } else {
-                1.0
-            };
+            let lev_mult = if w.leverage > 0.0 { lev_e } else { 1.0 };
             let jv_mult = if w.jump_var > 0.0 {
                 (1.0 - w.jump_var).sqrt()
             } else {
@@ -11810,7 +11848,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             };
             let sd_pre = news_damp
                 * sigma_n
-                * exp_det(log_vol - vol_norm)
+                * vol_e
                 * lev_mult
                 * jv_mult
                 * asym_m
@@ -11909,11 +11947,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             || w.jump_resp > 0.0
             || w.decline_vol > 0.0
         {
-            let lev_mult = if w.leverage > 0.0 {
-                exp_det(w.leverage * kick_s)
-            } else {
-                1.0
-            };
+            let lev_mult = if w.leverage > 0.0 { lev_e } else { 1.0 };
             let jv_mult = if w.jump_var > 0.0 {
                 (1.0 - w.jump_var).sqrt()
             } else {
@@ -11921,7 +11955,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             };
             news_damp
                 * sigma_n
-                * exp_det(log_vol - vol_norm)
+                * vol_e
                 * lev_mult
                 * jv_mult
                 * asym_m
@@ -11952,7 +11986,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             vp.noise = d_noise;
             d_noise
         } else {
-            let vol_mult = exp_det(log_vol - vol_norm);
+            let vol_mult = vol_e;
             let lam_j = if w.jump_resp > 0.0 {
                 exp_det(w.jump_resp * vol_resp_s)
             } else {
@@ -12050,14 +12084,10 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             // conditional diffusion sd (the session sigma's factors x the spiral's amplification)
             // over its four-year rms
             let cyc_m = if w.cycle_vol > 0.0 {
-                let lev_m = if w.leverage > 0.0 {
-                    exp_det(w.leverage * kick_s)
-                } else {
-                    1.0
-                };
+                let lev_m = if w.leverage > 0.0 { lev_e } else { 1.0 };
                 let sd_now = news_damp
                     * sigma_n
-                    * exp_det(log_vol - vol_norm)
+                    * vol_e
                     * lev_m
                     * asym_m
                     * vol_resp_m
@@ -12541,7 +12571,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             // world carrying its long-lag clustering in the channel gave the satellite none of it,
             // and the satellite's clustering-20 ratio left its band on every seed. The branch
             // keeps a channel-off world bit-identical: sqrt(x * x) is not always x.
-            let vs = exp_det(log_vol - vol_norm);
+            let vs = vol_e;
             let st = if w.slow_share > 0.0 {
                 (vs * mix * vs * mix + slow_var).sqrt()
             } else {
@@ -12556,7 +12586,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             } else {
                 jump_now * eq_m.last_liq - news_j
             };
-            let vb = exp_det(log_vol - vol_norm) * vol_resp_m * regime_m * mix;
+            let vb = vol_e * vol_resp_m * regime_m * mix;
             ch.vol_state[i] = (vb * vb + slow_var).sqrt();
             ch.amp[i] = eq_m.last_liq * w.depth / 12.0;
         }
@@ -12571,7 +12601,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             // PLUS the slow channel's variance: a member that misses a real vol component reads
             // CALM while returns are turbulent, which drops the variance risk premium out of its
             // band — measured, two macro rows fail without it.
-            let vb = exp_det(log_vol - vol_norm) * vol_resp_m * regime_m * mix;
+            let vb = vol_e * vol_resp_m * regime_m * mix;
             mc.vol_state[i] = (vb * vb + slow_var).sqrt();
             mc.amp[i] = eq_m.last_liq * w.depth / 12.0;
             mc.acc[i] = acc;
@@ -18616,6 +18646,7 @@ pub fn sat_rows_of(price: &[f64], sat: &[f64]) -> [f64; 13] {
     ]
 }
 
+#[cfg(test)]
 fn sat_stats(sims: &[Path], years: usize) -> Option<SatStats> {
     if sims.is_empty() || sims[0].sat.is_empty() {
         return None;
@@ -18625,8 +18656,13 @@ fn sat_stats(sims: &[Path], years: usize) -> Option<SatStats> {
     // a channel-emitting world's `measure` once the rest ran in parallel.
     let per: Vec<[f64; 13]> = sims.par_iter().map(sat_rows_of_path).collect();
     let _ = years;
+    Some(sat_stats_from(&per))
+}
+
+/// `sat_stats` from the paths' own rows (`sat_rows_of_path`), in path order.
+fn sat_stats_from(per: &[[f64; 13]]) -> SatStats {
     let med_of = |k: usize| med(&per.iter().map(|p| p[k]).collect::<Vec<f64>>());
-    Some(SatStats {
+    SatStats {
         rel_trend: [med_of(0), med_of(1), med_of(2)],
         corr: med_of(3),
         abs_corr: med_of(4),
@@ -18642,7 +18678,7 @@ fn sat_stats(sims: &[Path], years: usize) -> Option<SatStats> {
             .map(|p| p[12])
             .filter(|x| x.is_finite())
             .collect::<Vec<f64>>()),
-    })
+    }
 }
 
 /// THE BASKET's readings against a client's ruler (`BasketRuler`), medians across paths, each path
@@ -20124,8 +20160,12 @@ pub fn sector_rows_of_path(p: &Path) -> [f64; 13] {
 /// The sector rows of a panel, as `sector_rows_of_path` reads a history.
 #[must_use]
 pub fn sector_rows_of_panel(p: &SectorPanel) -> [f64; 13] {
-    let s = sector_stats_of_panel(p);
-    let f = sector_rows_of_stats(&s);
+    sector_rows_with(p, &sector_stats_of_panel(p))
+}
+
+/// `sector_rows_of_panel` beside the panel's readings `s` (`sector_stats_of_panel`).
+fn sector_rows_with(p: &SectorPanel, s: &[f64; 10]) -> [f64; 13] {
+    let f = sector_rows_of_stats(s);
     let (l, _) = sector_long_rows(p);
     [
         f[0],
@@ -20156,11 +20196,40 @@ fn sector_rows_of_stats(s: &[f64; 10]) -> [f64; 7] {
     ]
 }
 
-fn sector_stats(sims: &[Path]) -> Option<SectorStats> {
-    if sims.is_empty() || sims[0].sectors.is_empty() {
+/// One path's sector readings off one panel: `sector_path_stats` and `sector_rows_of_path`;
+/// `None` when no sector channel ran.
+fn sector_read_of(s: &Path) -> Option<([f64; 10], [f64; 13])> {
+    if s.sectors.is_empty() {
         return None;
     }
-    let per: Vec<[f64; 10]> = sims.par_iter().map(sector_path_stats).collect();
+    let p = sector_panel_of(s);
+    let st = sector_stats_of_panel(&p);
+    let rows = sector_rows_with(&p, &st);
+    Some((st, rows))
+}
+
+/// A channel's readings the paths kept (`PathRead`), in path order: `None` off the full read, with
+/// no path, or where a path has none.
+fn kept<T>(
+    per: &[PathRead],
+    nd: PathNeeds,
+    get: impl Fn(&PathRead) -> Option<T>,
+) -> Option<Vec<T>> {
+    if !nd.rest || per.is_empty() {
+        return None;
+    }
+    per.iter().map(get).collect()
+}
+
+/// The sector readings' medians over the paths' own (`PathRead::sector`).
+fn sector_stats(reads: &[PathRead]) -> Option<SectorStats> {
+    if reads.first().is_none_or(|r| r.sector.is_none()) {
+        return None;
+    }
+    let per: Vec<[f64; 10]> = reads
+        .iter()
+        .map(|r| r.sector.map_or([f64::NAN; 10], |x| x.0))
+        .collect();
     let col = |k: usize| med(&per.iter().map(|x| x[k]).collect::<Vec<f64>>());
     Some(SectorStats {
         momentum: col(0),
@@ -20194,38 +20263,43 @@ fn open_stats(sims: &[Path]) -> Option<OpenStats> {
     // THE PATHS ACROSS CORES, gathered in path order. Each path's reading is a pure function of
     // that path, so no median moves; sequential, these channel statistics were three quarters of
     // a channel-emitting world's `measure` once the rest ran in parallel.
-    let per: Vec<(f64, f64, f64)> = sims
-        .par_iter()
-        .map(|s| {
-            let lp: Vec<f64> = s.price.iter().map(|&v| ln_strict(v)).collect();
-            let n = lp.len() - 1;
-            let o: Vec<f64> = (0..n).map(|t| s.log_open[t + 1] - lp[t]).collect();
-            let r: Vec<f64> = (0..n).map(|t| lp[t + 1] - lp[t]).collect();
-            let sv = |x: &[f64]| -> f64 {
-                let m = x.iter().sum::<f64>() / x.len() as f64;
-                x.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / (x.len() - 1) as f64
-            };
-            let reg_share = |idx: &[usize]| -> f64 {
-                let mut so = 0.0f64;
-                let mut sr = 0.0f64;
-                for &t in idx {
-                    so += o[t] * r[t];
-                    sr += r[t] * r[t];
-                }
-                if sr > 0.0 { so / sr } else { f64::NAN }
-            };
-            let mut order: Vec<usize> = (0..n).collect();
-            order.sort_by(|&a, &b| r[a].partial_cmp(&r[b]).unwrap_or(std::cmp::Ordering::Equal));
-            let worst = &order[..1.max(n / 100)];
-            let all: Vec<usize> = (0..n).collect();
-            (sv(&o) / sv(&r), reg_share(worst), reg_share(&all))
-        })
-        .collect();
-    Some(OpenStats {
+    let per: Vec<(f64, f64, f64)> = sims.par_iter().map(open_path_of).collect();
+    Some(open_stats_from(&per))
+}
+
+/// One path's open readings, `open_stats`' per-path triple.
+fn open_path_of(s: &Path) -> (f64, f64, f64) {
+    let lp: Vec<f64> = s.price.iter().map(|&v| ln_strict(v)).collect();
+    let n = lp.len() - 1;
+    let o: Vec<f64> = (0..n).map(|t| s.log_open[t + 1] - lp[t]).collect();
+    let r: Vec<f64> = (0..n).map(|t| lp[t + 1] - lp[t]).collect();
+    let sv = |x: &[f64]| -> f64 {
+        let m = x.iter().sum::<f64>() / x.len() as f64;
+        x.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / (x.len() - 1) as f64
+    };
+    let reg_share = |idx: &[usize]| -> f64 {
+        let mut so = 0.0f64;
+        let mut sr = 0.0f64;
+        for &t in idx {
+            so += o[t] * r[t];
+            sr += r[t] * r[t];
+        }
+        if sr > 0.0 { so / sr } else { f64::NAN }
+    };
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| r[a].partial_cmp(&r[b]).unwrap_or(std::cmp::Ordering::Equal));
+    let worst = &order[..1.max(n / 100)];
+    let all: Vec<usize> = (0..n).collect();
+    (sv(&o) / sv(&r), reg_share(worst), reg_share(&all))
+}
+
+/// `open_stats` from the paths' own readings (`open_path_of`), in path order.
+fn open_stats_from(per: &[(f64, f64, f64)]) -> OpenStats {
+    OpenStats {
         overnight_share: med(&per.iter().map(|p| p.0).collect::<Vec<f64>>()),
         worst_gap_share: med(&per.iter().map(|p| p.1).collect::<Vec<f64>>()),
         all_gap_share: med(&per.iter().map(|p| p.2).collect::<Vec<f64>>()),
-    })
+    }
 }
 
 /// One macro member's readings on the ruler's statistics (`macro-2026-09-06.tsv`): the level's
@@ -20802,19 +20876,6 @@ fn macro_path_read(s: &Path) -> Option<MacroPathRead> {
     })
 }
 
-fn macro_stats(sims: &[Path]) -> Option<MacroStats> {
-    // across cores, in path order: each read is a pure function of its own path
-    let per: Vec<MacroPathRead> = sims
-        .par_iter()
-        .map(macro_path_read)
-        .collect::<Option<_>>()?;
-    let sibling = sims
-        .first()
-        .and_then(|s| s.macro_panel.as_ref())
-        .is_some_and(|m| m.sibling);
-    macro_stats_from(&per, sibling)
-}
-
 /// The panel's statistics from its paths' readings, in path order; `sibling` says the panel is a
 /// sibling path's (`-macronull 1`).
 fn macro_stats_from(per: &[MacroPathRead], sibling: bool) -> Option<MacroStats> {
@@ -21005,6 +21066,17 @@ pub fn detrended_log_volume(v: &[f64]) -> Vec<f64> {
     out
 }
 
+/// One path's bar readings, what `bar_stats` takes its medians of.
+#[derive(Clone, Copy)]
+struct BarPath {
+    range_over_ccvol: f64,
+    range_acf1: f64,
+    /// when both return signs occur
+    downup: Option<f64>,
+    /// (sd, corr with the range) when the volume channel ran
+    volume: Option<(f64, f64)>,
+}
+
 fn bar_stats(sims: &[Path]) -> Option<BarStats> {
     if sims.is_empty() || sims[0].log_hi.is_empty() {
         return None;
@@ -21012,56 +21084,54 @@ fn bar_stats(sims: &[Path]) -> Option<BarStats> {
     // THE PATHS ACROSS CORES, gathered in path order. Each path's reading is a pure function of
     // that path, so no median moves; sequential, these channel statistics were three quarters of
     // a channel-emitting world's `measure` once the rest ran in parallel.
-    struct BarPath {
-        range_over_ccvol: f64,
-        range_acf1: f64,
-        downup: Option<f64>,        // when both return signs occur
-        volume: Option<(f64, f64)>, // (sd, corr with the range) when the volume channel ran
-    }
-    let per: Vec<BarPath> = sims
-        .par_iter()
-        .map(|s| {
-            let r = s.price_returns();
-            let x: Vec<f64> = (0..s.log_hi.len())
-                .map(|i| s.log_hi[i] - s.log_lo[i])
-                .collect();
-            let mx = x.iter().sum::<f64>() / x.len() as f64;
-            let mr = r.iter().sum::<f64>() / r.len() as f64;
-            let sr = (r.iter().map(|v| (v - mr) * (v - mr)).sum::<f64>() / r.len() as f64).sqrt();
-            // The bar's return is measured over the SAME window the bar spans (open = prior close),
-            // so the sign that conditions the range is `r` shifted by one: bar i spans price i-1..i.
-            let dn: Vec<f64> = (1..x.len())
-                .filter(|&i| r[i - 1] < 0.0)
-                .map(|i| x[i])
-                .collect();
-            let up: Vec<f64> = (1..x.len())
-                .filter(|&i| r[i - 1] > 0.0)
-                .map(|i| x[i])
-                .collect();
-            let downup = (!dn.is_empty() && !up.is_empty()).then(|| {
-                let md = dn.iter().sum::<f64>() / dn.len() as f64;
-                let mu = up.iter().sum::<f64>() / up.len() as f64;
-                md / mu
-            });
-            let volume = (s.log_volume.len() > VOLUME_MEDIAN_WINDOW).then(|| {
-                // the record's convention: ln volume less its trailing 252-session median, the
-                // first 251 sessions dropped (`detrended_log_volume`), the range on the same
-                // sessions
-                let v = detrended_log_volume(&s.log_volume);
-                let mv = v.iter().sum::<f64>() / v.len() as f64;
-                let sd =
-                    (v.iter().map(|u| (u - mv) * (u - mv)).sum::<f64>() / v.len() as f64).sqrt();
-                (sd, pearson(&v, &x[x.len() - v.len()..]))
-            });
-            BarPath {
-                range_over_ccvol: mx / sr,
-                range_acf1: pearson(&x[..x.len() - 1], &x[1..]),
-                downup,
-                volume,
-            }
-        })
+    let per: Vec<BarPath> = sims.par_iter().map(bar_path_of).collect();
+    Some(bar_stats_from(&per))
+}
+
+/// One path's bar readings (`BarPath`).
+fn bar_path_of(s: &Path) -> BarPath {
+    let r = s.price_returns();
+    let x: Vec<f64> = (0..s.log_hi.len())
+        .map(|i| s.log_hi[i] - s.log_lo[i])
         .collect();
-    Some(BarStats {
+    let mx = x.iter().sum::<f64>() / x.len() as f64;
+    let mr = r.iter().sum::<f64>() / r.len() as f64;
+    let sr = (r.iter().map(|v| (v - mr) * (v - mr)).sum::<f64>() / r.len() as f64).sqrt();
+    // The bar's return is measured over the SAME window the bar spans (open = prior close),
+    // so the sign that conditions the range is `r` shifted by one: bar i spans price i-1..i.
+    let dn: Vec<f64> = (1..x.len())
+        .filter(|&i| r[i - 1] < 0.0)
+        .map(|i| x[i])
+        .collect();
+    let up: Vec<f64> = (1..x.len())
+        .filter(|&i| r[i - 1] > 0.0)
+        .map(|i| x[i])
+        .collect();
+    let downup = (!dn.is_empty() && !up.is_empty()).then(|| {
+        let md = dn.iter().sum::<f64>() / dn.len() as f64;
+        let mu = up.iter().sum::<f64>() / up.len() as f64;
+        md / mu
+    });
+    let volume = (s.log_volume.len() > VOLUME_MEDIAN_WINDOW).then(|| {
+        // the record's convention: ln volume less its trailing 252-session median, the
+        // first 251 sessions dropped (`detrended_log_volume`), the range on the same
+        // sessions
+        let v = detrended_log_volume(&s.log_volume);
+        let mv = v.iter().sum::<f64>() / v.len() as f64;
+        let sd = (v.iter().map(|u| (u - mv) * (u - mv)).sum::<f64>() / v.len() as f64).sqrt();
+        (sd, pearson(&v, &x[x.len() - v.len()..]))
+    });
+    BarPath {
+        range_over_ccvol: mx / sr,
+        range_acf1: pearson(&x[..x.len() - 1], &x[1..]),
+        downup,
+        volume,
+    }
+}
+
+/// `bar_stats` from the paths' own readings (`bar_path_of`), in path order.
+fn bar_stats_from(per: &[BarPath]) -> BarStats {
+    BarStats {
         range_over_ccvol: med(&per.iter().map(|p| p.range_over_ccvol).collect::<Vec<f64>>()),
         range_acf1: med(&per.iter().map(|p| p.range_acf1).collect::<Vec<f64>>()),
         range_downup: med(&per.iter().filter_map(|p| p.downup).collect::<Vec<f64>>()),
@@ -21073,7 +21143,7 @@ fn bar_stats(sims: &[Path]) -> Option<BarStats> {
             .iter()
             .filter_map(|p| p.volume.map(|v| v.1))
             .collect::<Vec<f64>>()),
-    })
+    }
 }
 
 /// The bar rows a history is placed on (`bar_rows_of_path`), in the gate's names.
@@ -21112,6 +21182,14 @@ pub fn bar_rows_of_path(p: &Path) -> [f64; 6] {
 /// measured only 4.5 times faster than one path at a time. Every field is the expression `measure`
 /// computed per path, so no median moves.
 struct PathRead {
+    /// the sector channel's readings (`sector_read_of`), `None` off the full read or without legs
+    sector: Option<([f64; 10], [f64; 13])>,
+    /// the satellite's, the bars', the open's and the macro panel's readings of the path, each
+    /// `None` off the full read or where its channel did not run
+    sat: Option<[f64; 13]>,
+    bars: Option<BarPath>,
+    open: Option<(f64, f64, f64)>,
+    macro_read: Option<MacroPathRead>,
     episodes: Vec<Episode>,
     dd_eq: (f64, f64, f64),
     dd_bd: (f64, f64, f64),
@@ -21553,6 +21631,11 @@ fn path_read(s: &Path, years: usize, nd: PathNeeds) -> PathRead {
         ([f64::NAN; 4], [f64::NAN; 3])
     };
     PathRead {
+        sector: if rest { sector_read_of(s) } else { None },
+        sat: (rest && !s.sat.is_empty()).then(|| sat_rows_of_path(s)),
+        bars: (rest && !s.log_hi.is_empty()).then(|| bar_path_of(s)),
+        open: (rest && !s.log_open.is_empty()).then(|| open_path_of(s)),
+        macro_read: if rest { macro_path_read(s) } else { None },
         real_rows,
         real_reported,
         dd_eq: if eq { depth_shares(&s.price) } else { nan3 },
@@ -21934,17 +22017,19 @@ fn stats_of_reads(sims: &[Path], per: &[PathRead], years: usize, nd: PathNeeds) 
         ep_per_path: eps.len() as f64 / n_sims,
         // the derived channels' readings belong to the full read: no banded row reads one, and a
         // record horizon's cut drops the channels anyway
-        sat: if nd.rest {
-            sat_stats(sims, years)
-        } else {
-            None
-        },
-        bars: if nd.rest { bar_stats(sims) } else { None },
-        open: if nd.rest { open_stats(sims) } else { None },
+        sat: kept(per, nd, |r| r.sat).map(|v| sat_stats_from(&v)),
+        bars: kept(per, nd, |r| r.bars).map(|v| bar_stats_from(&v)),
+        open: kept(per, nd, |r| r.open).map(|v| open_stats_from(&v)),
         // read only against a ruler, under its coverage: `measure_for`
         basket: None,
-        sector: if nd.rest { sector_stats(sims) } else { None },
-        macro_panel: if nd.rest { macro_stats(sims) } else { None },
+        sector: if nd.rest { sector_stats(per) } else { None },
+        macro_panel: kept(per, nd, |r| r.macro_read.clone()).and_then(|v| {
+            let sibling = sims
+                .first()
+                .and_then(|s| s.macro_panel.as_ref())
+                .is_some_and(|m| m.sibling);
+            macro_stats_from(&v, sibling)
+        }),
         div_yield_mean: med_by(|p| p.div_yield),
         depth_med: med(&depths),
         worst_depth: if depths.is_empty() {
@@ -26959,7 +27044,7 @@ pub fn eq_depth_record_index(a: Anchors, rung: f64) -> f64 {
 /// hazard NaN where the history has no 20% episode (or the member never fires).
 #[must_use]
 pub fn macro_history_read(p: &Path, years: usize) -> [f64; 10] {
-    let c = p.tail(years);
+    let c = p.macro_window(years);
     let Some(r) = macro_path_read(&c) else {
         return [f64::NAN; 10];
     };
@@ -27107,7 +27192,7 @@ pub fn history_rows_reading(
     let mut records = HistoryRecords::new();
     fit_row_histories(a, st, sims, years, hr, own, (&mut lines, &mut records));
     macro_row_histories(a, sims, &mut lines, &mut records);
-    channel_row_histories(a, sims, years, &mut lines, &mut records);
+    channel_row_histories(a, sims, years, own, &mut lines, &mut records);
     lines
         .into_iter()
         .map(|(name, (horizon, reads))| HistoryRow {
@@ -27336,6 +27421,7 @@ fn channel_row_histories(
     a: Anchors,
     sims: &[Path],
     years: usize,
+    own: Option<&PathReads>,
     lines: &mut HistoryLines,
     records: &mut HistoryRecords,
 ) {
@@ -27347,7 +27433,7 @@ fn channel_row_histories(
     };
     let bar_reads: Vec<[f64; 6]> = sims
         .par_iter()
-        .map(|p| bar_rows_of_path(&p.tail_sessions(bar_sessions)))
+        .map(|p| bar_rows_of_path(&p.bar_window(bar_sessions)))
         .collect();
     for (j, name) in BAR_ROWS.iter().enumerate() {
         let xs: Vec<f64> = bar_reads.iter().map(|v| v[j]).collect();
@@ -27356,7 +27442,15 @@ fn channel_row_histories(
             records.insert(name, bar_records[j]);
         }
     }
-    let sector_reads: Vec<[f64; 13]> = sims.par_iter().map(sector_rows_of_path).collect();
+    // the sectors are read whole, so the kept readings of these paths are the rows
+    let sector_reads: Vec<[f64; 13]> = match own.filter(|r| r.per.len() == sims.len()) {
+        Some(r) => r
+            .per
+            .iter()
+            .map(|rd| rd.sector.map_or([f64::NAN; 13], |x| x.1))
+            .collect(),
+        None => sims.par_iter().map(sector_rows_of_path).collect(),
+    };
     for (j, name) in SECTOR_ROWS.iter().enumerate() {
         let xs: Vec<f64> = sector_reads.iter().map(|v| v[j]).collect();
         if xs.iter().any(|x| x.is_finite()) {
@@ -27372,7 +27466,18 @@ fn channel_row_histories(
     if sims.iter().any(|p| !p.sat.is_empty()) {
         let sat_reads: Vec<[f64; 13]> = sims
             .par_iter()
-            .map(|p| sat_rows_of_path(&p.tail_sessions(SAT_SESSIONS)))
+            .map(|p| {
+                // the price and the satellite over the record's window, read in place
+                let m = SAT_SESSIONS.min(p.price.len());
+                if p.sat.is_empty() {
+                    [f64::NAN; 13]
+                } else {
+                    sat_rows_of(
+                        &p.price[p.price.len() - m..],
+                        &p.sat[p.sat.len() - m.min(p.sat.len())..],
+                    )
+                }
+            })
             .collect();
         for (j, name) in SATELLITE_ROWS.iter().enumerate() {
             let xs: Vec<f64> = sat_reads.iter().map(|v| v[j]).collect();
