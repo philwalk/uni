@@ -31,6 +31,7 @@ object NpBench:
   val Warmup  = 5
   val Iters   = 30
   val WarmupMs = 300.0
+  val WarmupCalls = 30000
 
   /** The functions benchmarked, in display order. */
   val names: Vector[String] = Vector(
@@ -45,7 +46,8 @@ object NpBench:
   /** Row labels in display order: every function at the small size, then at the large. */
   val labels: Vector[String] = for tag <- Vector("1k", "1m"); name <- names yield s"np.$name/$tag"
 
-  /** Minimum wall time of one call, in ms, after the warm-up rounds and at least `WarmupMs` of calls for the JIT. */
+  /** Minimum wall time of one call, in ms, after the warm-up rounds, at least `WarmupMs` of calls and, at the small
+   *  size, `WarmupCalls` of them: the JIT optimizes a method by how often it has run. */
   private def minMs(small: Boolean)(op: () => Any): Double =
     val calls = if small then Calls else 1
     def round(): Double =
@@ -55,7 +57,7 @@ object NpBench:
       (System.nanoTime() - t0) / 1e6 / calls
     @annotation.tailrec
     def warm(rounds: Int, spent: Double): Unit =
-      if rounds < Warmup || spent < WarmupMs then warm(rounds + 1, spent + round() * calls)
+      if rounds < Warmup || spent < WarmupMs || (small && rounds * calls < WarmupCalls) then warm(rounds + 1, spent + round() * calls)
     warm(0, 0.0)
     Iterator.fill(if small then Batches else Iters)(round()).min
 

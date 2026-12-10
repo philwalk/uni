@@ -296,6 +296,20 @@ class NpSuite extends FunSuite:
     assertEquals(np.argsort(withNaN).toVector, Vector(2, 0, 1, 3))
     assertEquals(np.lexsort(Array(3.0, 1.0, 2.0, 1.0), Array(0.0, 1.0, 0.0, 1.0)).toVector, Vector(2, 0, 1, 3))
 
+  test("a short array sorts as Double.compare orders it"):
+    val rng     = NumPyRNG(31L)
+    val plain   = (a: Array[Double]) => bits(a.sortWith((p, q) => java.lang.Double.compare(p, q) < 0))
+    val normal  = Array.fill(1000)(rng.randn())
+    val crowded = Array.fill(3000)(1.0e9 + rng.randn() * 1.0e-3) ++ Array(-1.0e300, 1.0e300)
+    val mixed   = normal.take(500) ++ Array(0.0, -0.0, Double.PositiveInfinity, Double.NegativeInfinity, 0.0, -0.0)
+    val tied    = Array.fill(2000)(math.rint(rng.randn() * 3.0))
+    val same    = Array.fill(100)(2.5)
+    val withNaN = normal.take(200) ++ Array(Double.NaN, -Double.NaN)
+    Seq(normal, crowded, mixed, tied, same, withNaN, normal.take(48), normal.take(8191), normal.map(-_).sorted).foreach: a =>
+      assertEquals(bits(np.sort(a)), plain(a))
+    val long = Array.fill(8191)(rng.uniform(-1.0, 1.0))
+    assertEquals(bits(np.sort(long)), plain(long))
+
   /** NumPy's pairwise sum, written plainly. */
   private def plainPairwise(a: Array[Double]): Double =
     if a.length < 8 then a.foldLeft(0.0)(_ + _)

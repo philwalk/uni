@@ -825,7 +825,10 @@ fn bits_pack_and_unpack_as_the_plain_definitions_do() {
         }
     }
     let words: Vec<u64> = (0..300_001).map(|_| rng.next_u64()).collect();
-    let counts: Vec<u32> = words.iter().map(|w| w.count_ones()).collect();
+    let counts: Vec<u8> = words
+        .iter()
+        .map(|w| u8::try_from(w.count_ones()).expect("at most 64"))
+        .collect();
     assert_eq!(np::bitwise_count(&words), counts);
 }
 

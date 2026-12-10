@@ -1349,22 +1349,23 @@ pub fn unpackbits_rows<R: AsRef<[u8]>>(
 /// An integer whose set bits [`bitwise_count`] counts.
 pub trait Bits: Copy + Sync {
     /// The number of set bits.
-    fn ones(self) -> u32;
+    fn ones(self) -> u8;
 }
 
 macro_rules! bits {
     ($($t:ty),*) => {$(
         impl Bits for $t {
-            fn ones(self) -> u32 {
-                self.count_ones()
+            #[expect(clippy::cast_possible_truncation, reason = "at most 128 bits are set")]
+            fn ones(self) -> u8 {
+                self.count_ones() as u8
             }
         }
     )*};
 }
 bits!(u8, u16, u32, u64, u128, usize);
 
-/// `np.bitwise_count(x)`: the number of set bits in each element.
-pub fn bitwise_count<T: Bits>(x: &[T]) -> Vec<u32> {
+/// `np.bitwise_count(x)`: the number of set bits in each element, a byte as NumPy's `uint8`.
+pub fn bitwise_count<T: Bits>(x: &[T]) -> Vec<u8> {
     cheap(x, Bits::ones)
 }
 

@@ -93,7 +93,7 @@ bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 1019 referen
   64-bit words.
 - `searchsorted_ord` searches a sorted sequence of any ordered type. `bisect` with both tolerances 0 runs until the
   midpoint stops moving.
-- `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count`, with NumPy's `bitorder`
+- `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count` (bytes in Rust, as NumPy's `uint8`), with NumPy's `bitorder`
   (`packbits(bits, "little")` / `packbits_order`) and `unpackbits_rows` for `axis=1` on a byte matrix;
   `take_along_axis` on a matrix.
 - Speed is held to NumPy's: `./runNpBench.sh -check` times 53 `np` functions at 1,000 and 1,000,000 elements against

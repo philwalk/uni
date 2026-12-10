@@ -313,9 +313,85 @@ object np:
 
   /** `np.sort(x)`: `-0.0` before `0.0`, NaN last. */
   def sort(x: Array[Double]): Array[Double] =
+    if x.length >= ShortSortFrom && x.length < ShortSortBelow then sortedShort(x) else sortedPlain(x)
+
+  private val ShortSortFrom  = 48
+  private val ShortSortBelow = 1 << 13
+
+  private def sortedPlain(x: Array[Double]): Array[Double] =
     val sorted = x.clone
     java.util.Arrays.parallelSort(sorted)
     sorted
+
+  /**
+   * [[sort]] of a short array: the keys placed by the sixteen leading bits in which they differ, then settled by
+   * insertion. Values crowded into few of those places, and arrays holding NaN, take the general sort.
+   */
+  private def sortedShort(x: Array[Double]): Array[Double] =
+    val n      = x.length
+    val keys   = new Array[Long](n)
+    val first  = sortKey(x(0))
+    var varied = 0L
+    var nan    = false
+    var i      = 0
+    while i < n do
+      val v   = x(i)
+      val key = sortKey(v)
+      keys(i) = key
+      varied |= key ^ first
+      nan |= v != v
+      i += 1
+    if nan then sortedPlain(x)
+    else if varied == 0L then x.clone
+    else
+      val shift  = math.max(0, 48 - java.lang.Long.numberOfLeadingZeros(varied))
+      val counts = new Array[Int](512)
+      i = 0
+      while i < n do
+        val place = ((keys(i) ^ Long.MinValue) >>> shift).toInt
+        counts(place & 0xff) += 1
+        counts(256 + ((place >>> 8) & 0xff)) += 1
+        i += 1
+      var b     = 0
+      var low   = 0
+      var high  = 0
+      while b < 256 do
+        val l = counts(b)
+        val h = counts(256 + b)
+        counts(b) = low
+        counts(256 + b) = high
+        low += l
+        high += h
+        b += 1
+      val byLow = new Array[Long](n)
+      i = 0
+      while i < n do
+        val key  = keys(i)
+        val slot = ((key ^ Long.MinValue) >>> shift).toInt & 0xff
+        byLow(counts(slot)) = key
+        counts(slot) += 1
+        i += 1
+      i = 0
+      while i < n do
+        val key  = byLow(i)
+        val slot = 256 + ((((key ^ Long.MinValue) >>> shift).toInt >>> 8) & 0xff)
+        keys(counts(slot)) = key
+        counts(slot) += 1
+        i += 1
+      val budget = 8L * n
+      var moved  = 0L
+      i = 1
+      while i < n && moved <= budget do
+        val key = keys(i)
+        var j   = i - 1
+        while j >= 0 && keys(j) > key do
+          keys(j + 1) = keys(j)
+          j -= 1
+        keys(j + 1) = key
+        moved += i - 1 - j
+        i += 1
+      if i < n then java.util.Arrays.sort(keys)
+      doubles(n)(at => java.lang.Double.longBitsToDouble(sortKey(java.lang.Double.longBitsToDouble(keys(at)))))
 
   /** `np.unique(x)`: the distinct values, ascending; every NaN is one value. */
   def unique(x: Array[Double]): Array[Double] =

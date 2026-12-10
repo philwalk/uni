@@ -56,10 +56,12 @@ halves ([`py/bench_np.py`](../py/bench_np.py), [`bench_np.rs`](../rust/src/bin/b
 row whose minimum time exceeds NumPy's by more than the tolerance (`-tolerance`, 10%: NumPy's own
 run-to-run spread is 2% at the median row and 9% at the 90th percentile).
 
-[`py/bench_np_allowances.tsv`](../py/bench_np_allowances.tsv) lists the rows a contract holds to a
-looser bound, each with the bound and the reason. An allowance is for a contract, not for a slow
-implementation: `log` `log1p` `exp` `expm1` are fdlibm's so that the twins agree to the bit, and at
-1,000 elements that costs up to 2x NumPy's platform call.
+[`py/bench_np_allowances.tsv`](../py/bench_np_allowances.tsv) lists the rows held to a
+looser bound, each with the bound and the reason; a row past its bound fails. There are two reasons.
+`log` `log1p` `exp` `expm1` are fdlibm's so that the twins agree to the bit, and at 1,000 elements that
+costs up to 2x NumPy's platform call. NumPy's sort and bit packing are hand-written SIMD: `sort` and
+`unique` take up to 1.3x its time in Rust, and in Scala `sort`, `unique`, `packbits`, `unpackbits` and
+`count_nonzero` take 2-4x, the JVM having no such instructions outside the incubating Vector API.
 
 Run it on an idle machine and before a release; it is not part of the test gates. From 2^13 elements
 (2^17 for a step of a few instructions) a function runs across cores, so the large rows depend on the
