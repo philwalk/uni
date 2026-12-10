@@ -262,6 +262,17 @@ class NpSuite extends FunSuite:
 
   private def bits(values: Array[Double]): Vector[Long] = fromFloats(values).toVector
 
+  test("log, log1p and expm1 are StrictMath's to the bit"):
+    val rng    = NumPyRNG(13L)
+    val edges  = Array(0.0, -0.0, 1.0, -1.0, 2.0, 0.5, Double.MinPositiveValue, java.lang.Double.MIN_NORMAL, Double.MaxValue,
+      -Double.MaxValue, Double.PositiveInfinity, Double.NegativeInfinity, Double.NaN, 1e-30, -1e-30, 1e-10, 0.41, -0.29, 709.0, -745.0)
+    val spread = Array.fill(200000)(math.exp(rng.randn() * 40.0) * (if rng.nextDouble() < 0.5 then -1.0 else 1.0))
+    val near   = Array.fill(200000)(rng.randn())
+    val x      = edges ++ spread ++ near ++ near.map(_ * 1e-3) ++ near.map(v => 1.0 + v * 1e-6)
+    assertEquals(bits(x.map(np.log)), bits(x.map(StrictMath.log)))
+    assertEquals(bits(x.map(np.log1p)), bits(x.map(StrictMath.log1p)))
+    assertEquals(bits(x.map(np.expm1)), bits(x.map(StrictMath.expm1)))
+
   test("a long array maps to the same bits as its elements"):
     val rng   = NumPyRNG(11L)
     val x     = Array.fill(100000)(rng.randn() * 30.0)
@@ -284,6 +295,136 @@ class NpSuite extends FunSuite:
     assertEquals(bits(np.sort(withNaN)), Vector(java.lang.Double.doubleToRawLongBits(1.0), java.lang.Double.doubleToRawLongBits(2.0), NaNWord, NaNWord))
     assertEquals(np.argsort(withNaN).toVector, Vector(2, 0, 1, 3))
     assertEquals(np.lexsort(Array(3.0, 1.0, 2.0, 1.0), Array(0.0, 1.0, 0.0, 1.0)).toVector, Vector(2, 0, 1, 3))
+
+  /** NumPy's pairwise sum, written plainly. */
+  private def plainPairwise(a: Array[Double]): Double =
+    if a.length < 8 then a.foldLeft(0.0)(_ + _)
+    else if a.length <= 128 then
+      val r     = a.take(8)
+      val whole = a.length - a.length % 8
+      (8 until whole).foreach(i => r(i % 8) += a(i))
+      a.drop(whole).foldLeft(((r(0) + r(1)) + (r(2) + r(3))) + ((r(4) + r(5)) + (r(6) + r(7))))(_ + _)
+    else
+      val half = a.length / 2 - (a.length / 2) % 8
+      plainPairwise(a.take(half)) + plainPairwise(a.drop(half))
+
+  private def plainLarger(a: Double, b: Double): Double  = if a.isNaN || a > b then a else b
+  private def plainSmaller(a: Double, b: Double): Double = if a.isNaN || a < b then a else b
+
+  /** The first NaN's position, else the first position nothing later beats. */
+  private def plainArg(x: Array[Double])(beats: (Double, Double) => Boolean): Int =
+    val firstNaN = x.indexWhere(_.isNaN)
+    if firstNaN >= 0 then firstNaN else x.indices.foldLeft(0)((best, i) => if beats(x(i), x(best)) then i else best)
+
+  /** A series long enough for every path that runs across cores, with ties and both zeros. */
+  private def longSeries(seed: Long, n: Int): Array[Double] =
+    val rng = NumPyRNG(seed)
+    Array.tabulate(n)(i => if i % 97 == 0 then (if i % 2 == 0 then 0.0 else -0.0) else math.rint(rng.randn() * 1000.0) / 8.0)
+
+  test("a long array reduces as the plain definitions do"):
+    val n      = 300001
+    val x      = longSeries(21L, n)
+    val zeros  = x.map(v => if v > 0.0 then -v else v)
+    val marked = x.clone
+    marked(123456) = Double.NaN
+    marked(234567) = -Double.NaN
+    marked(777) = Double.PositiveInfinity
+    for series <- Seq(x, zeros, zeros.map(-_), marked) do
+      assertEquals(bits(Array(np.max(series))), bits(Array(series.reduceLeft(plainLarger))))
+      assertEquals(bits(Array(np.min(series))), bits(Array(series.reduceLeft(plainSmaller))))
+      assertEquals(np.argmax(series), plainArg(series)(_ > _))
+      assertEquals(np.argmin(series), plainArg(series)(_ < _))
+      assertEquals(bits(Array(np.sum(series))), bits(Array(0.0 + plainPairwise(series))))
+      assertEquals(bits(np.isnan(series).map(b => if b then 1.0 else 0.0)), bits(series.map(v => if v.isNaN then 1.0 else 0.0)))
+      assertEquals(np.isfinite(series).toVector, series.map(v => !v.isNaN && !v.isInfinite).toVector)
+      assertEquals(np.count_nonzero(series), series.count(_ != 0.0))
+      assertEquals(np.nonzero(series).toVector, series.indices.filter(i => series(i) != 0.0).toVector)
+    val sorted = x.sortWith((a, b) => java.lang.Double.compare(a, b) < 0)
+    assertEquals(bits(np.sort(x)), bits(sorted))
+    assertEquals(bits(Array(np.median(x))), bits(Array(np.mean(Array(sorted(n / 2))))))
+    val even = x.take(n - 1).sortWith((a, b) => java.lang.Double.compare(a, b) < 0)
+    assertEquals(bits(Array(np.median(x.take(n - 1)))), bits(Array(np.mean(Array(even(n / 2 - 1), even(n / 2))))))
+    assertEquals(bits(Array(np.percentile(x, 100.0), np.percentile(x, 0.0))), bits(Array(sorted(n - 1), sorted(0))))
+    val place = (n - 1) * (37.5 / 100.0)
+    val (lo, t) = (math.floor(place).toInt, place - math.floor(place))
+    assertEquals(bits(Array(np.percentile(x, 37.5))), bits(Array(sorted(lo) + (sorted(lo + 1) - sorted(lo)) * t)))
+    val y = longSeries(22L, n)
+    assertEquals(bits(Array(np.corrcoef(x, y))), bits(Array(Mat.create(x ++ y, 2, n).corrcoef(0, 1))))
+    val short = x.take(20000)
+    val exact = short.foldLeft(BigDecimal(0))((total, v) => total + BigDecimal(v)).toDouble
+    assertEquals(bits(Array(np.fsum(short))), bits(Array(exact)))
+
+  test("a long array maps and selects as the plain definitions do"):
+    val n    = 300001
+    val x    = longSeries(23L, n)
+    val y    = longSeries(24L, n)
+    val mask = x.map(_ > 0.0)
+    x(4321) = Double.NaN
+    y(54321) = Double.NaN
+    x(99) = Double.NegativeInfinity
+    assertEquals(bits(np.maximum(x, y)), bits(x.zip(y).map(plainLarger)))
+    assertEquals(bits(np.minimum(x, y)), bits(x.zip(y).map(plainSmaller)))
+    assertEquals(bits(np.maximum(x, 0.5)), bits(x.map(plainLarger(_, 0.5))))
+    assertEquals(bits(np.clip(x, -3.0, 2.5)), bits(x.map(v => if v < -3.0 then -3.0 else if v > 2.5 then 2.5 else v)))
+    assertEquals(bits(np.abs(x)), bits(x.map(v => math.abs(v))))
+    assertEquals(bits(np.sqrt(x)), bits(x.map(v => math.sqrt(v))))
+    assertEquals(bits(np.square(x)), bits(x.map(v => v * v)))
+    assertEquals(bits(np.sign(x)), bits(x.map(v => np.sign(v))))
+    assertEquals(bits(np.nan_to_num(x)), bits(x.map(v => np.nan_to_num(v))))
+    assertEquals(bits(np.diff(x)), bits(Array.tabulate(n - 1)(i => x(i + 1) - x(i))))
+    assertEquals(bits(np.where(mask, x, y)), bits(Array.tabulate(n)(i => if mask(i) then x(i) else y(i))))
+    assertEquals(bits(np.compress(mask, x)), bits(x.indices.filter(i => mask(i)).map(i => x(i)).toArray))
+    assertEquals(np.nonzero(mask).toVector, mask.indices.filter(i => mask(i)).toVector)
+    assertEquals(np.count_nonzero(mask), mask.count(identity))
+    assertEquals(bits(np.cumsum(x.take(5000))), bits(x.take(5000).scanLeft(0.0)(_ + _).drop(1)))
+    assertEquals(bits(np.maximum_accumulate(x)), bits(x.tail.scanLeft(x.head)(plainLarger)))
+    assertEquals(bits(np.minimum_accumulate(x)), bits(x.tail.scanLeft(x.head)(plainSmaller)))
+    assertEquals(bits(np.roll(x, 7)), bits(x.takeRight(7) ++ x.dropRight(7)))
+    assertEquals(bits(np.roll(x, -3)), bits(x.drop(3) ++ x.take(3)))
+    assertEquals(bits(np.linspace(-1.0, 2.0, n)).take(5), bits(Array.tabulate(5)(i => i * (3.0 / (n - 1)) + -1.0)))
+    assertEquals(np.astype[Float](x).toVector.map(java.lang.Float.floatToRawIntBits), x.toVector.map(v => java.lang.Float.floatToRawIntBits(v.toFloat)))
+    val places = np.argsort(y)
+    assertEquals(places.toVector, y.indices.sortWith((i, j) => java.lang.Double.compare(y(i) + 0.0, y(j) + 0.0) < 0).toVector)
+    assertEquals(bits(np.take(x, places)), bits(places.map(i => x(i))))
+    val tied = x.map(v => if v.isNaN || v.isInfinite then 0.0 else math.floor(v / 40.0))
+    val byTwo = tied.indices.sortWith: (i, j) =>
+      val first = java.lang.Double.compare(tied(i) + 0.0, tied(j) + 0.0)
+      if first != 0 then first < 0 else java.lang.Double.compare(y(i) + 0.0, y(j) + 0.0) < 0
+    assertEquals(np.lexsort(y, tied).toVector, byTwo.toVector)
+    val ordered = np.sort(y.filterNot(_.isNaN))
+    val probes  = x.take(20000)
+    assertEquals(np.searchsorted(ordered, probes).toVector, probes.toVector.map(v => np.searchsorted(ordered, v)))
+    assertEquals(np.searchsorted(ordered, probes, "right").toVector, probes.toVector.map(v => np.searchsorted(ordered, v, "right")))
+    val finite = probes.map(v => if v.isInfinite then 0.0 else v)
+    assertEquals(bits(np.interp(finite, ordered, np.cumsum(ordered))), bits(finite.map(v => np.interp(v, ordered, np.cumsum(ordered)))))
+    val distinct = np.unique(tied)
+    val ascending = tied.sortWith((a, b) => java.lang.Double.compare(a, b) < 0)
+    assertEquals(bits(distinct), bits(ascending.indices.filter(i => i == 0 || ascending(i - 1) != ascending(i)).map(i => ascending(i)).toArray))
+    for method <- Seq("average", "min", "max", "dense", "ordinal") do
+      val small = tied.take(3000)
+      val at    = small.indices.sortWith((i, j) => small(i) < small(j))
+      val ranks = new Array[Double](small.length)
+      at.indices.foreach: place =>
+        val same  = at.indices.filter(q => small(at(q)) == small(at(place)))
+        ranks(at(place)) = method match
+          case "average" => (same.head + same.last + 2) / 2.0
+          case "min"     => same.head + 1.0
+          case "max"     => same.last + 1.0
+          case "dense"   => 1.0 + (1 to place).count(q => small(at(q)) != small(at(q - 1)))
+          case _         => place + 1.0
+      assertEquals(bits(np.rankdata(small, method)), bits(ranks), method)
+
+  test("bits pack and unpack as the plain definitions do, long arrays included"):
+    val rng = NumPyRNG(25L)
+    for n <- Seq(0, 1, 7, 8, 9, 1003, 300001); order <- Seq("big", "little") do
+      val flags = Array.fill(n)(rng.nextDouble() < 0.4)
+      def place(i: Int): Int = if order == "big" then 7 - i else i
+      val packed = flags.grouped(8).map(_.zipWithIndex.foldLeft(0)((byte, f) => if f._1 then byte | (1 << place(f._2)) else byte).toByte).toArray
+      assertEquals(np.packbits(flags, order).toVector, packed.toVector, s"$order $n")
+      val unpacked = packed.flatMap(byte => Array.tabulate(8)(i => ((byte >> place(i)) & 1) != 0))
+      assertEquals(np.unpackbits(packed, order).toVector, unpacked.toVector, s"$order $n")
+    val words = Array.fill(300001)(rng.nextLong())
+    assertEquals(np.bitwise_count(words).toVector, words.toVector.map(w => java.lang.Long.bitCount(w)))
 
   private def reference(name: String) = s"${sys.props.getOrElse("user.dir", ".")}/test-data/numpy-array-parity/$name".asPath
 

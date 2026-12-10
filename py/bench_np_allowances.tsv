@@ -1,0 +1,10 @@
+# Rows of the np benchmark that a contract holds to a looser bound than NumPy's time.
+# row<TAB>port (Scala or Rust)<TAB>bound (times NumPy's time)<TAB>reason
+np.exp/1k	Rust	1.6	fdlibm's exp, the same bits in both twins and on every platform; NumPy's is the platform's
+np.log/1k	Rust	1.6	fdlibm's log, the same bits in both twins and on every platform; NumPy's is the platform's
+np.log1p/1k	Rust	1.6	fdlibm's log1p, the same bits in both twins and on every platform; NumPy's is the platform's
+np.expm1/1k	Rust	1.6	fdlibm's expm1, the same bits in both twins and on every platform; NumPy's is the platform's
+np.exp/1k	Scala	1.85	fdlibm's exp, the same bits in both twins and on every platform; NumPy's is the platform's
+np.log/1k	Scala	1.85	fdlibm's log, the same bits in both twins and on every platform; NumPy's is the platform's
+np.log1p/1k	Scala	1.85	fdlibm's log1p, the same bits in both twins and on every platform; NumPy's is the platform's
+np.expm1/1k	Scala	2.2	fdlibm's expm1, the same bits in both twins and on every platform; NumPy's is the platform's

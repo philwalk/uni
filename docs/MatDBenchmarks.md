@@ -42,6 +42,29 @@ halves keep the same row labels, sizes and input generator — the label is the 
 JVM, numpy and its BLAS, which Rust build, which BLAS on which platform — and without them
 a reader cannot tell a property of the implementation from a property of the machine.
 
+## The `np` functions against NumPy
+
+```bash
+./runNpBench.sh -check    # builds the Rust half, measures NumPy | Scala | Rust, exits 1 on a slow row
+./runNpBench.sh -rows sort
+```
+
+The standard: every function of `uni.data.np` / `uni::np` with a NumPy, SciPy or pandas equivalent
+takes no longer than that equivalent, at 1,000 and at 1,000,000 elements, in both ports.
+[`NpBench`](../src/main/scala/apps/NpBench.scala) times the same calls on the same inputs in the three
+halves ([`py/bench_np.py`](../py/bench_np.py), [`bench_np.rs`](../rust/src/bin/bench_np.rs)) and fails a
+row whose minimum time exceeds NumPy's by more than the tolerance (`-tolerance`, 10%: NumPy's own
+run-to-run spread is 2% at the median row and 9% at the 90th percentile).
+
+[`py/bench_np_allowances.tsv`](../py/bench_np_allowances.tsv) lists the rows a contract holds to a
+looser bound, each with the bound and the reason. An allowance is for a contract, not for a slow
+implementation: `log` `log1p` `exp` `expm1` are fdlibm's so that the twins agree to the bit, and at
+1,000 elements that costs up to 2x NumPy's platform call.
+
+Run it on an idle machine and before a release; it is not part of the test gates. From 2^13 elements
+(2^17 for a step of a few instructions) a function runs across cores, so the large rows depend on the
+core count; results are the same bits at any size.
+
 ## Across the three operating systems
 
 **Languages, like for like — BLAS on all three.** Geometric-mean speedup over all rows;

@@ -78,6 +78,9 @@ bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 1019 referen
 - `bisect(f, a, b)` is `scipy.optimize.bisect`, returning an `Option`; `packbits` `unpackbits` `bitwise_count`, with NumPy's `bitorder`
   (`packbits(bits, "little")` / `packbits_order`) and `unpackbits_rows` for `axis=1` on a byte matrix;
   `take_along_axis` on a matrix.
+- Speed is held to NumPy's: `./runNpBench.sh -check` times 53 `np` functions at 1,000 and 1,000,000 elements against
+  their NumPy / SciPy / pandas calls and fails a row more than 10% slower (`docs/MatDBenchmarks.md`). Long arrays run
+  across cores with the same bits. Scala's `log` `log1p` `expm1` are a Scala fdlibm (`StrictMath`'s bits, 2-4x its speed).
 - Construction and casts: `array` `zeros` `ones` `full` and the `_like` forms, `arange` `linspace`, `astype` with
   NumPy's dtype names as type aliases (`np.zeros[np.float32](n)` / `np::zeros::<np::float32>(n)`), `tobytes`
   `view_u8`, `inf` `nan` `pi` `e` (upper case in Rust).

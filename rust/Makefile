@@ -26,9 +26,10 @@ test:
 # `sbt "runMain uni.apps.BenchAll"` from the repo root drives these alongside
 # NumPy and Scala and emits the finished markdown.
 bench:
-	cargo build --release --bin bench_mat --bin bench_tprf3
+	cargo build --release --bin bench_mat --bin bench_tprf3 --bin bench_np
 	cargo run --release --bin bench_mat
 	cargo run --release --bin bench_tprf3
+	cargo run --release --bin bench_np
 
 tokens:
 	@git ls-files '*.rs' | grep -vxF $(foreach f,$(TOKEN_EXEMPT),-e $(f)) | xargs wc -c \

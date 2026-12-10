@@ -582,6 +582,253 @@ fn the_fast_paths_agree_with_the_plain_definitions() {
     );
 }
 
+/// NumPy's pairwise sum, written plainly.
+fn plain_pairwise(a: &[f64]) -> f64 {
+    if a.len() < 8 {
+        return a.iter().fold(0.0, |s, &v| s + v);
+    }
+    if a.len() <= 128 {
+        let mut r = a[..8].to_vec();
+        let whole = a.len() - a.len() % 8;
+        for i in 8..whole {
+            r[i % 8] += a[i];
+        }
+        let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        return a[whole..].iter().fold(head, |s, &v| s + v);
+    }
+    let half = a.len() / 2 - (a.len() / 2) % 8;
+    plain_pairwise(&a[..half]) + plain_pairwise(&a[half..])
+}
+
+fn plain_larger(a: f64, b: f64) -> f64 {
+    if a.is_nan() || a > b { a } else { b }
+}
+
+fn plain_smaller(a: f64, b: f64) -> f64 {
+    if a.is_nan() || a < b { a } else { b }
+}
+
+/// The first NaN's position, else the first position nothing later beats.
+fn plain_arg(x: &[f64], beats: impl Fn(f64, f64) -> bool) -> usize {
+    x.iter().position(|v| v.is_nan()).unwrap_or_else(|| {
+        (0..x.len()).fold(0, |best, i| if beats(x[i], x[best]) { i } else { best })
+    })
+}
+
+fn plain_sign(v: f64) -> f64 {
+    if v > 0.0 {
+        1.0
+    } else if v < 0.0 {
+        -1.0
+    } else if v == 0.0 {
+        0.0
+    } else {
+        v
+    }
+}
+
+/// A series long enough for every path that runs across cores, with ties and both zeros.
+fn long_series(seed: u64, n: usize) -> Vec<f64> {
+    let mut rng = uni::NumPyRng::new(seed);
+    (0..n)
+        .map(|i| {
+            if i % 97 == 0 {
+                if i % 2 == 0 { 0.0 } else { -0.0 }
+            } else {
+                (rng.randn() * 1000.0).round_ties_even() / 8.0
+            }
+        })
+        .collect()
+}
+
+fn ascending(x: &[f64]) -> Vec<f64> {
+    let mut sorted = x.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted
+}
+
+#[test]
+fn a_long_slice_reduces_as_the_plain_definitions_do() {
+    let n = 300_001;
+    let x = long_series(21, n);
+    let zeros: Vec<f64> = x.iter().map(|&v| if v > 0.0 { -v } else { v }).collect();
+    let negated: Vec<f64> = zeros.iter().map(|v| -v).collect();
+    let mut marked = x.clone();
+    marked[123_456] = f64::NAN;
+    marked[234_567] = -f64::NAN;
+    marked[777] = f64::INFINITY;
+    for series in [&x, &zeros, &negated, &marked] {
+        let fold =
+            |step: fn(f64, f64) -> f64| series[1..].iter().fold(series[0], |m, &v| step(m, v));
+        assert_eq!(np::max(series).to_bits(), fold(plain_larger).to_bits());
+        assert_eq!(np::min(series).to_bits(), fold(plain_smaller).to_bits());
+        assert_eq!(np::argmax(series), plain_arg(series, |v, best| v > best));
+        assert_eq!(np::argmin(series), plain_arg(series, |v, best| v < best));
+        assert_eq!(
+            np::sum(series).to_bits(),
+            (0.0 + plain_pairwise(series)).to_bits()
+        );
+        let nan: Vec<bool> = series.iter().map(|v| v.is_nan()).collect();
+        let finite: Vec<bool> = series.iter().map(|v| v.is_finite()).collect();
+        assert_eq!(np::isnan(series), nan);
+        assert_eq!(np::isfinite(series), finite);
+        let held: Vec<usize> = (0..n).filter(|&i| series[i] != 0.0).collect();
+        assert_eq!(np::count_nonzero(series), held.len());
+        assert_eq!(np::nonzero(series), held);
+    }
+    let sorted = ascending(&x);
+    assert_eq!(bits(&np::sort(&x)), bits(&sorted));
+    assert_eq!(
+        np::median(&x).to_bits(),
+        np::mean(&[sorted[n / 2]]).to_bits()
+    );
+    let even = ascending(&x[..n - 1]);
+    assert_eq!(
+        np::median(&x[..n - 1]).to_bits(),
+        np::mean(&[even[n / 2 - 1], even[n / 2]]).to_bits()
+    );
+    let y = long_series(22, n);
+    let by_matrix = MatD::create([x.as_slice(), y.as_slice()].concat(), 2, n).corrcoef();
+    assert_eq!(np::corrcoef(&x, &y).to_bits(), by_matrix.at(0, 1).to_bits());
+}
+
+#[test]
+fn a_long_slice_maps_as_the_plain_definitions_do() {
+    let n = 300_001;
+    let mut x = long_series(23, n);
+    let mut y = long_series(24, n);
+    x[4321] = f64::NAN;
+    y[54_321] = f64::NAN;
+    x[99] = f64::NEG_INFINITY;
+    let each = |f: &dyn Fn(f64) -> f64| x.iter().map(|&v| f(v)).collect::<Vec<f64>>();
+    let pairs = |f: fn(f64, f64) -> f64| {
+        x.iter()
+            .zip(&y)
+            .map(|(&a, &b)| f(a, b))
+            .collect::<Vec<f64>>()
+    };
+    assert_eq!(bits(&np::maximum(&x, &y)), bits(&pairs(plain_larger)));
+    assert_eq!(bits(&np::minimum(&x, &y)), bits(&pairs(plain_smaller)));
+    assert_eq!(
+        bits(&np::maximum(&x, 0.5)),
+        bits(&each(&|v| plain_larger(v, 0.5)))
+    );
+    assert_eq!(
+        bits(&np::clip(&x, -3.0, 2.5)),
+        bits(&each(&|v| v.clamp(-3.0, 2.5)))
+    );
+    assert_eq!(bits(&np::abs(&x)), bits(&each(&f64::abs)));
+    assert_eq!(bits(&np::sqrt(&x)), bits(&each(&f64::sqrt)));
+    assert_eq!(bits(&np::square(&x)), bits(&each(&|v| v * v)));
+    assert_eq!(bits(&np::sign(&x)), bits(&each(&|v| np::sign(v))));
+    assert_eq!(
+        bits(&np::nan_to_num(&x)),
+        bits(&each(&|v| np::nan_to_num(v)))
+    );
+    assert_eq!(bits(&np::sign(&x)), bits(&each(&plain_sign)));
+}
+
+#[test]
+fn a_long_slice_selects_as_the_plain_definitions_do() {
+    let n = 300_001;
+    let mut x = long_series(23, n);
+    let y = long_series(24, n);
+    let mask: Vec<bool> = x.iter().map(|&v| v > 0.0).collect();
+    x[4321] = f64::NAN;
+    let chosen: Vec<f64> = (0..n).map(|i| if mask[i] { x[i] } else { y[i] }).collect();
+    assert_eq!(bits(&np::where_(&mask, &x, &y)), bits(&chosen));
+    let kept: Vec<f64> = (0..n).filter(|&i| mask[i]).map(|i| x[i]).collect();
+    assert_eq!(bits(&np::compress(&mask, &x)), bits(&kept));
+    let held: Vec<usize> = (0..n).filter(|&i| mask[i]).collect();
+    assert_eq!(np::nonzero(&mask), held);
+    assert_eq!(np::count_nonzero(&mask), held.len());
+    let running: Vec<f64> = x[..5000]
+        .iter()
+        .scan(0.0, |total, &v| {
+            *total += v;
+            Some(*total)
+        })
+        .collect();
+    assert_eq!(bits(&np::cumsum(&x[..5000])), bits(&running));
+}
+
+#[test]
+fn a_long_slice_sorts_and_searches_as_the_plain_definitions_do() {
+    let n = 300_001;
+    let mut x = long_series(23, n);
+    let mut y = long_series(24, n);
+    x[4321] = f64::NAN;
+    y[54_321] = f64::NAN;
+    x[99] = f64::NEG_INFINITY;
+
+    let mut stable: Vec<usize> = (0..n).collect();
+    stable.sort_by(|&i, &j| (y[i] + 0.0).total_cmp(&(y[j] + 0.0)));
+    assert_eq!(np::argsort(&y), stable);
+    let tied: Vec<f64> = x
+        .iter()
+        .map(|&v| {
+            if v.is_finite() {
+                (v / 40.0).floor()
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let mut by_two: Vec<usize> = (0..n).collect();
+    by_two.sort_by(|&i, &j| {
+        (tied[i] + 0.0)
+            .total_cmp(&(tied[j] + 0.0))
+            .then((y[i] + 0.0).total_cmp(&(y[j] + 0.0)))
+    });
+    assert_eq!(np::lexsort(&[&y, &tied]), by_two);
+    let mut distinct = ascending(&tied);
+    distinct.dedup_by(|a, b| a == b);
+    assert_eq!(bits(&np::unique(&tied)), bits(&distinct));
+    let finite: Vec<f64> = y.iter().copied().filter(|v| !v.is_nan()).collect();
+    let ordered = np::sort(&finite);
+    let probes = &x[..20_000];
+    for side in ["left", "right"] {
+        let one_by_one: Vec<usize> = probes
+            .iter()
+            .map(|&v| np::searchsorted(&ordered, v, side))
+            .collect();
+        assert_eq!(np::searchsorted(&ordered, probes, side), one_by_one);
+    }
+}
+
+#[test]
+fn bits_pack_and_unpack_as_the_plain_definitions_do() {
+    let mut rng = uni::NumPyRng::new(25);
+    for n in [0, 1, 7, 8, 9, 1003, 300_001] {
+        for order in ["big", "little"] {
+            let flags: Vec<bool> = (0..n).map(|_| rng.next_f64() < 0.4).collect();
+            let place = |i: usize| if order == "big" { 7 - i } else { i };
+            let packed: Vec<u8> = flags
+                .chunks(8)
+                .map(|chunk| {
+                    chunk
+                        .iter()
+                        .enumerate()
+                        .fold(0, |byte, (i, &flag)| byte | (u8::from(flag) << place(i)))
+                })
+                .collect();
+            assert_eq!(np::packbits_order(&flags, order), packed, "{order} {n}");
+            let unpacked: Vec<bool> = packed
+                .iter()
+                .flat_map(|&byte| (0..8).map(move |i| (byte >> place(i)) & 1 != 0))
+                .collect();
+            assert_eq!(
+                np::unpackbits_order(&packed, order),
+                unpacked,
+                "{order} {n}"
+            );
+        }
+    }
+    let words: Vec<u64> = (0..300_001).map(|_| rng.next_u64()).collect();
+    let counts: Vec<u32> = words.iter().map(|w| w.count_ones()).collect();
+    assert_eq!(np::bitwise_count(&words), counts);
+}
+
 fn reference(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../test-data/numpy-array-parity")

@@ -33,48 +33,207 @@ object np:
   /** As [[sortKey]] with `-0.0` and `0.0` one key and every NaN the last key: NumPy's equality. */
   private def tieKey(v: Double): Long = if v.isNaN then Long.MaxValue else sortKey(v + 0.0)
 
-  /** The positions `0 until n` in the order `notAfter` gives, equal ones in order of appearance: a merge sort on primitives. */
-  private def sortedPositions(n: Int)(notAfter: (Int, Int) => Boolean): Array[Int] =
-    val from = Array.range(0, n)
-    val into = new Array[Int](n)
-    def merge(src: Array[Int], dst: Array[Int], lo: Int, mid: Int, hi: Int): Unit =
-      var (i, j, k) = (lo, mid, lo)
-      while k < hi do
-        if i < mid && (j >= hi || notAfter(src(i), src(j))) then
-          dst(k) = src(i)
-          i += 1
-        else
-          dst(k) = src(j)
-          j += 1
-        k += 1
-    @annotation.tailrec
-    def passes(src: Array[Int], dst: Array[Int], width: Int): Array[Int] =
-      if width >= n then src
-      else
-        Iterator.range(0, n, 2 * width).foreach(lo => merge(src, dst, lo, math.min(lo + width, n), math.min(lo + 2 * width, n)))
-        passes(dst, src, 2 * width)
-    passes(from, into, 1)
+  /**
+   * `start`, a permutation of the positions of `keys`, reordered so that its positions' keys ascend, equal
+   * keys in the order `start` has them: a radix sort by byte, which may reuse `start`.
+   */
+  private def sortedByKey(keys: Array[Long], start: Array[Int]): Array[Int] =
+    val n = start.length
+    if n < 2 then start
+    else
+      val counts = new Array[Int](8 * 256)
+      var i      = 0
+      while i < n do
+        val key = keys(i) ^ Long.MinValue
+        var d   = 0
+        while d < 8 do
+          counts(d * 256 + ((key >>> (8 * d)) & 0xff).toInt) += 1
+          d += 1
+        i += 1
+      var src = start
+      var dst = new Array[Int](n)
+      var d   = 0
+      while d < 8 do
+        val base  = d * 256
+        var b     = 0
+        var total = 0
+        var one   = false
+        while b < 256 do
+          val count = counts(base + b)
+          one ||= count == n
+          counts(base + b) = total
+          total += count
+          b += 1
+        if !one then
+          i = 0
+          while i < n do
+            val at   = src(i)
+            val slot = base + (((keys(at) ^ Long.MinValue) >>> (8 * d)) & 0xff).toInt
+            dst(counts(slot)) = at
+            counts(slot) += 1
+            i += 1
+          val swapped = src
+          src = dst
+          dst = swapped
+        d += 1
+      src
 
-  private def positionsByKey(keys: Array[Long]): Array[Int] = sortedPositions(keys.length)((i, j) => keys(i) <= keys(j))
+  /** As [[doubles]], of the keys the positions sort by. */
+  private inline def longs(n: Int)(inline at: Int => Long): Array[Long] =
+    val out = new Array[Long](n)
+    var i   = 0
+    while i < n do
+      out(i) = at(i)
+      i += 1
+    out
+
+  private def positionsByKey(keys: Array[Long]): Array[Int] = sortedByKey(keys, Array.range(0, keys.length))
+
+  /** `at` of each position `0 until n`, in a loop on primitives. */
+  private inline def doubles(n: Int)(inline at: Int => Double): Array[Double] =
+    val out = new Array[Double](n)
+    var i   = 0
+    while i < n do
+      out(i) = at(i)
+      i += 1
+    out
+
+  /** As [[doubles]], of flags. */
+  private inline def flags(n: Int)(inline at: Int => Boolean): Array[Boolean] =
+    val out = new Array[Boolean](n)
+    var i   = 0
+    while i < n do
+      out(i) = at(i)
+      i += 1
+    out
+
+  /** As [[doubles]], of integers. */
+  private inline def ints(n: Int)(inline at: Int => Int): Array[Int] =
+    val out = new Array[Int](n)
+    var i   = 0
+    while i < n do
+      out(i) = at(i)
+      i += 1
+    out
+
+  /** The length from which a step of a few instructions is run across cores. */
+  private val ParallelFromCheap = 1 << 17
+
+  /** The positions one core takes of such a run. */
+  private val ParallelBlock = 1 << 14
+
+  /** The cores a long array is run across. */
+  private val Cores = Runtime.getRuntime.availableProcessors
+
+  /** The positions one task takes of `n` run across cores, at least `least`: two tasks a core, so that the hand-off is paid a few times, not once a small block. */
+  private def share(n: Int, least: Int = ParallelBlock): Int = math.max(least, (n + 2 * Cores - 1) / (2 * Cores))
+
+  /** `work(from, until)` over `0 until n`: one call below `across`, else a call a core's share (at least `least`) across cores. */
+  private def inBlocks(n: Int, across: Int = ParallelFromCheap, least: Int = ParallelBlock)(work: (Int, Int) => Unit): Unit =
+    if n < across then work(0, n)
+    else
+      val block = share(n, least)
+      java.util.stream.IntStream.range(0, (n + block - 1) / block).parallel().forEach(k => work(k * block, math.min(n, (k + 1) * block)))
+
+  /** As [[doubles]] for an `at` that depends on its position alone: a long array is filled across cores. */
+  private inline def doublesAcross(n: Int)(inline at: Int => Double): Array[Double] =
+    val out = new Array[Double](n)
+    inBlocks(n): (from, until) =>
+      var i = from
+      while i < until do
+        out(i) = at(i)
+        i += 1
+    out
+
+  /** As [[doublesAcross]], of flags. */
+  private inline def flagsAcross(n: Int)(inline at: Int => Boolean): Array[Boolean] =
+    val out = new Array[Boolean](n)
+    inBlocks(n): (from, until) =>
+      var i = from
+      while i < until do
+        out(i) = at(i)
+        i += 1
+    out
+
+  /** As [[doublesAcross]], of integers. */
+  private inline def intsAcross(n: Int)(inline at: Int => Int): Array[Int] =
+    val out = new Array[Int](n)
+    inBlocks(n): (from, until) =>
+      var i = from
+      while i < until do
+        out(i) = at(i)
+        i += 1
+    out
+
+  /** The first block of `0 until n` that `holds`, searched across cores; -1 if none does. */
+  private def firstBlock(n: Int)(holds: (Int, Int) => Boolean): Int =
+    java.util.stream.IntStream
+      .range(0, (n + ParallelBlock - 1) / ParallelBlock)
+      .parallel()
+      .filter(k => holds(k * ParallelBlock, math.min(n, (k + 1) * ParallelBlock)))
+      .findFirst()
+      .orElse(-1)
+
+  /** The first position of `x` that `holds`, -1 if none does. */
+  private inline def firstWhere(x: Array[Double])(inline holds: Double => Boolean): Int =
+    if x.length < ParallelFromCheap then
+      var i = 0
+      while i < x.length && !holds(x(i)) do i += 1
+      if i < x.length then i else -1
+    else
+      val block = firstBlock(x.length): (from, until) =>
+        var any = false
+        var i   = from
+        while i < until do
+          any |= holds(x(i))
+          i += 1
+        any
+      if block < 0 then -1
+      else
+        var i = block * ParallelBlock
+        while !holds(x(i)) do i += 1
+        i
+
+  /** How many of the positions `0 until n` hold. */
+  private inline def countWhere(n: Int)(inline holds: Int => Boolean): Int =
+    var count = 0
+    var i     = 0
+    while i < n do
+      count += (if holds(i) then 1 else 0)
+      i += 1
+    count
+
+  /** The positions `0 until n` that hold, ascending; each is written before it is known to hold, so no branch. */
+  private inline def positionsWhere(n: Int)(inline holds: Int => Boolean): Array[Int] =
+    val count = countWhere(n)(holds)
+    val out   = new Array[Int](count)
+    var k     = 0
+    var i     = 0
+    while k < count do
+      out(k) = i
+      k += (if holds(i) then 1 else 0)
+      i += 1
+    out
 
   /** The slice length from which a pure function is mapped across cores. */
   private val ParallelFrom = 1 << 13
 
   /** `f` of each element; a long array across cores, each element still by the same `f`, so the same bits. */
-  private def mapPure(x: Array[Double])(f: Double => Double): Array[Double] =
+  private inline def mapPure(x: Array[Double])(inline f: Double => Double): Array[Double] =
     val out = new Array[Double](x.length)
-    if x.length < ParallelFrom then
-      var i = 0
-      while i < x.length do
+    inBlocks(x.length, ParallelFrom, ParallelFrom >> 3): (from, until) =>
+      var i = from
+      while i < until do
         out(i) = f(x(i))
         i += 1
-    else java.util.Arrays.parallelSetAll(out, i => f(x(i)))
     out
 
   /** `np.where(cond, a, b)`: `a` where `cond` holds, `b` elsewhere. */
   def where[T: ClassTag](cond: Array[Boolean], a: Array[T], b: Array[T]): Array[T] =
     require(a.length == cond.length && b.length == cond.length, "where needs operands of cond's length")
-    Array.tabulate(cond.length)(i => if cond(i) then a(i) else b(i))
+    (a, b) match
+      case (a: Array[Double], b: Array[Double]) => doublesAcross(cond.length)(i => if cond(i) then a(i) else b(i)).asInstanceOf[Array[T]]
+      case _                                    => Array.tabulate(cond.length)(i => if cond(i) then a(i) else b(i))
 
   /** `np.where(cond, a, b)` with one value for every position where `cond` fails. */
   @annotation.targetName("whereArrayValue")
@@ -94,10 +253,10 @@ object np:
     cond.map(c => if c then a else b)
 
   /** `np.nonzero(x)[0]`: the positions of the elements that are not zero. NaN counts. */
-  def nonzero(x: Array[Double]): Array[Int] = x.indices.filter(i => x(i) != 0.0).toArray
+  def nonzero(x: Array[Double]): Array[Int] = positionsWhere(x.length)(i => x(i) != 0.0)
 
   /** `np.nonzero(x)[0]`: the positions that hold. */
-  def nonzero(x: Array[Boolean]): Array[Int] = x.indices.filter(i => x(i)).toArray
+  def nonzero(x: Array[Boolean]): Array[Int] = positionsWhere(x.length)(i => x(i))
 
   /** Alias for [[nonzero]]: `np.flatnonzero(x)`. */
   def flatnonzero(x: Array[Double]): Array[Int] = nonzero(x)
@@ -114,10 +273,16 @@ object np:
     if n == 0 then x.clone
     else
       val split = (n - Math.floorMod(shift, n)) % n
-      x.drop(split) ++ x.take(split)
+      val out   = new Array[T](n)
+      System.arraycopy(x, split, out, 0, n - split)
+      System.arraycopy(x, 0, out, n - split, split)
+      out
 
   /** `np.take(x, indices)`, and `np.take_along_axis` of one dimension. */
-  def take[T: ClassTag](x: Array[T], indices: Array[Int]): Array[T] = indices.map(i => x(i))
+  def take[T: ClassTag](x: Array[T], indices: Array[Int]): Array[T] =
+    x match
+      case x: Array[Double] => doublesAcross(indices.length)(i => x(indices(i))).asInstanceOf[Array[T]]
+      case _                => indices.map(i => x(i))
 
   /** `np.delete(x, indices)`: `x` without the elements at `indices`. */
   def delete[T: ClassTag](x: Array[T], indices: Array[Int]): Array[T] =
@@ -127,42 +292,50 @@ object np:
 
   /** `np.diff(x)`: each element less the one before it. */
   def diff(x: Array[Double]): Array[Double] =
-    Array.tabulate(math.max(x.length - 1, 0))(i => x(i + 1) - x(i))
+    doublesAcross(math.max(x.length - 1, 0))(i => x(i + 1) - x(i))
 
   /** `np.maximum(a, b)`: the larger, NaN if either is; of two equal values (the two zeros) the second, as NumPy's. */
-  private def larger(a: Double, b: Double): Double = if a.isNaN || a > b then a else b
+  private inline def larger(a: Double, b: Double): Double = if (a != a) | (a > b) then a else b
 
   /** `np.minimum(a, b)`: the smaller, NaN if either is; of two equal values the second. */
-  private def smaller(a: Double, b: Double): Double = if a.isNaN || a < b then a else b
+  private inline def smaller(a: Double, b: Double): Double = if (a != a) | (a < b) then a else b
 
-  private def clipped(v: Double, lo: Double, hi: Double): Double = if v < lo then lo else if v > hi then hi else v
+  private inline def clipped(v: Double, lo: Double, hi: Double): Double = if v < lo then lo else if v > hi then hi else v
 
   /** `np.clip(x, lo, hi)`. NaN stays NaN. */
-  def clip(x: Array[Double], lo: Double, hi: Double): Array[Double] = x.map(clipped(_, lo, hi))
+  def clip(x: Array[Double], lo: Double, hi: Double): Array[Double] = doublesAcross(x.length)(i => clipped(x(i), lo, hi))
 
   /** `np.argsort(x, kind="stable")`: the positions that sort `x`, equal values in order of appearance. */
-  def argsort(x: Array[Double]): Array[Int] = positionsByKey(x.map(tieKey))
+  def argsort(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => tieKey(x(i))))
 
   /** `np.argsort(-x, kind="stable")`: the positions from the largest value down, NaN last. */
-  def argsort_desc(x: Array[Double]): Array[Int] = positionsByKey(x.map(v => tieKey(-v)))
+  def argsort_desc(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => tieKey(-x(i))))
 
   /** `np.sort(x)`: `-0.0` before `0.0`, NaN last. */
   def sort(x: Array[Double]): Array[Double] =
     val sorted = x.clone
-    java.util.Arrays.sort(sorted)
+    java.util.Arrays.parallelSort(sorted)
     sorted
 
   /** `np.unique(x)`: the distinct values, ascending; every NaN is one value. */
   def unique(x: Array[Double]): Array[Double] =
     val sorted = sort(x)
-    sorted.indices.filter(i => i == 0 || order(sorted(i - 1), sorted(i)) != 0).map(i => sorted(i)).toArray
+    val n      = sorted.length
+    val out    = new Array[Double](n)
+    var held   = 0
+    var i      = 0
+    while i < n do
+      if i == 0 || order(sorted(i - 1), sorted(i)) != 0 then
+        out(held) = sorted(i)
+        held += 1
+      i += 1
+    java.util.Arrays.copyOf(out, held)
 
   /** `np.lexsort(keys)`: the positions that sort by the LAST key, ties by the one before it; stable. */
   def lexsort(keys: Array[Double]*): Array[Int] =
     val n = keys.headOption.fold(0)(_.length)
     require(keys.forall(_.length == n), "lexsort needs keys of one length")
-    val last = keys.reverse
-    sortedPositions(n)((i, j) => last.iterator.map(k => order(k(i), k(j))).find(_ != 0).forall(_ < 0))
+    keys.foldLeft(Array.range(0, n))((placed, key) => sortedByKey(longs(n)(i => tieKey(key(i))), placed))
 
   /** The first position of `a` at which `holds` fails; `holds` is true on a prefix of `a`. */
   private def partitionPoint(a: Array[Double], n: Int)(holds: Double => Boolean): Int =
@@ -187,7 +360,16 @@ object np:
   def searchsorted(a: Array[Double], v: Double): Int = searchsorted(a, v, "left")
 
   /** `np.searchsorted(a, v, side)` of each value. */
-  def searchsorted(a: Array[Double], v: Array[Double], side: String): Array[Int] = v.map(searchsorted(a, _, side))
+  def searchsorted(a: Array[Double], v: Array[Double], side: String): Array[Int] =
+    require(side == "left" || side == "right", s"""side must be "left" or "right", got "$side"""")
+    val out = new Array[Int](v.length)
+    if v.length < ParallelFrom then
+      var i = 0
+      while i < v.length do
+        out(i) = searchsorted(a, v(i), side)
+        i += 1
+    else java.util.Arrays.parallelSetAll(out, i => searchsorted(a, v(i), side))
+    out
 
   /** `np.searchsorted(a, v)` of each value: before equal values. */
   def searchsorted(a: Array[Double], v: Array[Double]): Array[Int] = searchsorted(a, v, "left")
@@ -204,8 +386,8 @@ object np:
         if goesAfter then narrow(mid + 1, hi) else narrow(lo, mid)
     narrow(0, a.length)
 
-  /** NumPy's pairwise sum of the values `at(from) until at(until)`. */
-  private def pairwiseBy(from: Int, until: Int)(at: Int => Double): Double =
+  /** NumPy's sum of a block of at most 128 values `at(from) until at(until)`: eight running sums. */
+  private inline def pairwiseBlock(from: Int, until: Int)(inline at: Int => Double): Double =
     val n = until - from
     if n < 8 then
       var s = 0.0
@@ -214,24 +396,49 @@ object np:
         s += at(i)
         i += 1
       s
-    else if n <= 128 then
-      val r     = Array.tabulate(8)(j => at(from + j))
+    else
+      var r0    = at(from)
+      var r1    = at(from + 1)
+      var r2    = at(from + 2)
+      var r3    = at(from + 3)
+      var r4    = at(from + 4)
+      var r5    = at(from + 5)
+      var r6    = at(from + 6)
+      var r7    = at(from + 7)
       val whole = from + n - n % 8
       var i     = from + 8
       while i < whole do
-        var j = 0
-        while j < 8 do
-          r(j) += at(i + j)
-          j += 1
+        r0 += at(i)
+        r1 += at(i + 1)
+        r2 += at(i + 2)
+        r3 += at(i + 3)
+        r4 += at(i + 4)
+        r5 += at(i + 5)
+        r6 += at(i + 6)
+        r7 += at(i + 7)
         i += 8
-      var s = ((r(0) + r(1)) + (r(2) + r(3))) + ((r(4) + r(5)) + (r(6) + r(7)))
+      var s = ((r0 + r1) + (r2 + r3)) + ((r4 + r5) + (r6 + r7))
       while i < until do
         s += at(i)
         i += 1
       s
+
+  /** NumPy's pairwise split of `from until until` down to blocks of at most 128, each summed by `block`. */
+  private def pairwiseSplit(from: Int, until: Int)(block: (Int, Int) => Double): Double =
+    val n = until - from
+    if n <= 128 then block(from, until)
     else
       val half = n / 2 - (n / 2) % 8
-      pairwiseBy(from, from + half)(at) + pairwiseBy(from + half, until)(at)
+      if n < ParallelFromCheap then pairwiseSplit(from, from + half)(block) + pairwiseSplit(from + half, until)(block)
+      else
+        val low: java.util.concurrent.Callable[Double] = () => pairwiseSplit(from, from + half)(block)
+        val forked = java.util.concurrent.ForkJoinTask.adapt(low).fork()
+        val high   = pairwiseSplit(from + half, until)(block)
+        forked.join() + high
+
+  /** NumPy's pairwise sum of the values `at(from) until at(until)`. */
+  private inline def pairwiseBy(from: Int, until: Int)(inline at: Int => Double): Double =
+    pairwiseSplit(from, until)((lo, hi) => pairwiseBlock(lo, hi)(at))
 
   /** NumPy's pairwise sum of `a(from) until a(until)`. */
   private def pairwise(a: Array[Double], from: Int, until: Int): Double = pairwiseBy(from, until)(i => a(i))
@@ -271,24 +478,75 @@ object np:
   /** `np.nanmean(x)`: the mean of the elements that are not NaN. NaN when there are none. */
   def nanmean(x: Array[Double]): Double = nansum(x) / x.count(v => !v.isNaN)
 
+  /**
+   * `x(from) until x(until)` folded under `pick` (the greater or the lesser, which never picks a NaN) on
+   * four running values; NaN if the block holds one.
+   */
+  private inline def foldByFour(x: Array[Double], from: Int, until: Int)(inline pick: (Double, Double) => Double): Double =
+    var m0  = x(from)
+    var m1  = m0
+    var m2  = m0
+    var m3  = m0
+    var nan = false
+    var i   = from
+    while i + 4 <= until do
+      val v0 = x(i)
+      val v1 = x(i + 1)
+      val v2 = x(i + 2)
+      val v3 = x(i + 3)
+      m0 = pick(m0, v0)
+      m1 = pick(m1, v1)
+      m2 = pick(m2, v2)
+      m3 = pick(m3, v3)
+      nan |= (v0 != v0) | (v1 != v1) | (v2 != v2) | (v3 != v3)
+      i += 4
+    while i < until do
+      val v = x(i)
+      m0 = pick(m0, v)
+      nan |= v != v
+      i += 1
+    if nan then Double.NaN else pick(pick(m0, m1), pick(m2, m3))
+
+  /** [[foldByFour]] of the whole of `x`, a long array across cores. */
+  private inline def foldAcross(x: Array[Double])(inline pick: (Double, Double) => Double): Double =
+    if x.length < ParallelFromCheap then foldByFour(x, 0, x.length)(pick)
+    else
+      val block = share(x.length)
+      java.util.stream.IntStream
+        .range(0, (x.length + block - 1) / block)
+        .parallel()
+        .mapToDouble(k => foldByFour(x, k * block, math.min(x.length, (k + 1) * block))(pick))
+        .reduce((a, b) => if a != a then a else if b != b then b else pick(a, b))
+        .getAsDouble
+
+  /** `x` folded as NumPy folds `maximum` or `minimum`: the first NaN if there is one; of two equal values (the two zeros) the later. */
+  private inline def extreme(x: Array[Double], what: String)(inline pick: (Double, Double) => Double): Double =
+    if x.isEmpty then throw new UnsupportedOperationException(s"$what of an empty array")
+    val best = foldAcross(x)(pick)
+    if best != best then x(firstWhere(x)(v => v != v))
+    else if best == 0.0 then
+      var i = x.length - 1
+      while x(i) != 0.0 do i -= 1
+      x(i)
+    else best
+
   /** `np.max(x)`. NaN if any element is. */
-  def max(x: Array[Double]): Double = x.reduceLeft(larger)
+  def max(x: Array[Double]): Double = extreme(x, "max")((m, v) => if v > m then v else m)
 
   /** `np.min(x)`. NaN if any element is. */
-  def min(x: Array[Double]): Double = x.reduceLeft(smaller)
+  def min(x: Array[Double]): Double = extreme(x, "min")((m, v) => if v < m then v else m)
 
-  /** The first position whose value nothing later beats under `beats`; the first NaN if any. */
-  private def argBest(x: Array[Double])(beats: (Double, Double) => Boolean): Int =
+  /** The first position of the value `pick` folds `x` to (the greatest or the least); of the first NaN if any. */
+  private inline def argBest(x: Array[Double])(inline pick: (Double, Double) => Double): Int =
     require(x.nonEmpty, "attempt to get the arg of an empty sequence")
-    val firstNaN = x.indexWhere(_.isNaN)
-    if firstNaN >= 0 then firstNaN
-    else x.indices.foldLeft(0)((best, i) => if beats(x(i), x(best)) then i else best)
+    val best = foldAcross(x)(pick)
+    if best != best then firstWhere(x)(v => v != v) else firstWhere(x)(v => v == best)
 
   /** `np.argmax(x)`: the first position of the largest value; of the first NaN if there is one. */
-  def argmax(x: Array[Double]): Int = argBest(x)(_ > _)
+  def argmax(x: Array[Double]): Int = argBest(x)((m, v) => if v > m then v else m)
 
   /** `np.argmin(x)`: the first position of the smallest value; of the first NaN if there is one. */
-  def argmin(x: Array[Double]): Int = argBest(x)(_ < _)
+  def argmin(x: Array[Double]): Int = argBest(x)((m, v) => if v < m then v else m)
 
   /** The median of the ascending `sorted(0) until sorted(n)`, no NaN: NumPy's mean of the middle one or two. */
   private def medianOfSorted(sorted: Array[Double], n: Int): Double =
@@ -296,37 +554,100 @@ object np:
     else if n % 2 == 1 then mean(Array(sorted(n / 2)))
     else mean(Array(sorted(n / 2 - 1), sorted(n / 2)))
 
+  private def hasNaN(x: Array[Double]): Boolean =
+    var i = 0
+    while i < x.length && x(i) == x(i) do i += 1
+    i < x.length
+
+  /**
+   * The value an ascending sort (`-0.0` before `0.0`) would leave at `k`, `a` holding no NaN; `a` is
+   * reordered so that nothing before `k` is above it and nothing after `k` below it.
+   */
+  private def selected(a: Array[Double], k: Int): Double =
+    var lo = 0
+    var hi = a.length - 1
+    while hi > lo do
+      val mid = (lo + hi) >>> 1
+      if java.lang.Double.compare(a(mid), a(lo)) < 0 then swap(a, mid, lo)
+      if java.lang.Double.compare(a(hi), a(lo)) < 0 then swap(a, hi, lo)
+      if java.lang.Double.compare(a(hi), a(mid)) < 0 then swap(a, hi, mid)
+      val pivot = a(mid)
+      var i     = lo
+      var j     = hi
+      while i <= j do
+        while java.lang.Double.compare(a(i), pivot) < 0 do i += 1
+        while java.lang.Double.compare(a(j), pivot) > 0 do j -= 1
+        if i <= j then
+          swap(a, i, j)
+          i += 1
+          j -= 1
+      if k <= j then hi = j
+      else if k >= i then lo = i
+      else
+        lo = k
+        hi = k
+    a(k)
+
+  private inline def swap(a: Array[Double], i: Int, j: Int): Unit =
+    val held = a(i)
+    a(i) = a(j)
+    a(j) = held
+
+  /** The greatest of `a(0) until a(k)` in sort order, after [[selected]] at `k`: the value a sort would leave at `k - 1`. */
+  private def largestBelow(a: Array[Double], k: Int): Double =
+    var best = a(0)
+    var i    = 1
+    while i < k do
+      if java.lang.Double.compare(a(i), best) > 0 then best = a(i)
+      i += 1
+    best
+
   /** `np.median(x)`. NaN if any element is, or for an empty array. */
   def median(x: Array[Double]): Double =
-    if x.exists(_.isNaN) then Double.NaN else medianOfSorted(sort(x), x.length)
+    val n = x.length
+    if n == 0 || hasNaN(x) then Double.NaN
+    else
+      val work = x.clone
+      val high = selected(work, n / 2)
+      if n % 2 == 1 then mean(Array(high)) else mean(Array(largestBelow(work, n / 2), high))
 
   /** `np.percentile(x, q)`, `q` in `[0, 100]`, by NumPy's default linear interpolation. */
   def percentile(x: Array[Double], q: Double): Double =
     require(q >= 0.0 && q <= 100.0, s"percentiles must be in the range [0, 100], got $q")
-    if x.isEmpty || x.exists(_.isNaN) then Double.NaN
+    if x.isEmpty || hasNaN(x) then Double.NaN
     else
-      val sorted = sort(x)
-      val n      = sorted.length
+      val n      = x.length
       val place  = (n - 1) * (q / 100.0)
       val below  = math.floor(place)
       val t      = place - below
       val (lo, hi) = if place >= n - 1 then (n - 1, n - 1) else (below.toInt, below.toInt + 1)
-      val (a, b) = (sorted(lo), sorted(hi))
+      val work   = x.clone
+      val b      = selected(work, hi)
+      val a      = if lo == hi then b else largestBelow(work, hi)
       val step   = b - a
       if t >= 0.5 then b - step * (1.0 - t) else a + step * t
 
   /** `np.cumsum(x)`: the running total. */
-  def cumsum(x: Array[Double]): Array[Double] = x.scanLeft(0.0)(_ + _).drop(1)
+  def cumsum(x: Array[Double]): Array[Double] =
+    var total = 0.0
+    doubles(x.length): i =>
+      total += x(i)
+      total
 
   /** The running fold of `x` under `step`, the first element as it is. */
-  private def accumulate(x: Array[Double])(step: (Double, Double) => Double): Array[Double] =
-    if x.isEmpty then x.clone else x.tail.scanLeft(x.head)(step)
+  private inline def accumulate(x: Array[Double])(inline step: (Double, Double) => Double): Array[Double] =
+    if x.isEmpty then x.clone
+    else
+      var held = x(0)
+      doubles(x.length): i =>
+        if i > 0 then held = step(held, x(i))
+        held
 
   /** `np.maximum.accumulate(x)`: the running maximum. NaN from the first NaN on. */
-  def maximum_accumulate(x: Array[Double]): Array[Double] = accumulate(x)(larger)
+  def maximum_accumulate(x: Array[Double]): Array[Double] = accumulate(x)((a, b) => larger(a, b))
 
   /** `np.minimum.accumulate(x)`: the running minimum. NaN from the first NaN on. */
-  def minimum_accumulate(x: Array[Double]): Array[Double] = accumulate(x)(smaller)
+  def minimum_accumulate(x: Array[Double]): Array[Double] = accumulate(x)((a, b) => smaller(a, b))
 
   /** The bounds of the block `ufunc.reduceat` reduces for position `i` of `indices`. */
   private def reduceatBlock(x: Array[Double], indices: Array[Int], i: Int): (Int, Int) =
@@ -341,8 +662,10 @@ object np:
    * the next (to the end for the last); where the next index is not above, the one element.
    */
   def add_reduceat(x: Array[Double], indices: Array[Int]): Array[Double] =
-    Array.tabulate(indices.length): i =>
-      val (from, until) = reduceatBlock(x, indices, i)
+    doubles(indices.length): i =>
+      val from = indices(i)
+      require(from >= 0 && from < x.length, s"index $from out of bounds for a length of ${x.length}")
+      val until = if i + 1 == indices.length then x.length else if indices(i + 1) > from then indices(i + 1) else from + 1
       if until - from == 1 then x(from) else x(from) + pairwise(x, from + 1, until)
 
   /** `np.maximum.reduceat(x, indices)`: as [[add_reduceat]], the maximum of each block. */
@@ -363,22 +686,22 @@ object np:
 
   /** `np.nan_to_num(x, nan=nan, posinf=posinf, neginf=neginf)`. */
   def nan_to_num(x: Array[Double], nan: Double, posinf: Double, neginf: Double): Array[Double] =
-    x.map(nan_to_num(_, nan, posinf, neginf))
+    doublesAcross(x.length)(i => nan_to_num(x(i), nan, posinf, neginf))
 
   /** `np.nan_to_num(x)`. */
-  def nan_to_num(x: Array[Double]): Array[Double] = x.map(nan_to_num)
+  def nan_to_num(x: Array[Double]): Array[Double] = nan_to_num(x, 0.0, Double.MaxValue, -Double.MaxValue)
 
-  /** `np.log(x)`: `StrictMath.log`. */
-  def log(x: Double): Double = StrictMath.log(x)
+  /** `np.log(x)`: `StrictMath.log`'s bits. */
+  def log(x: Double): Double = Fdlibm.log(x)
 
   /** `np.log(x)` of each element. */
-  def log(x: Array[Double]): Array[Double] = mapPure(x)(StrictMath.log)
+  def log(x: Array[Double]): Array[Double] = mapPure(x)(Fdlibm.log)
 
-  /** `np.log1p(x)`: `StrictMath.log1p`. */
-  def log1p(x: Double): Double = StrictMath.log1p(x)
+  /** `np.log1p(x)`: `StrictMath.log1p`'s bits. */
+  def log1p(x: Double): Double = Fdlibm.log1p(x)
 
   /** `np.log1p(x)` of each element. */
-  def log1p(x: Array[Double]): Array[Double] = mapPure(x)(StrictMath.log1p)
+  def log1p(x: Array[Double]): Array[Double] = mapPure(x)(Fdlibm.log1p)
 
   /** `np.exp(x)`: `StrictMath.exp`. */
   def exp(x: Double): Double = StrictMath.exp(x)
@@ -386,11 +709,11 @@ object np:
   /** `np.exp(x)` of each element. */
   def exp(x: Array[Double]): Array[Double] = mapPure(x)(StrictMath.exp)
 
-  /** `np.expm1(x)`: `StrictMath.expm1`. */
-  def expm1(x: Double): Double = StrictMath.expm1(x)
+  /** `np.expm1(x)`: `StrictMath.expm1`'s bits. */
+  def expm1(x: Double): Double = Fdlibm.expm1(x)
 
   /** `np.expm1(x)` of each element. */
-  def expm1(x: Array[Double]): Array[Double] = mapPure(x)(StrictMath.expm1)
+  def expm1(x: Array[Double]): Array[Double] = mapPure(x)(Fdlibm.expm1)
 
   /**
    * `np.interp(x, xp, fp)`: the line through the points `(xp, fp)` read at `x`, `xp` ascending;
@@ -415,7 +738,12 @@ object np:
           if again.isNaN && fp(j) == fp(j + 1) then fp(j) else again
 
   /** `np.interp(x, xp, fp)` at each `x`. */
-  def interp(x: Array[Double], xp: Array[Double], fp: Array[Double]): Array[Double] = x.map(interp(_, xp, fp))
+  def interp(x: Array[Double], xp: Array[Double], fp: Array[Double]): Array[Double] =
+    if x.length < ParallelFrom then doubles(x.length)(i => interp(x(i), xp, fp))
+    else
+      val out = new Array[Double](x.length)
+      java.util.Arrays.parallelSetAll(out, i => interp(x(i), xp, fp))
+      out
 
   /**
    * `scipy.stats.rankdata(x, method=method)`: each element's place in the ascending order, from 1;
@@ -423,34 +751,61 @@ object np:
    */
   def rankdata(x: Array[Double], method: String): Array[Double] =
     require(Set("average", "min", "max", "dense", "ordinal")(method), s"unknown ranking method \"$method\"")
-    if x.exists(_.isNaN) then Array.fill(x.length)(Double.NaN)
+    if hasNaN(x) then Array.fill(x.length)(Double.NaN)
     else
-      val at    = argsort(x)
-      val ranks = new Array[Double](x.length)
-      @annotation.tailrec
-      def fill(from: Int, group: Int): Unit =
-        if from < at.length then
-          val found = at.indexWhere(i => x(i) != x(at(from)), from)
-          val until = if found < 0 then at.length else found
-          (from until until).foreach: place =>
-            ranks(at(place)) = method match
-              case "average" => 0.5 * (until + from + 1)
-              case "min"     => from + 1.0
-              case "max"     => until.toDouble
-              case "dense"   => group.toDouble
-              case _         => place + 1.0
-          fill(until, group + 1)
-      fill(0, 1)
+      val at      = argsort(x)
+      val n       = at.length
+      val ranks   = new Array[Double](n)
+      val ordinal = method == "ordinal"
+      var from    = 0
+      var group   = 1
+      while from < n do
+        val value = x(at(from))
+        var until = from + 1
+        while until < n && x(at(until)) == value do until += 1
+        val shared = method match
+          case "average" => 0.5 * (until + from + 1)
+          case "min"     => from + 1.0
+          case "max"     => until.toDouble
+          case _         => group.toDouble
+        var place = from
+        while place < until do
+          ranks(at(place)) = if ordinal then place + 1.0 else shared
+          place += 1
+        from = until
+        group += 1
       ranks
 
   /** `scipy.stats.rankdata(x)`: equal values share the mean of their places. */
   def rankdata(x: Array[Double]): Array[Double] = rankdata(x, "average")
 
-  /** `np.corrcoef(a, b)[0, 1]`: the correlation of two series, by `Mat.corrcoef`. */
+  /** `np.corrcoef(a, b)[0, 1]`: the correlation of two series, `Mat.corrcoef`'s sum for sum. */
   def corrcoef(a: Array[Double], b: Array[Double]): Double =
     require(a.length == b.length, "corrcoef needs series of one length")
-    val c = Mat.create(a ++ b, 2, a.length).corrcoef
-    c(0, 1)
+    require(a.length > 1, "cov requires at least 2 observations (cols)")
+    val n    = a.length
+    var sumA = 0.0
+    var sumB = 0.0
+    var i    = 0
+    while i < n do
+      sumA += a(i)
+      sumB += b(i)
+      i += 1
+    val meanA = sumA / n
+    val meanB = sumB / n
+    var aa    = 0.0
+    var ab    = 0.0
+    var bb    = 0.0
+    i = 0
+    while i < n do
+      val da = a(i) - meanA
+      val db = b(i) - meanB
+      aa += da * da
+      ab += da * db
+      bb += db * db
+      i += 1
+    val denom = (n - 1).toDouble
+    (ab / denom) / (math.sqrt(aa / denom) * math.sqrt(bb / denom))
 
   /** `scipy.stats.spearmanr(a, b).statistic`: the correlation of the two series' ranks. */
   def spearmanr(a: Array[Double], b: Array[Double]): Double = corrcoef(rankdata(a), rankdata(b))
@@ -464,7 +819,7 @@ object np:
    */
   def median_abs_deviation(x: Array[Double], scale: Double): Double =
     val centre = median(x)
-    median(x.map(v => math.abs(v - centre))) / scale
+    median(doubles(x.length)(i => math.abs(x(i) - centre))) / scale
 
   /** `scipy.stats.median_abs_deviation(x)`. */
   def median_abs_deviation(x: Array[Double]): Double = median_abs_deviation(x, 1.0)
@@ -512,12 +867,63 @@ object np:
         held += 1
       if i + 1 < minPeriods || hasNaN then Double.NaN else read(history, held)
 
+  /** A binary heap of doubles under `Double.compare`: its top the greatest, or the least when `least`. */
+  private final class DoubleHeap(capacity: Int, least: Boolean):
+    private val held = new Array[Double](capacity)
+    private var n    = 0
+
+    private def above(a: Double, b: Double): Boolean =
+      val c = java.lang.Double.compare(a, b)
+      if least then c < 0 else c > 0
+
+    def size: Int   = n
+    def top: Double = held(0)
+
+    def push(v: Double): Unit =
+      var i = n
+      n += 1
+      while i > 0 && above(v, held((i - 1) >>> 1)) do
+        held(i) = held((i - 1) >>> 1)
+        i = (i - 1) >>> 1
+      held(i) = v
+
+    def pop(): Double =
+      val out = held(0)
+      n -= 1
+      val v     = held(n)
+      var i     = 0
+      var going = true
+      while going do
+        val left = 2 * i + 1
+        if left >= n then going = false
+        else
+          val child = if left + 1 < n && above(held(left + 1), held(left)) then left + 1 else left
+          if above(held(child), v) then
+            held(i) = held(child)
+            i = child
+          else going = false
+      held(i) = v
+      out
+
   /**
    * pandas `x.expanding(min_periods).median()`: the median of `x(0..i)` at each `i`, NaN before
-   * `min_periods` elements. One ordered insertion a step, no sort; NaN from the first NaN on.
+   * `min_periods` elements. Two heaps, so each step costs the logarithm of the history; NaN from the
+   * first NaN on.
    */
   def expanding_median(x: Array[Double], min_periods: Int): Array[Double] =
-    expanding(x, min_periods)(medianOfSorted)
+    val lower  = DoubleHeap(x.length / 2 + 2, least = false)
+    val upper  = DoubleHeap(x.length / 2 + 2, least = true)
+    var hasNaN = false
+    Array.tabulate(x.length): i =>
+      val v = x(i)
+      if v.isNaN then hasNaN = true
+      else if lower.size == 0 || v <= lower.top then lower.push(v)
+      else upper.push(v)
+      if lower.size > upper.size + 1 then upper.push(lower.pop())
+      else if upper.size > lower.size then lower.push(upper.pop())
+      if hasNaN || i + 1 < min_periods || lower.size == 0 then Double.NaN
+      else if lower.size == upper.size then mean(Array(lower.top, upper.top))
+      else mean(Array(lower.top))
 
   /** [[median_abs_deviation]] (scale 1) of `x(0..i)` at each `i`, NaN before `min_periods` elements. */
   def expanding_mad(x: Array[Double], min_periods: Int): Array[Double] =
@@ -590,10 +996,10 @@ object np:
   def bisect(f: Double => Double, a: Double, b: Double): Option[Double] =
     bisect(f, a, b, 2e-12, 4.0 * math.ulp(1.0), 100)
 
-  /** The bit of its byte that flag `i` of eight takes: the high bit first for `"big"`, the low bit first for `"little"`. */
-  private def bitPlace(bitorder: String): Int => Int =
+  /** Whether flag `i` of eight takes the high bit first: `"big"`; `"little"` takes the low bit first. */
+  private def highBitFirst(bitorder: String): Boolean =
     require(bitorder == "big" || bitorder == "little", s"bitorder must be \"big\" or \"little\", got \"$bitorder\"")
-    if bitorder == "big" then i => 7 - i else i => i
+    bitorder == "big"
 
   /** `np.packbits(bits)`: eight flags a byte, the first in the high bit, the last byte padded with zeros. */
   def packbits(bits: Array[Boolean]): Array[Byte] = packbits(bits, "big")
@@ -603,8 +1009,26 @@ object np:
    * (`"little"`), the last byte padded with zeros.
    */
   def packbits(bits: Array[Boolean], bitorder: String): Array[Byte] =
-    val place = bitPlace(bitorder)
-    bits.grouped(8).map(_.zipWithIndex.foldLeft(0)((byte, flag) => if flag._1 then byte | (1 << place(flag._2)) else byte).toByte).toArray
+    val high = highBitFirst(bitorder)
+    val n    = bits.length
+    val out  = new Array[Byte]((n + 7) / 8)
+    inline def bit(i: Int, place: Int): Int = if bits(i) then 1 << place else 0
+    inBlocks(n / 8, ParallelFromCheap / 8, ParallelBlock / 8): (from, until) =>
+      var at = from
+      while at < until do
+        val i = 8 * at
+        out(at) = (
+          if high then bit(i, 7) | bit(i + 1, 6) | bit(i + 2, 5) | bit(i + 3, 4) | bit(i + 4, 3) | bit(i + 5, 2) | bit(i + 6, 1) | bit(i + 7, 0)
+          else bit(i, 0) | bit(i + 1, 1) | bit(i + 2, 2) | bit(i + 3, 3) | bit(i + 4, 4) | bit(i + 5, 5) | bit(i + 6, 6) | bit(i + 7, 7)
+        ).toByte
+        at += 1
+    var last = 0
+    var i    = n - n % 8
+    while i < n do
+      last |= bit(i, if high then 7 - i % 8 else i % 8)
+      i += 1
+    if n % 8 != 0 then out(n / 8) = last.toByte
+    out
 
   /** `np.unpackbits(bytes)`: eight flags from each byte, high bit first. */
   def unpackbits(bytes: Array[Byte]): Array[Boolean] = unpackbits(bytes, "big")
@@ -614,8 +1038,33 @@ object np:
    * (`"little"`). Low bit first on the bytes of 64-bit words gives flag `k` from bit `k % 64` of word `k / 64`.
    */
   def unpackbits(bytes: Array[Byte], bitorder: String): Array[Boolean] =
-    val place = bitPlace(bitorder)
-    bytes.flatMap(byte => Array.tabulate(8)(i => ((byte >> place(i)) & 1) != 0))
+    val high = highBitFirst(bitorder)
+    val out  = new Array[Boolean](8 * bytes.length)
+    inBlocks(bytes.length, ParallelFromCheap / 8, ParallelBlock / 8): (from, until) =>
+      var at = from
+      while at < until do
+        val byte = bytes(at).toInt
+        val i    = 8 * at
+        if high then
+          out(i) = (byte & 128) != 0
+          out(i + 1) = (byte & 64) != 0
+          out(i + 2) = (byte & 32) != 0
+          out(i + 3) = (byte & 16) != 0
+          out(i + 4) = (byte & 8) != 0
+          out(i + 5) = (byte & 4) != 0
+          out(i + 6) = (byte & 2) != 0
+          out(i + 7) = (byte & 1) != 0
+        else
+          out(i) = (byte & 1) != 0
+          out(i + 1) = (byte & 2) != 0
+          out(i + 2) = (byte & 4) != 0
+          out(i + 3) = (byte & 8) != 0
+          out(i + 4) = (byte & 16) != 0
+          out(i + 5) = (byte & 32) != 0
+          out(i + 6) = (byte & 64) != 0
+          out(i + 7) = (byte & 128) != 0
+        at += 1
+    out
 
   /**
    * `np.unpackbits(m, axis=1, bitorder=bitorder)`: the flags of each row of a byte matrix, one row of flags for each
@@ -627,7 +1076,7 @@ object np:
   def unpackbits(bytes: Array[Byte], count: Int): Array[Boolean] = unpackbits(bytes).take(count).padTo(count, false)
 
   /** `np.bitwise_count(x)`: the number of set bits in each element. */
-  def bitwise_count(x: Array[Long]): Array[Int] = x.map(java.lang.Long.bitCount)
+  def bitwise_count(x: Array[Long]): Array[Int] = intsAcross(x.length)(i => java.lang.Long.bitCount(x(i)))
 
   /**
    * `np.take_along_axis(m, indices, axis)`: the elements `indices` names along `axis`, one for each
@@ -712,9 +1161,18 @@ object np:
   /** The second half of `np.astype[T](x)`, so that only the target type is written. */
   final class AsType[T: ClassTag]:
     def apply[S](x: Array[S])(using source: Numeric[S], to: Dtype[T]): Array[T] =
-      source match
-        case _: Integral[?] => x.map(v => to.fromLong(source.toLong(v)))
-        case _              => x.map(v => to.fromDouble(source.toDouble(v)))
+      x match
+        case x: Array[Double] if summon[ClassTag[T]].runtimeClass == java.lang.Float.TYPE =>
+          val out = new Array[Float](x.length)
+          var i   = 0
+          while i < x.length do
+            out(i) = x(i).toFloat
+            i += 1
+          out.asInstanceOf[Array[T]]
+        case _ =>
+          source match
+            case _: Integral[?] => x.map(v => to.fromLong(source.toLong(v)))
+            case _              => x.map(v => to.fromDouble(source.toDouble(v)))
     def apply(x: Array[Boolean])(using to: Dtype[T]): Array[T] = x.map(v => to.fromLong(if v then 1L else 0L))
 
   /** `np.array(x)`: a copy. */
@@ -756,19 +1214,19 @@ object np:
     if num < 2 then Array.fill(num)(start)
     else
       val step = (stop - start) / (num - 1)
-      Array.tabulate(num)(i => if i == num - 1 then stop else i * step + start)
+      doublesAcross(num)(i => if i == num - 1 then stop else i * step + start)
 
   /** `np.isfinite(x)`. */
   def isfinite(x: Double): Boolean = !x.isNaN && !x.isInfinite
 
   /** `np.isfinite(x)` of each element. */
-  def isfinite(x: Array[Double]): Array[Boolean] = x.map(isfinite)
+  def isfinite(x: Array[Double]): Array[Boolean] = flagsAcross(x.length)(i => x(i) - x(i) == 0.0)
 
   /** `np.isnan(x)`. */
   def isnan(x: Double): Boolean = x.isNaN
 
   /** `np.isnan(x)` of each element. */
-  def isnan(x: Array[Double]): Array[Boolean] = x.map(_.isNaN)
+  def isnan(x: Array[Double]): Array[Boolean] = flagsAcross(x.length)(i => x(i) != x(i))
 
   /** `np.isinf(x)`. */
   def isinf(x: Double): Boolean = x.isInfinite
@@ -780,41 +1238,41 @@ object np:
   def sqrt(x: Double): Double = math.sqrt(x)
 
   /** `np.sqrt(x)` of each element. */
-  def sqrt(x: Array[Double]): Array[Double] = x.map(math.sqrt)
+  def sqrt(x: Array[Double]): Array[Double] = doublesAcross(x.length)(i => math.sqrt(x(i)))
 
   /** `np.abs(x)`. */
   def abs(x: Double): Double = math.abs(x)
 
   /** `np.abs(x)` of each element. */
-  def abs(x: Array[Double]): Array[Double] = x.map(math.abs)
+  def abs(x: Array[Double]): Array[Double] = doublesAcross(x.length)(i => math.abs(x(i)))
 
   /** `np.square(x)`. */
   def square(x: Double): Double = x * x
 
   /** `np.square(x)` of each element. */
-  def square(x: Array[Double]): Array[Double] = x.map(v => v * v)
+  def square(x: Array[Double]): Array[Double] = doublesAcross(x.length)(i => x(i) * x(i))
 
   /** `np.sign(x)`: -1, 0 or 1, and NaN for NaN. */
   def sign(x: Double): Double = if x > 0.0 then 1.0 else if x < 0.0 then -1.0 else if x == 0.0 then 0.0 else x
 
   /** `np.sign(x)` of each element. */
-  def sign(x: Array[Double]): Array[Double] = x.map(sign)
+  def sign(x: Array[Double]): Array[Double] = doublesAcross(x.length)(i => sign(x(i)))
 
   /** `np.maximum(a, b)`: the larger of each pair, NaN if either is. */
   def maximum(a: Array[Double], b: Array[Double]): Array[Double] =
     require(a.length == b.length, "the operands differ in length")
-    Array.tabulate(a.length)(i => larger(a(i), b(i)))
+    doublesAcross(a.length)(i => larger(a(i), b(i)))
 
   /** `np.maximum(a, b)` against one value. */
-  def maximum(a: Array[Double], b: Double): Array[Double] = a.map(larger(_, b))
+  def maximum(a: Array[Double], b: Double): Array[Double] = doublesAcross(a.length)(i => larger(a(i), b))
 
   /** `np.minimum(a, b)`: the smaller of each pair, NaN if either is. */
   def minimum(a: Array[Double], b: Array[Double]): Array[Double] =
     require(a.length == b.length, "the operands differ in length")
-    Array.tabulate(a.length)(i => smaller(a(i), b(i)))
+    doublesAcross(a.length)(i => smaller(a(i), b(i)))
 
   /** `np.minimum(a, b)` against one value. */
-  def minimum(a: Array[Double], b: Double): Array[Double] = a.map(smaller(_, b))
+  def minimum(a: Array[Double], b: Double): Array[Double] = doublesAcross(a.length)(i => smaller(a(i), b))
 
   /** `np.maximum(x, b, out=x)`. */
   def maximum_inplace(x: Array[Double], b: Double): Unit = x.indices.foreach(i => x(i) = larger(x(i), b))
@@ -828,7 +1286,18 @@ object np:
   /** `x[mask]`, `np.compress(mask, x)`: the elements where `mask` holds. */
   def compress[T: ClassTag](mask: Array[Boolean], x: Array[T]): Array[T] =
     require(mask.length == x.length, "the mask is not of the array's length")
-    x.indices.filter(i => mask(i)).map(i => x(i)).toArray
+    x match
+      case x: Array[Double] =>
+        val count = countWhere(mask.length)(i => mask(i))
+        val out   = new Array[Double](count)
+        var k     = 0
+        var i     = 0
+        while k < count do
+          out(k) = x(i)
+          k += (if mask(i) then 1 else 0)
+          i += 1
+        out.asInstanceOf[Array[T]]
+      case _ => x.indices.filter(i => mask(i)).map(i => x(i)).toArray
 
   /** `x[mask] = v`, `np.putmask(x, mask, v)`: `v` written wherever `mask` holds. */
   def putmask[T](x: Array[T], mask: Array[Boolean], v: T): Unit =
@@ -855,10 +1324,20 @@ object np:
   def all(x: Array[Boolean]): Boolean = !x.contains(false)
 
   /** `np.count_nonzero(x)`. */
-  def count_nonzero(x: Array[Double]): Int = x.count(_ != 0.0)
+  def count_nonzero(x: Array[Double]): Int = countWhere(x.length)(i => x(i) != 0.0)
 
   /** `np.count_nonzero(x)`. */
-  def count_nonzero(x: Array[Boolean]): Int = x.count(identity)
+  def count_nonzero(x: Array[Boolean]): Int =
+    if x.length < ParallelFromCheap then countWhere(x.length)(i => x(i))
+    else
+      val block = share(x.length)
+      java.util.stream.IntStream
+        .range(0, (x.length + block - 1) / block)
+        .parallel()
+        .map: k =>
+          val from = k * block
+          countWhere(math.min(x.length, from + block) - from)(i => x(from + i))
+        .sum()
 
   /** `np.append(a, v)`: `a` followed by one value. */
   def append[T: ClassTag](a: Array[T], v: T): Array[T] = a :+ v
@@ -894,19 +1373,22 @@ object np:
    * the sum holds infinities of one sign.
    */
   def fsum(x: Array[Double]): Double =
-    if x.exists(v => v.isNaN || v.isInfinite) then x.filter(v => v.isNaN || v.isInfinite).sum
+    if firstWhere(x)(v => v - v != 0.0) >= 0 then x.filter(v => v.isNaN || v.isInfinite).sum
     else
       val partials = new Array[Double](x.length + 1)
       var held     = 0
-      x.foreach: value =>
-        var v    = value
+      var at       = 0
+      while at < x.length do
+        var v    = x(at)
         var kept = 0
         var i    = 0
         while i < held do
-          val p        = partials(i)
-          val (big, small) = if math.abs(v) < math.abs(p) then (p, v) else (v, p)
-          val hi       = big + small
-          val lo       = small - (hi - big)
+          val p     = partials(i)
+          val swap  = math.abs(v) < math.abs(p)
+          val big   = if swap then p else v
+          val small = if swap then v else p
+          val hi    = big + small
+          val lo    = small - (hi - big)
           if lo != 0.0 then
             partials(kept) = lo
             kept += 1
@@ -914,6 +1396,7 @@ object np:
           i += 1
         partials(kept) = v
         held = kept + 1
+        at += 1
       if held == 0 then 0.0
       else
         @annotation.tailrec
