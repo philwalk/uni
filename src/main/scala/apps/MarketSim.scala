@@ -3383,13 +3383,12 @@ object MarketSim:
     * (volume's intraday down/up gap 0.096, the range's down/up 1.142) and `volIdio` 0.25 (volume sd
     * 0.416).  No bar dial reaches a price.  The Rust twin's `rows_0261`, field for field. */
   lazy val Recipes0261: Vector[(String, World, String)] =
-    Recipes0260.map { (n, w, a) =>
-      val crowd = w.copy(ext = w.ext.copy(macroCondCrowd = 120.0))
-      if n == "0.26.0-sp500" then ("0.26.1-sp500", recipe0261Sp500(crowd), a)
-      else
-        val bars = crowd.copy(overnight = 0.16, rangeScale = 0.765, rangeDown = 0.115, volIdio = 0.25)
-        ("0.26.1-nasdaq", recipe0261Nasdaq(bars), a)
-    }
+    def crowd(n: String): World =
+      val w = Recipes0260.find(_._1 == n).map(_._2).getOrElse(sys.error(s"no base recipe $n"))
+      w.copy(ext = w.ext.copy(macroCondCrowd = 120.0))
+    val bars = crowd("0.26.0-nasdaq").copy(overnight = 0.16, rangeScale = 0.765, rangeDown = 0.115, volIdio = 0.25)
+    Vector(("0.26.1-sp500", recipe0261Sp500(crowd("0.26.0-sp500")), "sp500"),
+           ("0.26.1-nasdaq", recipe0261Nasdaq(bars), "nasdaq"))
 
   val Recipes: Vector[(String, World, String)] =
     Recipes0231 ++ MacroRecipes ++ Recipes0241 ++ Recipes0242 ++ Recipes0243 ++ Recipes0244 ++
@@ -4370,7 +4369,7 @@ object MarketSim:
   /** The tilt's saturation while `gapTiltSat` is unset, in standardized units of the month's drift. */
   val GapTiltSat: Double = 0.2
   /** The half-life, in sessions, of the month's drift the tilt reads: the ledger's month. */
-  val GapTiltHalf: Double = 21.0
+  val GapTiltHalf: Int = 21
   /** The modern stretch the tilt acts in and `gapOld` ends at, in years before a path's end: the
     * ledger's modern window (1999-03-10 on) in whole years. */
   val GapModernYears: Int = 27
@@ -7888,7 +7887,7 @@ object MarketSim:
           val r = gpx - gapPx
           gapAbs = if gapN == 1 then max(math.abs(r), 1e-4) else gapScaleKeep * gapAbs + (1.0 - gapScaleKeep) * math.abs(r)
           val u = max(-4.0, min(4.0, 0.8 * r / max(gapAbs, 1e-6)))
-          if gapN > 21 then gapM = gapKeep * gapM + (1.0 - gapKeep) * u
+          if gapN > GapTiltHalf then gapM = gapKeep * gapM + (1.0 - gapKeep) * u
         gapPx = gpx
         gapN += 1
       fv(i) = expDet(logVbase - markdown)

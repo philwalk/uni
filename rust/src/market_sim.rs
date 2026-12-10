@@ -3530,24 +3530,22 @@ fn recipe_0261_nasdaq(mut w: World) -> World {
 /// `range_down` 0.115 (volume's intraday down/up gap 0.096, the range's down/up 1.142) and `vol_idio`
 /// 0.25 (volume sd 0.416). No bar dial reaches a price.
 fn rows_0261(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
-    rows_0260(nq_0244)
-        .into_iter()
-        .map(|(n, mut w, a)| {
-            w.macro_cond_crowd = 120.0;
-            let name = if n == "0.26.0-sp500" {
-                w = recipe_0261_sp500(w);
-                "0.26.1-sp500"
-            } else {
-                w.overnight = 0.16;
-                w.range_scale = 0.765;
-                w.range_down = 0.115;
-                w.vol_idio = 0.25;
-                w = recipe_0261_nasdaq(w);
-                "0.26.1-nasdaq"
-            };
-            (name, w, a)
-        })
-        .collect()
+    let mut sp = recipe_0260_sp500(recipe_0252_sp500(recipe_0251_sp500(recipe_0250_sp500(
+        v0_24_6_sp500(),
+    ))));
+    sp.macro_cond_crowd = 120.0;
+    let mut nq = recipe_0260_nasdaq(recipe_0252_nasdaq(recipe_0251_nasdaq(recipe_0250_nasdaq(
+        v0_24_6_nasdaq(nq_0244),
+    ))));
+    nq.macro_cond_crowd = 120.0;
+    nq.overnight = 0.16;
+    nq.range_scale = 0.765;
+    nq.range_down = 0.115;
+    nq.vol_idio = 0.25;
+    vec![
+        ("0.26.1-sp500", recipe_0261_sp500(sp), "sp500"),
+        ("0.26.1-nasdaq", recipe_0261_nasdaq(nq), "nasdaq"),
+    ]
 }
 
 /// The 0.26.0 recipes.
@@ -7722,7 +7720,7 @@ pub fn pow_det(x: f64, k: f64) -> f64 {
 /// The tilt's saturation while `gap_tilt_sat` is unset, in standardized units of the month's drift.
 const GAP_TILT_SAT: f64 = 0.2;
 /// The half-life, in sessions, of the month's drift the tilt reads: the ledger's month.
-const GAP_TILT_HALF: f64 = 21.0;
+const GAP_TILT_HALF: usize = 21;
 /// The modern stretch the tilt acts in and `gap_old` ends at, in years before a path's end: the
 /// ledger's modern window (1999-03-10 on) in whole years.
 const GAP_MODERN_YEARS: usize = 27;
@@ -10882,7 +10880,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     } else {
         GAP_TILT_SAT
     };
-    let gap_keep = pow_det(0.5, 1.0 / GAP_TILT_HALF);
+    let gap_keep = pow_det(0.5, 1.0 / GAP_TILT_HALF as f64);
     let gap_scale_keep = pow_det(0.5, 1.0 / DAYS_PER_YEAR as f64);
     let (mut gap_m, mut gap_px, mut gap_abs, mut gap_n) = (0.0f64, 0.0f64, 0.0f64, 0usize);
     let gap_modern = GAP_MODERN_YEARS * DAYS_PER_YEAR;
@@ -12892,7 +12890,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
                     gap_scale_keep * gap_abs + (1.0 - gap_scale_keep) * r.abs()
                 };
                 let u = (0.8 * r / gap_abs.max(1e-6)).clamp(-4.0, 4.0);
-                if gap_n > 21 {
+                if gap_n > GAP_TILT_HALF {
                     gap_m = gap_keep * gap_m + (1.0 - gap_keep) * u;
                 }
             }
