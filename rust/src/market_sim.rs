@@ -314,6 +314,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // Within 32: THE CONDITIONS INDEX'S CROWD WEIGHT. `world` holds `macroCondCrowd` only while it is set
 // and the panel is on, after the macro noise keys. A file with it unset is byte-identical to the
 // file before it.
+// Within 32: THE GAP'S DIRECTION. `world` holds `gapTilt`, `gapTiltSat` (while the tilt is on) and
+// `gapOld` each only while it is set, after the crowd weight's key. A file with them unset is
+// byte-identical to the file before them.
 const EMIT_SCHEMA: u32 = 32;
 
 /// Frozen structural constants of the volume channel — see the `vol_idio` field. Measured
@@ -840,7 +843,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 218] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 221] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1017,6 +1020,9 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 218] = [
     |w| non_neg_refusal("-macrospreadsd", w.macro_spread_sd),
     |w| below_one_refusal("-macroivolphi", w.macro_ivol_phi),
     |w| non_neg_refusal("-macrocondcrowd", w.macro_cond_crowd),
+    |w| non_neg_refusal("-gaptilt", w.gap_tilt),
+    |w| non_neg_refusal("-gaptiltsat", w.gap_tilt_sat),
+    |w| non_neg_refusal("-gapold", w.gap_old),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1757,6 +1763,9 @@ pub fn default_world() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2005,6 +2014,9 @@ fn v0_19_2() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2196,6 +2208,9 @@ fn v0_24_1() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3234,6 +3249,280 @@ fn recipe_0260_sp500(mut w: World) -> World {
     w
 }
 
+/// `0.26.1-sp500` (2026-12-09), member 0 of `0.26.1-sp500.json`: the searched dials stepped together on
+/// the set's normalised measure with the client's bands held, as fitted on the judged members' rows.
+/// The set's numbers are the CHANGELOG's.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one recipe literal, every moved dial named"
+)]
+fn recipe_0261_sp500(mut w: World) -> World {
+    w.trend_share = 0.28982506;
+    w.depth = 18.265516;
+    w.stress = 3.4525986;
+    w.amp_equity = 0.49207395;
+    w.amp_fast = 0.30473379;
+    w.amp_fast_half = 2.7809154;
+    w.amp_whole = 0.58450093;
+    w.boom_vol = 0.60916341;
+    w.boom_vol_lo = 0.10026917;
+    w.boom_vol_hi = 0.30078051;
+    w.bear_news = 0.7926166;
+    w.bear_flip = 0.47979298;
+    w.drift = 0.13595841;
+    w.fund_vol = 0.030508644;
+    w.rate_mean = 0.068594971;
+    w.vol_persist = 0.98422563;
+    w.vol_of_vol = 0.017593717;
+    w.leverage = 0.002223072;
+    w.down_shock = 0.015960805;
+    w.jump_skew = 1.3188469;
+    w.jump_var = 0.11638907;
+    w.news_rate = 3.6687157;
+    w.news_size = 0.020843123;
+    w.news_lev = 11.331484;
+    w.news_revert = 0.74641889;
+    w.news_scale = 0.38383154;
+    w.news_bond = 0.26918703;
+    w.news_bond_skip = 0.032622504;
+    w.credit_regime = 0.35801246;
+    w.credit_regime_rate = 0.82164915;
+    w.slow_bond_infl = 0.089294356;
+    w.noise_skew = 0.60458223;
+    w.news_flip = 0.48635715;
+    w.value_pull = 0.15322125;
+    w.recovery_floor = 0.24705382;
+    w.boom_rate = 2.3223459;
+    w.boom_size = 0.93792279;
+    w.boom_len = 15.773434;
+    w.recess_rate = 0.26243508;
+    w.recess_size = 0.29321462;
+    w.recess_len = 1.1564735;
+    w.recess_recover = 0.52056911;
+    w.recess_news = 1.1263515;
+    w.recess_reprice = 1.0;
+    w.recess_base = 0.36554344;
+    w.recess_shape = 2.0067683;
+    w.overshoot = 0.30423994;
+    w.leg_break_depth = 0.027350462;
+    w.leg_break_size = 0.06329145;
+    w.leg_break_days = 12.703883;
+    w.leg_break_back = 67.020925;
+    w.depth_mem = 1.2268601;
+    w.depth_mem_half = 0.459;
+    w.depth_mem_power = 1.523;
+    w.depth_mem_std = 0.328;
+    w.depth_mem_guard = 0.9;
+    w.depth_mem_guard_end = 1.5;
+    w.depth_mem_norm = 0.084;
+    w.vol_track = 10.125088;
+    w.infl_link = 4.3537064;
+    w.era_sd = 0.41431286;
+    w.day_after = 0.23256175;
+    w.sat_beta_sd = 0.27080183;
+    w.gap_tilt = 0.91523936;
+    w.gap_old = 0.9007614;
+    w.overshoot_rate = 0.26189007;
+    w.recess_rec_mult = 1.5744239;
+    w.recess_credit = 13.25547;
+    w.recess_infl = 0.22159349;
+    w.regime_drift = 0.00099528949;
+    w.drift_sd = 0.022148228;
+    w.boom_fade = 4.5627676;
+    w.delev_rate = 1.0265605;
+    w.delev_from = 3.6111375;
+    w.delev_size = 0.30453264;
+    w.delev_len = 0.069368364;
+    w.vol_pull = 2.5670162;
+    w.belief_share = 0.87403434;
+    w.belief_years = 2.980635;
+    w.belief_leak = 0.3570267;
+    w.cap_years = 0.15557081;
+    w.cycle_sd = 0.13201821;
+    w.cycle_years = 19.303993;
+    w.crowd_impact = 0.055880621;
+    w.crowd_adjust = 1.1513056;
+    w.term_premium = 0.0063719773;
+    w.cpi_noise = 0.0060468329;
+    w.defl_prob = 0.029620067;
+    w.defl_size = 0.044331426;
+    w.spike_rate = 0.4977681;
+    w.spike_neg = 0.70762663;
+    w.spike_size = 0.035478417;
+    w.term_vol = 0.0045752369;
+    w.term_press = 1.0697326;
+    w.cpi_noise_level = 0.78469512;
+    w.policy_growth = 0.36140303;
+    w.yield_lag = 36.351343;
+    w.exp_anchor = 0.438384;
+    w.yield_anchor = 0.63543834;
+    w.value_cap = 0.0073402962;
+    w.value_cap_fall = 0.0042544707;
+    w.recess_spread = 0.17173215;
+    w.recess_transient = 0.18600237;
+    w.floorhold = 0.094982448;
+    w.floor_shadow = 0.027629764;
+    w.refuge = 0.056723066;
+    w.refuge_days = 1.1756476;
+    w.sat_idio = 0.8284964;
+    w.sat_cycle_sd = 0.00016033362;
+    w.vol_idio = 0.31175411;
+    w.lev_gain = 3.3400479;
+    w.noise_scale = 1.2592495;
+    w.vol_resp = 0.011442053;
+    w.decline_vol = 0.04205277;
+    w.decline_vol_half = 7.6228758;
+    w.drawdown_vol = 14.0;
+    w.decline_vol_attack = 0.95;
+    w.drawdown_cap = 0.30628028;
+    w.bust_amp = 0.22381249;
+    w.slow_share = 0.69362532;
+    w.slow_cap = 2.6869523;
+    w.slow_vol = 0.95313215;
+    w.slow_lev = 1.2564407;
+    w.slow_perm = 0.54407555;
+    w.slow_beta = 0.6833725;
+    w.infl_size = 0.053720195;
+    w.discount = 6.3276078;
+    w.discount_ref = 3.9417487;
+    w.margin = 0.0074365667;
+    w
+}
+
+/// `0.26.1-nasdaq` (2026-12-09), member 0 of `0.26.1-nasdaq.json`: the searched dials stepped together on
+/// the set's normalised measure with the client's bands held, as fitted on the judged members' rows.
+/// The set's numbers are the CHANGELOG's.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one recipe literal, every moved dial named"
+)]
+fn recipe_0261_nasdaq(mut w: World) -> World {
+    w.trend_share = 0.095854051;
+    w.depth = 17.196517;
+    w.stress = 3.1738876;
+    w.amp_equity = 0.95664488;
+    w.boom_vol = 0.3225193;
+    w.boom_vol_lo = 0.24707408;
+    w.boom_vol_hi = 0.42208829;
+    w.bear_news = 0.97594048;
+    w.bear_flip = 0.8674254;
+    w.drift = 0.14278171;
+    w.fund_vol = 0.061813699;
+    w.rate_mean = 0.038598194;
+    w.vol_persist = 0.99311596;
+    w.vol_of_vol = 0.015710477;
+    w.leverage = 0.15798095;
+    w.down_shock = 0.0052574808;
+    w.jump_skew = 0.3000914;
+    w.jump_var = 0.050512063;
+    w.news_rate = 2.2547963;
+    w.news_size = 0.028944099;
+    w.news_lev = 21.589124;
+    w.news_revert = 0.73600932;
+    w.news_scale = 0.26646826;
+    w.news_bond = 0.067142463;
+    w.news_bond_skip = 0.35027115;
+    w.credit_regime = 0.26587715;
+    w.credit_regime_rate = 0.0;
+    w.slow_bond_infl = 0.49885287;
+    w.noise_skew = 0.87151785;
+    w.news_flip = 0.6032961;
+    w.value_pull = 0.059757953;
+    w.recovery_drag = 1.782217;
+    w.recovery_floor = 0.05931608;
+    w.boom_rate = 2.2736029;
+    w.boom_size = 1.6862433;
+    w.boom_len = 1.2447039;
+    w.recess_rate = 0.82460394;
+    w.recess_size = 0.19458216;
+    w.recess_len = 1.4326005;
+    w.recess_recover = 0.60515648;
+    w.recess_news = 2.1229394;
+    w.recess_reprice = 0.9474077;
+    w.recess_base = 1.037862;
+    w.recess_shape = 0.87343098;
+    w.overshoot = 0.97715195;
+    w.leg_break_depth = 0.1702262;
+    w.leg_break_size = 0.057693867;
+    w.leg_break_days = 7.9243775;
+    w.leg_break_back = 100.60454;
+    w.depth_mem = 1.563637;
+    w.vol_track = 0.7969645;
+    w.vol_track_fall = 0.03283;
+    w.era_sd = 0.10109;
+    w.era_half = 6.65932;
+    w.era_react = 1.40054;
+    w.era_react_cap = 1.0193;
+    w.day_after = 0.20712;
+    w.sat_beta_sd = 0.22;
+    w.early_break_size = 0.044413853;
+    w.overshoot_rate = 0.27408084;
+    w.recess_rec_mult = 1.4435905;
+    w.recess_infl = 0.82777003;
+    w.regime_drift = 0.00020952076;
+    w.drift_sd = 0.034320384;
+    w.boom_fade = 0.89066537;
+    w.delev_rate = 1.1656617;
+    w.delev_from = 4.7433217;
+    w.delev_size = 0.12079075;
+    w.delev_len = 0.060689759;
+    w.vol_pull = 0.068238116;
+    w.belief_share = 0.90033475;
+    w.belief_years = 2.2934597;
+    w.belief_leak = 0.28639604;
+    w.cap_years = 1.9752323;
+    w.cycle_years = 8.1193957;
+    w.crowd_impact = 0.1450447;
+    w.crowd_adjust = 2.5435712;
+    w.term_premium = 0.069027501;
+    w.cpi_noise = 0.0093171033;
+    w.defl_prob = 0.043033931;
+    w.defl_size = 0.055459983;
+    w.spike_rate = 0.23037111;
+    w.spike_neg = 0.97530991;
+    w.spike_size = 0.065404845;
+    w.term_vol = 0.0062148456;
+    w.term_press = 0.5507237;
+    w.cpi_noise_level = 1.1628101;
+    w.policy_growth = 0.05;
+    w.yield_beta = 0.022195578;
+    w.yield_lag = 33.999124;
+    w.exp_anchor = 0.43132894;
+    w.yield_anchor = 0.6804035;
+    w.value_cap = 0.03089477;
+    w.value_cap_fall = 0.0029031395;
+    w.recess_spread = 0.013473912;
+    w.recess_transient = 0.33859882;
+    w.easing = 0.10239867;
+    w.floorhold = 0.062031074;
+    w.refuge = 0.11006039;
+    w.refuge_days = 0.71492536;
+    w.sat_idio = 0.72857679;
+    w.sat_cycle_sd = 0.00029073702;
+    w.vol_idio = 0.23193587;
+    w.lev_gain = 3.1973092;
+    w.stress_scale = 0.48198073;
+    w.noise_scale = 1.4987491;
+    w.vol_resp = 0.013704038;
+    w.decline_vol = 0.011461061;
+    w.decline_vol_half = 2.6473418;
+    w.drawdown_vol = 2.0663999;
+    w.decline_vol_attack = 0.11663052;
+    w.drawdown_cap = 0.95959439;
+    w.bust_amp = 0.20651768;
+    w.slow_share = 0.22784126;
+    w.slow_cap = 2.6107408;
+    w.slow_vol = 1.2274051;
+    w.slow_lev = 1.1131672;
+    w.slow_perm = 0.30200881;
+    w.slow_beta = 0.63416819;
+    w.infl_size = 0.064271347;
+    w.discount = 6.9617806;
+    w.discount_ref = 10.812739;
+    w.margin = 0.0045364646;
+    w
+}
+
 /// The 0.26.1 recipes: the 0.26.0 recipes with the conditions index's crowd weight (`macro_cond_crowd`
 /// 120), member 0 of `0.26.1-sp500.json` and of `0.26.1-nasdaq.json`.
 /// The Nasdaq's carries its four bar dials where QQQ's own bar statistics sit in the set's pooled
@@ -3246,12 +3535,14 @@ fn rows_0261(nq_0244: World) -> Vec<(&'static str, World, &'static str)> {
         .map(|(n, mut w, a)| {
             w.macro_cond_crowd = 120.0;
             let name = if n == "0.26.0-sp500" {
+                w = recipe_0261_sp500(w);
                 "0.26.1-sp500"
             } else {
                 w.overnight = 0.16;
                 w.range_scale = 0.765;
                 w.range_down = 0.115;
                 w.vol_idio = 0.25;
+                w = recipe_0261_nasdaq(w);
                 "0.26.1-nasdaq"
             };
             (name, w, a)
@@ -3554,6 +3845,9 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4490,6 +4784,9 @@ fn v0_23_0() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4719,6 +5016,9 @@ fn v0_22_1() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4950,6 +5250,9 @@ fn v0_22_0() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5181,6 +5484,9 @@ fn v0_21_0() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5412,6 +5718,9 @@ fn v0_20_0() -> World {
         macro_spread_sd: 0.0,
         macro_ivol_phi: 0.0,
         macro_cond_crowd: 0.0,
+        gap_tilt: 0.0,
+        gap_tilt_sat: 0.0,
+        gap_old: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -6627,6 +6936,21 @@ pub struct World {
     /// Nasdaq set's pooled histories read 0.990 and 1.18 with the record at their 7th percentile
     /// on the first, at 120 they read 0.985 and 1.32 with the record at the middle.
     pub macro_cond_crowd: f64,
+    /// THE GAP'S DIRECTION (`gap_tilt`). The drawdown gap that raises volatility
+    /// (`drawdown_vol`) is multiplied by max(1 + gap_tilt x tanh(-M / s), 0) in the path's last
+    /// `GAP_MODERN_YEARS` years and left as it is before them: M is the half-life-21 average of
+    /// the printed return over its own trailing mean absolute size (standardized, clipped at 4),
+    /// s the saturation (`gap_tilt_sat`, 0 reads `GAP_TILT_SAT`). A month that has drifted down
+    /// widens the gap's effect and one that has drifted up narrows it, so volatility answers
+    /// falls more than rises, and only where trading is cheap: the record's signed response
+    /// (falls loading less rises loading, halved) reads 0.50 before 2000 and 1.21 after on the
+    /// S&P. 0 is off, bit-identical, and adds no draw.
+    pub gap_tilt: f64,
+    /// the tilt's saturation in standardized units; 0 is unset and reads `GAP_TILT_SAT`
+    pub gap_tilt_sat: f64,
+    /// THE OLD ERA'S GAP (`gap_old`): the drawdown gap's multiplier before the path's last
+    /// `GAP_MODERN_YEARS` years. 0 is unset and reads 1, bit-identical; no draw.
+    pub gap_old: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -7394,6 +7718,14 @@ pub fn pow_det(x: f64, k: f64) -> f64 {
         exp_det(k * ln_det(x))
     }
 }
+
+/// The tilt's saturation while `gap_tilt_sat` is unset, in standardized units of the month's drift.
+const GAP_TILT_SAT: f64 = 0.2;
+/// The half-life, in sessions, of the month's drift the tilt reads: the ledger's month.
+const GAP_TILT_HALF: f64 = 21.0;
+/// The modern stretch the tilt acts in and `gap_old` ends at, in years before a path's end: the
+/// ledger's modern window (1999-03-10 on) in whole years.
+const GAP_MODERN_YEARS: usize = 27;
 
 /// tanh from `exp_det` via (e^2x - 1)/(e^2x + 1), so the twins agree to the bit; past +-20 the
 /// guard returns the sign exactly (1 - tanh(20) ~ 8e-18, below one ulp of 1.0). Both squash sites
@@ -10542,6 +10874,18 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         0.0
     };
     let mut era_react = 1.0f64;
+    // the gap's direction (`gap_tilt`) and the old era's gap (`gap_old`): the printed return's
+    // standardized month drift, and where the path's modern stretch begins
+    let gap_dir_on = w.gap_tilt > 0.0;
+    let gap_sat = if w.gap_tilt_sat > 0.0 {
+        w.gap_tilt_sat
+    } else {
+        GAP_TILT_SAT
+    };
+    let gap_keep = pow_det(0.5, 1.0 / GAP_TILT_HALF);
+    let gap_scale_keep = pow_det(0.5, 1.0 / DAYS_PER_YEAR as f64);
+    let (mut gap_m, mut gap_px, mut gap_abs, mut gap_n) = (0.0f64, 0.0f64, 0.0f64, 0usize);
+    let gap_modern = GAP_MODERN_YEARS * DAYS_PER_YEAR;
     // The leverage term's signal from the PREVIOUS session: max(-ret,0)/scale - 0.399, the same
     // decline reading `stress_idx` consumes, centred so the vol level does not drift with the
     // dial. Draw-free; both its update and its use sit behind `leverage > 0`, so 0 is
@@ -11119,6 +11463,18 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
         // the era state's reactivity (see `era_sd`), beneath the ceiling
         let gap_in = if w.era_sd > 0.0 {
             gap_in * era_react
+        } else {
+            gap_in
+        };
+        // before the modern stretch the gap at `gap_old`; within it, tilted by the month's drift
+        let gap_is_old = tot - 1 - i > gap_modern;
+        let gap_in = if w.gap_old > 0.0 && gap_is_old {
+            gap_in * (1.0 + (w.gap_old - 1.0))
+        } else {
+            gap_in
+        };
+        let gap_in = if gap_dir_on && !gap_is_old {
+            gap_in * (1.0 + w.gap_tilt * tanh_p(-gap_m / gap_sat)).max(0.0)
         } else {
             gap_in
         };
@@ -12523,6 +12879,25 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             {
                 dd_high.pop_front();
             }
+        }
+        if gap_dir_on {
+            // the printed return over its trailing mean absolute size (about 0.8 sd), clipped,
+            // into the month's drift once a month of it is behind
+            let px = eq_m.log_p - markdown;
+            if gap_n > 0 {
+                let r = px - gap_px;
+                gap_abs = if gap_n == 1 {
+                    r.abs().max(1e-4)
+                } else {
+                    gap_scale_keep * gap_abs + (1.0 - gap_scale_keep) * r.abs()
+                };
+                let u = (0.8 * r / gap_abs.max(1e-6)).clamp(-4.0, 4.0);
+                if gap_n > 21 {
+                    gap_m = gap_keep * gap_m + (1.0 - gap_keep) * u;
+                }
+            }
+            gap_px = px;
+            gap_n += 1;
         }
         fv[i] = exp_det(log_vbase - markdown);
         rt[i] = rate;
@@ -35544,6 +35919,7 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     let macro_spread_sd = written_companion(w.macro_panel > 0, w.macro_spread_sd, 0.0);
     let macro_ivol_phi = written_companion(w.macro_panel > 0, w.macro_ivol_phi, 0.0);
     let macro_cond_crowd = written_companion(w.macro_panel > 0, w.macro_cond_crowd, 0.0);
+    let gap_tilt_sat = written_companion(w.gap_tilt > 0.0, w.gap_tilt_sat, 0.0);
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -36211,6 +36587,126 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             ][..],
             "macroCondCrowd",
             macro_cond_crowd,
+            0.0,
+        ),
+        (
+            &[
+                "macroCondCrowd",
+                "macroIvolPhi",
+                "macroSpreadSd",
+                "satIdioBeta",
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "gapTilt",
+            w.gap_tilt,
+            0.0,
+        ),
+        (
+            &[
+                "gapTilt",
+                "macroCondCrowd",
+                "macroIvolPhi",
+                "macroSpreadSd",
+                "satIdioBeta",
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "gapTiltSat",
+            gap_tilt_sat,
+            0.0,
+        ),
+        (
+            &[
+                "gapTiltSat",
+                "gapTilt",
+                "macroCondCrowd",
+                "macroIvolPhi",
+                "macroSpreadSd",
+                "satIdioBeta",
+                "satBetaHalf",
+                "satBetaSd",
+                "dayAfter",
+                "eraReactCap",
+                "eraReact",
+                "eraHalf",
+                "eraSd",
+                "inflLinkLow",
+                "inflLink",
+                "volRho",
+                "volTrackFall",
+                "volTrackHalf",
+                "volTrack",
+                "depthMemNorm",
+                "depthMemGuardEnd",
+                "depthMemGuard",
+                "depthMemStd",
+                "depthMemPower",
+                "depthMemHalf",
+                "depthMem",
+                "skewBearCut",
+                "earlyBreakBack",
+                "legBreakBack",
+                "legBreakDays",
+                "legBreakSize",
+                "legBreakDepth",
+                "burstBack",
+                "overshoot",
+            ][..],
+            "gapOld",
+            w.gap_old,
             0.0,
         ),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
@@ -37564,6 +38060,9 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("macroSpreadSd", "0"),
     ("macroIvolPhi", "0"),
     ("macroCondCrowd", "0"),
+    ("gapTilt", "0"),
+    ("gapTiltSat", "0"),
+    ("gapOld", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -38980,6 +39479,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut macro_spread_sd = dw.macro_spread_sd;
     let mut macro_ivol_phi = dw.macro_ivol_phi;
     let mut macro_cond_crowd = dw.macro_cond_crowd;
+    let (mut gap_tilt, mut gap_tilt_sat, mut gap_old) = (dw.gap_tilt, dw.gap_tilt_sat, dw.gap_old);
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -39296,6 +39796,9 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-macrospreadsd" => macro_spread_sd = req_f64(&mut it, "-macrospreadsd"),
             "-macroivolphi" => macro_ivol_phi = req_f64(&mut it, "-macroivolphi"),
             "-macrocondcrowd" => macro_cond_crowd = req_f64(&mut it, "-macrocondcrowd"),
+            "-gaptilt" => gap_tilt = req_f64(&mut it, "-gaptilt"),
+            "-gaptiltsat" => gap_tilt_sat = req_f64(&mut it, "-gaptiltsat"),
+            "-gapold" => gap_old = req_f64(&mut it, "-gapold"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -39646,6 +40149,9 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         macro_spread_sd,
         macro_ivol_phi,
         macro_cond_crowd,
+        gap_tilt,
+        gap_tilt_sat,
+        gap_old,
         belief_leak,
         slow_share,
         slow_vol,
@@ -44517,16 +45023,16 @@ mod contract_tests {
     }
 
     /// The volatility's response in the recipes: all five in `0.26.0-sp500`, the day-after response
-    /// alone in `0.26.0-nasdaq`, off in every other.
+    /// alone in `0.26.0-nasdaq`, off in every other; `0.26.1-nasdaq` adds the tracking and the era.
     #[test]
     fn the_volatility_response_is_in_the_0260_recipes_alone() {
         for (n, w, _) in recipes() {
-            let four = [w.vol_track, w.vol_rho, w.infl_link, w.era_sd];
-            assert!(
-                four.iter()
-                    .all(|x| (*x > 0.0) == ["0.26.0-sp500", "0.26.1-sp500"].contains(&n)),
-                "{n}"
-            );
+            let sp = ["0.26.0-sp500", "0.26.1-sp500"].contains(&n);
+            let nq = n == "0.26.1-nasdaq";
+            let two = [w.vol_track, w.era_sd];
+            assert!(two.iter().all(|x| (*x > 0.0) == (sp || nq)), "{n}");
+            let rest = [w.vol_rho, w.infl_link];
+            assert!(rest.iter().all(|x| (*x > 0.0) == sp), "{n}");
             assert!((w.day_after > 0.0) == n.starts_with("0.26."), "{n}");
         }
     }
@@ -44802,6 +45308,78 @@ mod contract_tests {
         for bad in [
             |v: &mut World| v.macro_cond_crowd = -0.1,
             |v: &mut World| v.macro_cond_crowd = f64::NAN,
+        ] {
+            let mut x = w;
+            bad(&mut x);
+            assert!(world_domain_refusal(&x).is_some());
+        }
+    }
+
+    /// A recipe with the gap's keys unset, the 0.26.0 S&P's.
+    fn gapless_world() -> World {
+        let (_, w, _) = recipes()
+            .into_iter()
+            .find(|(n, _, _)| *n == "0.26.0-sp500")
+            .expect("the recipe");
+        w
+    }
+
+    /// The gap's direction and the old era's gap: unset in every recipe but the 0.26.1 S&P's; the tilt moves
+    /// a path's modern stretch alone and the old era's gap moves the stretch before it; the saturation is
+    /// inert and unwritten with the tilt off.
+    #[test]
+    fn the_gap_keys_act_by_era() {
+        for (n, r, _) in recipes() {
+            let unset = r.gap_tilt == 0.0 && r.gap_tilt_sat == 0.0 && r.gap_old == 0.0;
+            assert_eq!(unset, n != "0.26.1-sp500", "{n}");
+        }
+        let w = gapless_world();
+        let years = GAP_MODERN_YEARS + 10;
+        let base = simulate(&w, years, DEFAULT_SEED);
+        let old = base.price.len() - GAP_MODERN_YEARS * DAYS_PER_YEAR - 2;
+        let first = |p: &Path| p.price.iter().zip(&base.price).position(|(x, y)| x != y);
+        let mut tilt = w;
+        tilt.gap_tilt = 0.9;
+        assert!(first(&simulate(&tilt, years, DEFAULT_SEED)).is_some_and(|k| k >= old));
+        let mut sat = w;
+        sat.gap_tilt_sat = 0.5;
+        assert_eq!(first(&simulate(&sat, years, DEFAULT_SEED)), None);
+        assert_eq!(world_json_body(&sat), world_json_body(&w));
+        let mut aged = w;
+        aged.gap_old = 0.5;
+        assert!(first(&simulate(&aged, years, DEFAULT_SEED)).is_some_and(|k| k < old));
+    }
+
+    /// The gap's keys are written only while set, after `macroCondCrowd` in their order, and load either
+    /// way; values outside the domain are refused.
+    #[test]
+    fn the_gap_keys_are_optional() {
+        let w = gapless_world();
+        let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
+        let at = |b: &[String], k: &str| b.iter().position(|l| l.contains(&format!("\"{k}\"")));
+        let unset = world_json_body(&w);
+        for k in ["gapTilt", "gapTiltSat", "gapOld"] {
+            assert!(at(&unset, k).is_none(), "{k}");
+        }
+        let loaded = world_set_flags(&member_file(&unset), "f.json", 0).expect("loads");
+        assert_eq!(pair(&loaded, "-gaptilt").as_deref(), Some("0"));
+        let mut on = w;
+        on.gap_tilt = 0.9;
+        on.gap_tilt_sat = 0.3;
+        on.gap_old = 0.8;
+        assert_ne!(world_digest(&on), world_digest(&w));
+        let b = world_json_body(&on);
+        let t = at(&b, "gapTilt").expect("the tilt's key");
+        assert_eq!(at(&b, "gapTiltSat"), Some(t + 1));
+        assert_eq!(at(&b, "gapOld"), Some(t + 2));
+        let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
+        assert_eq!(pair(&got, "-gaptilt"), Some(ef(0.9)));
+        assert_eq!(pair(&got, "-gaptiltsat"), Some(ef(0.3)));
+        assert_eq!(pair(&got, "-gapold"), Some(ef(0.8)));
+        for bad in [
+            |v: &mut World| v.gap_tilt = -0.1,
+            |v: &mut World| v.gap_tilt_sat = f64::NAN,
+            |v: &mut World| v.gap_old = -1.0,
         ] {
             let mut x = w;
             bad(&mut x);
@@ -53640,13 +54218,20 @@ mod valuation_cycle_tests {
         assert!(world_domain_refusal(&bad).is_some());
     }
 
-    /// The depth memory: off in every recipe but `0.25.2-nasdaq` and its keys unwritten then; its
+    /// The depth memory: off in every recipe but `0.25.2-nasdaq` (and the later Nasdaq recipes and
+    /// `0.26.1-sp500`) and its keys unwritten then; its
     /// companions inert while its strength is 0; on it moves the path and the digest and consumes
     /// no draw; values outside its domain are refused.
     #[test]
     fn the_depth_memory_ties_volatility_to_the_remembered_depth() {
         for (n, w, _) in recipes() {
-            let on = ["0.25.2-nasdaq", "0.26.0-nasdaq", "0.26.1-nasdaq"].contains(&n);
+            let on = [
+                "0.25.2-nasdaq",
+                "0.26.0-nasdaq",
+                "0.26.1-nasdaq",
+                "0.26.1-sp500",
+            ]
+            .contains(&n);
             assert!((w.depth_mem > 0.0) == on, "{n}");
         }
         let (_, w, _) = recipes()

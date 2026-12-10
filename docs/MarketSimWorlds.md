@@ -12,7 +12,7 @@ actually moves, and when the choice matters.
 
 ## The short version
 
-**A release's product is its set, not one world.** `0.26.1-nasdaq` (66 worlds) and `0.26.1-sp500` (59) each name a set of
+**A release's product is its set, not one world.** `0.26.1-nasdaq` (57 worlds) and `0.26.1-sp500` (38) each name a set of
 judged worlds, carried in the binary (the `0.26.0` and `0.25.2` sets are carried too, for a pin already made on them). Pin the set and draw your worlds from it by weight; the recipe of the same
 name (`-atrelease`) is the set's member 0, one world's look at it, and a study run on it alone reads one world's
 idiosyncrasies as the market's.
@@ -318,7 +318,7 @@ it. **The 0.25.1 sets** are the two to draw from now: `0.25.1-sp500.json` (90 me
 membership rule on four fresh seeds at 200 × 100 that clears the margin on 40 more, its `coverageWeight`
 over those members, and scored against the 0.25.0 sets under the release rule (the CHANGELOG has the numbers
 and the set misses). **The 0.25.2 S&P set**, `0.25.2-sp500.json` (80 members), replaces the S&P's: both vol
-coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.26.1 sets**, `0.26.1-sp500.json` (59 members) and `0.26.1-nasdaq.json` (66 members), are the 0.26.0 sets' members and weights with the conditions index's crowd weight (`macroCondCrowd` 120), every member re-judged, so that the index keeps as much of itself over 20 sessions as the record's does, and the Nasdaq's with its four bar dials where QQQ's own bar statistics sit in its pooled histories (`overnight` 0.16, `rangeScale` 0.765, `rangeDown` 0.115, `volIdio` 0.25); price paths and every row outside the conditions index's and the Nasdaq's bars are the 0.26.0 sets'. **The 0.26.0 sets**, `0.26.0-sp500.json` (59 members) and `0.26.0-nasdaq.json` (66 members), are 0.25.2 sets' members with the volatility's response (all five mechanisms in the S&P's members, the day-after response in the Nasdaq's, the same values in every member) and the volatility dials stepped together on each set's excess over the floor, every member re-judged at those values and clear of the margin on both spreads, and with the satellite's beta state (`satBetaSd` 0.195) and the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885), so that the satellite leg's beta and volatility ratio vary across a world's histories as the record's resamples do; the Nasdaq's members also carry the implied vol's own premium (`ivolPremium` 0.9492). In both, the volatility's response rows and the absolute return's autocorrelation by lag hold the record inside the pool, and no row has the record outside the pool's central 95% (the CHANGELOG has the rows given up). **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
+coupling rows inside its pool, the boom's volatility and the bear state's dials in every member, and no set miss. **The 0.26.1 sets**, `0.26.1-sp500.json` (38 members) and `0.26.1-nasdaq.json` (57 members), are 0.26.0 sets' members with the conditions index's crowd weight (`macroCondCrowd` 120), every member re-judged, so that the index keeps as much of itself over 20 sessions as the record's does, and the Nasdaq's with its four bar dials where QQQ's own bar statistics sit in its pooled histories (`overnight` 0.16, `rangeScale` 0.765, `rangeDown` 0.115, `volIdio` 0.25), and with the searched dials stepped together on each set's normalised measure, the S&P's with the gap's direction (`gapTilt` 0.915, `gapOld` 0.901) so that its modern volatility loadings hold the record inside the pool, the Nasdaq's with the client's bands and the decline's length held; every member re-judged at those values and clear of the margin on both spreads. **The 0.26.0 sets**, `0.26.0-sp500.json` (59 members) and `0.26.0-nasdaq.json` (66 members), are 0.25.2 sets' members with the volatility's response (all five mechanisms in the S&P's members, the day-after response in the Nasdaq's, the same values in every member) and the volatility dials stepped together on each set's excess over the floor, every member re-judged at those values and clear of the margin on both spreads, and with the satellite's beta state (`satBetaSd` 0.195) and the residual's tie to it (`satIdioBeta` 1.6), and the macro members' noise (`macroSpreadSd` 0.048, `macroIvolPhi` 0.885), so that the satellite leg's beta and volatility ratio vary across a world's histories as the record's resamples do; the Nasdaq's members also carry the implied vol's own premium (`ivolPremium` 0.9492). In both, the volatility's response rows and the absolute return's autocorrelation by lag hold the record inside the pool, and no row has the record outside the pool's central 95% (the CHANGELOG has the rows given up). **The 0.25.2 Nasdaq set**, `0.25.2-nasdaq.json` (80 members),
 replaces the Nasdaq's: the boom's volatility, the bear state's dials and the satellite's relative cycle in every
 member, and no set miss. The 0.25.0 sets were judged before the satellite's tail beta and the long bond's cut of
 the beta state, which the files carry at the set's values unjudged, so the sets are remade under them by the
@@ -439,9 +439,9 @@ The pool weighs each history by its member's `coverageWeight`, as a draw by `-wo
 passes by being wide shows in the width column, and a pool centred off the record shows in the centre column
 whatever its width. A row that reads the longest spell of a kind in the history (`bond stress spell max sessions`,
 `cpi deflation spell max months`, `rate floor stay max years`) takes the typical member's own spread as its band,
-marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.1-sp500` (59 members, 187
-rows) reads member `FAIL` on 4 rows, centre `OFF` on 14 and `WIDE` on 3; `0.26.1-nasdaq` (66 members, 169 rows) 5, 4
-and 2; `0.26.0-sp500` (59 members, 183
+marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.1-sp500` (38 members, 187
+rows) reads member `FAIL` on 2 rows, centre `OFF` on 10 and `WIDE` on 3; `0.26.1-nasdaq` (57 members, 169 rows) 3, 4
+and 4; `0.26.0-sp500` (59 members, 183
 rows) reads member `FAIL` on 2 rows, centre `OFF` on 13 and `WIDE` on 1; `0.26.0-nasdaq` (66 members, 164 rows) 5, 5
 and 2; `0.25.2-sp500` (80 members, 174 rows) 1, 7 and 1; `0.25.2-nasdaq` (80 members, 154 rows) 5, 3 and 3. Every `OFF` and `FAIL` row is an open item, named
 in the table. The table is written at release from the set's judge reads; it is the Rust binary's.
@@ -1885,7 +1885,18 @@ How it is read:
   index. The record's index keeps 0.985 of itself over 20 sessions; a set's pooled histories read 0.99 at the
   panel's constant and 0.984 at 120, where the Nasdaq's hazard row also reads 1.33 in place of 1.20 (record
   1.44). Unset (0) reads the constant, 2, and is bit-identical; inert with `-macro` 0; no draw added, nothing
-  reaches a price; its key written only while set, after `macroIvolPhi`. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
+  reaches a price; its key written only while set, after `macroIvolPhi`. Not searched | 0 (unset) | | `-gaptilt` | THE
+  GAP'S DIRECTION: the drawdown gap that raises volatility (`-drawdownvol`) is multiplied by max(1 + gapTilt x
+  tanh(-M / s), 0) in a path's last 27 years (the ledger's modern window) and left as it is before them; M is the
+  21-session half-life average of the printed return in units of its own typical size, s the saturation. A month
+  that has drifted down opens the gap, one that has drifted up closes it. The `0.26.1` S&P set carries 0.915 (the
+  record's modern loadings at the 88th and 16th percentiles of its pooled histories, the 96th and 3rd without).
+  Unset (0) is bit-identical; no draw added; its key written only while set, after `macroCondCrowd`. Not searched
+  | 0 (unset) | | `-gaptiltsat` | the tilt's saturation s, in units of the month's standardized drift; unset (0)
+  reads 0.2 (a set's measure does not move with it between 0.1 and 0.4); inert and unwritten with `-gaptilt` 0.
+  Not searched | 0 (unset) | | `-gapold` | THE OLD ERA'S GAP: the drawdown gap's multiplier before a path's last
+  27 years (the `0.26.1` S&P set's 0.901). Unset (0) reads 1 and is bit-identical; no draw added; its key written
+  only while set. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
   session from the exact Brownian-bridge extremes at the session's own vol state re-levelled onto the
   world's realized volatility, times this dial — the range scales with the session's noise, not with
   \|return\|, which is what makes it detectably real (record corr(lnH/L, \|r\|) is only 0.70–0.72). Anchored
@@ -3191,10 +3202,10 @@ the set `0.25.2-nasdaq` in place of `0.25.1-nasdaq` and draw worlds from it; thi
 world.
 
 **`0.26.1-sp500`** and **`0.26.1-nasdaq`** are member 0 of the `0.26.1` sets: the `0.26.0` recipes with the
-conditions index's crowd weight (`-macrocondcrowd` 120), the Nasdaq's also with its bar dials on QQQ's bar statistics
-(`-overnight` 0.16, `-rangescale` 0.765, `-rangedown` 0.115, `-volidio` 0.25). Pin the sets `0.26.1-sp500` and
-`0.26.1-nasdaq` in place of the `0.26.0` sets: the closes are the same worlds', the conditions index and the
-Nasdaq's open, high, low and volume are not.
+conditions index's crowd weight (`-macrocondcrowd` 120), the Nasdaq's with its bar dials on QQQ's bar statistics
+(`-overnight` 0.16, `-rangescale` 0.765, `-rangedown` 0.115, `-volidio` 0.25), and the searched dials at the
+sets' fitted step, the S&P's with the gap's direction (`-gaptilt` 0.915, `-gapold` 0.901). Pin the sets
+`0.26.1-sp500` and `0.26.1-nasdaq` in place of the `0.26.0` sets; their worlds are not the `0.26.0` sets' worlds.
 
 **`0.26.0-sp500`** is member 0 of the `0.26.0` S&P set, a typical member: a `0.25.2-sp500` member with the
 volatility's response (`-voltrack` 11.23, `-volrho` 0.908, `-infllink` 4.12, `-erasd` 0.404, `-dayafter` 0.199 and
