@@ -315,7 +315,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 // and the panel is on, after the macro noise keys. A file with it unset is byte-identical to the
 // file before it.
 // Within 32: THE GAP'S DIRECTION. `world` holds `gapTilt`, `gapTiltSat` (while the tilt is on) and
-// `gapOld` each only while it is set, after the crowd weight's key. A file with them unset is
+// `gapOld` each only while it is set, after the crowd weight's key, and `gapModern` while it is set
+// and either is on. A file with them unset is
 // byte-identical to the file before them.
 const EMIT_SCHEMA: u32 = 32;
 
@@ -843,7 +844,7 @@ fn refused(bad: bool, why: &str) -> Option<String> {
 /// every range `calibrate` sweeps. A `contains` test is false for NaN, so a NaN literal is
 /// refused here rather than reaching the model. Value-level checks only: a check on which flags
 /// were given stays in the parser.
-const WORLD_DOMAIN: [fn(&World) -> Option<String>; 221] = [
+const WORLD_DOMAIN: [fn(&World) -> Option<String>; 222] = [
     |w| share_refusal("-trendshare", w.trend_share),
     |w| share_refusal("-leverage", w.leverage),
     |w| share_refusal("-downshock", w.down_shock),
@@ -1023,6 +1024,7 @@ const WORLD_DOMAIN: [fn(&World) -> Option<String>; 221] = [
     |w| non_neg_refusal("-gaptilt", w.gap_tilt),
     |w| non_neg_refusal("-gaptiltsat", w.gap_tilt_sat),
     |w| non_neg_refusal("-gapold", w.gap_old),
+    |w| non_neg_refusal("-gapmodern", w.gap_modern),
     |w| non_neg_refusal("-drawdowncap", w.drawdown_cap),
     |w| {
         refused(
@@ -1766,6 +1768,7 @@ pub fn default_world() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2017,6 +2020,7 @@ fn v0_19_2() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -2211,6 +2215,7 @@ fn v0_24_1() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -3846,6 +3851,7 @@ fn v0_24_6_nasdaq(nq_0244: World) -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -4785,6 +4791,7 @@ fn v0_23_0() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5017,6 +5024,7 @@ fn v0_22_1() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5251,6 +5259,7 @@ fn v0_22_0() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5485,6 +5494,7 @@ fn v0_21_0() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -5719,6 +5729,7 @@ fn v0_20_0() -> World {
         gap_tilt: 0.0,
         gap_tilt_sat: 0.0,
         gap_old: 0.0,
+        gap_modern: 0.0,
         yield_lag: 0.0,
         exp_anchor: 1.0,
         yield_anchor: 0.0,
@@ -6936,7 +6947,7 @@ pub struct World {
     pub macro_cond_crowd: f64,
     /// THE GAP'S DIRECTION (`gap_tilt`). The drawdown gap that raises volatility
     /// (`drawdown_vol`) is multiplied by max(1 + gap_tilt x tanh(-M / s), 0) in the path's last
-    /// `GAP_MODERN_YEARS` years and left as it is before them: M is the half-life-21 average of
+    /// modern stretch (`gap_modern`) and left as it is before it: M is the half-life-21 average of
     /// the printed return over its own trailing mean absolute size (standardized, clipped at 4),
     /// s the saturation (`gap_tilt_sat`, 0 reads `GAP_TILT_SAT`). A month that has drifted down
     /// widens the gap's effect and one that has drifted up narrows it, so volatility answers
@@ -6946,9 +6957,13 @@ pub struct World {
     pub gap_tilt: f64,
     /// the tilt's saturation in standardized units; 0 is unset and reads `GAP_TILT_SAT`
     pub gap_tilt_sat: f64,
-    /// THE OLD ERA'S GAP (`gap_old`): the drawdown gap's multiplier before the path's last
-    /// `GAP_MODERN_YEARS` years. 0 is unset and reads 1, bit-identical; no draw.
+    /// THE OLD ERA'S GAP (`gap_old`): the drawdown gap's multiplier before the path's modern
+    /// stretch (`gap_modern`). 0 is unset and reads 1, bit-identical; no draw.
     pub gap_old: f64,
+    /// THE MODERN STRETCH (`gap_modern`): the sessions at a path's end that `gap_tilt` acts in and
+    /// `gap_old` stops before. 0 is unset and reads `GAP_MODERN_SESSIONS`; a value at least the
+    /// path's length makes the whole path modern. Inert with `gap_tilt` and `gap_old` both off.
+    pub gap_modern: f64,
     /// THE RESPONSE'S LAG (item 61): the return the beta's state reads is an EWMA of the
     /// observed equity return with this half-life in sessions, unit mass, so the same move
     /// reprices the path over weeks rather than the next session: the record's correlation
@@ -7721,9 +7736,11 @@ pub fn pow_det(x: f64, k: f64) -> f64 {
 const GAP_TILT_SAT: f64 = 0.2;
 /// The half-life, in sessions, of the month's drift the tilt reads: the ledger's month.
 const GAP_TILT_HALF: usize = 21;
-/// The modern stretch the tilt acts in and `gap_old` ends at, in years before a path's end: the
-/// ledger's modern window (1999-03-10 on) in whole years.
-const GAP_MODERN_YEARS: usize = 27;
+/// The modern stretch the tilt acts in and `gap_old` stops before while `gap_modern` is unset, in
+/// sessions at a path's end: the S&P ledger's modern window, the record's sessions after
+/// `UNLAG_CUT` (`SP500_LEDGER.lag1_sessions`), so the mechanism acts on the sessions the modern
+/// rows are graded on.
+const GAP_MODERN_SESSIONS: usize = 6868;
 
 /// tanh from `exp_det` via (e^2x - 1)/(e^2x + 1), so the twins agree to the bit; past +-20 the
 /// guard returns the sign exactly (1 - tanh(20) ~ 8e-18, below one ulp of 1.0). Both squash sites
@@ -10883,7 +10900,11 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
     let gap_keep = pow_det(0.5, 1.0 / GAP_TILT_HALF as f64);
     let gap_scale_keep = pow_det(0.5, 1.0 / DAYS_PER_YEAR as f64);
     let (mut gap_m, mut gap_px, mut gap_abs, mut gap_n) = (0.0f64, 0.0f64, 0.0f64, 0usize);
-    let gap_modern = GAP_MODERN_YEARS * DAYS_PER_YEAR;
+    let gap_modern = if w.gap_modern > 0.0 {
+        w.gap_modern
+    } else {
+        GAP_MODERN_SESSIONS as f64
+    };
     // The leverage term's signal from the PREVIOUS session: max(-ret,0)/scale - 0.399, the same
     // decline reading `stress_idx` consumes, centred so the vol level does not drift with the
     // dial. Draw-free; both its update and its use sit behind `leverage > 0`, so 0 is
@@ -11465,7 +11486,7 @@ fn price_loop(w: &World, years: usize, seed: u64, mut tape: Option<&mut BondTape
             gap_in
         };
         // before the modern stretch the gap at `gap_old`; within it, tilted by the month's drift
-        let gap_is_old = tot - 1 - i > gap_modern;
+        let gap_is_old = (tot - 1 - i) as f64 >= gap_modern;
         let gap_in = if w.gap_old > 0.0 && gap_is_old {
             gap_in * (1.0 + (w.gap_old - 1.0))
         } else {
@@ -35693,9 +35714,11 @@ fn written_companion(on: bool, own: f64, off: f64) -> f64 {
     if on { own } else { off }
 }
 
-/// The keys a gap key is written after, nearest first: `gapOld` follows the first present of all of
-/// them, `gapTiltSat` of all but the first, `gapTilt` of all but the first two.
-const GAP_KEY_CHAIN: [&str; 34] = [
+/// The keys a gap key is written after, nearest first: `gapModern` follows the first present of all
+/// of them, `gapOld` of all but the first, `gapTiltSat` of all but the first two, `gapTilt` of all but
+/// the first three.
+const GAP_KEY_CHAIN: [&str; 35] = [
+    "gapOld",
     "gapTiltSat",
     "gapTilt",
     "macroCondCrowd",
@@ -35957,6 +35980,7 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
     let macro_ivol_phi = written_companion(w.macro_panel > 0, w.macro_ivol_phi, 0.0);
     let macro_cond_crowd = written_companion(w.macro_panel > 0, w.macro_cond_crowd, 0.0);
     let gap_tilt_sat = written_companion(w.gap_tilt > 0.0, w.gap_tilt_sat, 0.0);
+    let gap_modern = written_companion(w.gap_tilt > 0.0 || w.gap_old > 0.0, w.gap_modern, 0.0);
     let attack = if w.decline_vol > 0.0 || w.drawdown_vol > 0.0 {
         w.decline_vol_attack
     } else {
@@ -36626,9 +36650,10 @@ pub fn world_json_body_fmt(w: &World, num: &dyn Fn(f64) -> String) -> Vec<String
             macro_cond_crowd,
             0.0,
         ),
-        (&GAP_KEY_CHAIN[2..], "gapTilt", w.gap_tilt, 0.0),
-        (&GAP_KEY_CHAIN[1..], "gapTiltSat", gap_tilt_sat, 0.0),
-        (&GAP_KEY_CHAIN[..], "gapOld", w.gap_old, 0.0),
+        (&GAP_KEY_CHAIN[3..], "gapTilt", w.gap_tilt, 0.0),
+        (&GAP_KEY_CHAIN[2..], "gapTiltSat", gap_tilt_sat, 0.0),
+        (&GAP_KEY_CHAIN[1..], "gapOld", w.gap_old, 0.0),
+        (&GAP_KEY_CHAIN[..], "gapModern", gap_modern, 0.0),
         (&["sectorDriftHalf"][..], "sectorChase", w.sector_chase, 0.0),
         (
             &["sectorChase", "sectorDriftHalf"][..],
@@ -37983,6 +38008,7 @@ pub const OPTIONAL_WORLD_KEYS: &[(&str, &str)] = &[
     ("gapTilt", "0"),
     ("gapTiltSat", "0"),
     ("gapOld", "0"),
+    ("gapModern", "0"),
     ("sectorChase", "0"),
     ("sectorLevelHalf", "0"),
     ("sectorFlow", "0"),
@@ -39400,6 +39426,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
     let mut macro_ivol_phi = dw.macro_ivol_phi;
     let mut macro_cond_crowd = dw.macro_cond_crowd;
     let (mut gap_tilt, mut gap_tilt_sat, mut gap_old) = (dw.gap_tilt, dw.gap_tilt_sat, dw.gap_old);
+    let mut gap_modern = dw.gap_modern;
     let mut belief_leak = dw.belief_leak;
     let mut slow_share = dw.slow_share;
     let mut slow_vol = dw.slow_vol;
@@ -39719,6 +39746,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
             "-gaptilt" => gap_tilt = req_f64(&mut it, "-gaptilt"),
             "-gaptiltsat" => gap_tilt_sat = req_f64(&mut it, "-gaptiltsat"),
             "-gapold" => gap_old = req_f64(&mut it, "-gapold"),
+            "-gapmodern" => gap_modern = req_f64(&mut it, "-gapmodern"),
             "-beliefleak" => belief_leak = req_f64(&mut it, "-beliefleak"),
             "-slowshare" => slow_share = req_f64(&mut it, "-slowshare"),
             "-slowvol" => slow_vol = req_f64(&mut it, "-slowvol"),
@@ -40072,6 +40100,7 @@ fn run_main(args: &[String], keep: bool) -> Option<SeedRead> {
         gap_tilt,
         gap_tilt_sat,
         gap_old,
+        gap_modern,
         belief_leak,
         slow_share,
         slow_vol,
@@ -45252,11 +45281,12 @@ mod contract_tests {
         for (n, r, _) in recipes() {
             let unset = r.gap_tilt == 0.0 && r.gap_tilt_sat == 0.0 && r.gap_old == 0.0;
             assert_eq!(unset, n != "0.26.1-sp500", "{n}");
+            assert!(r.gap_modern == 0.0, "{n}");
         }
         let w = gapless_world();
-        let years = GAP_MODERN_YEARS + 10;
+        let years = GAP_MODERN_SESSIONS / DAYS_PER_YEAR + 10;
         let base = simulate(&w, years, DEFAULT_SEED);
-        let old = base.price.len() - GAP_MODERN_YEARS * DAYS_PER_YEAR - 2;
+        let old = base.price.len() - GAP_MODERN_SESSIONS - 2;
         let first = |p: &Path| p.price.iter().zip(&base.price).position(|(x, y)| x != y);
         let mut tilt = w;
         tilt.gap_tilt = 0.9;
@@ -45268,6 +45298,19 @@ mod contract_tests {
         let mut aged = w;
         aged.gap_old = 0.5;
         assert!(first(&simulate(&aged, years, DEFAULT_SEED)).is_some_and(|k| k < old));
+        // the stretch as a key: a short one moves the tilt's start to it, one past the path's
+        // length leaves the old era's gap nothing to act on, and alone it is inert and unwritten
+        let mut short = tilt;
+        short.gap_modern = 500.0;
+        let late = base.price.len() - 500 - 2;
+        assert!(first(&simulate(&short, years, DEFAULT_SEED)).is_some_and(|k| k >= late));
+        let mut whole = aged;
+        whole.gap_modern = 1e9;
+        assert_eq!(first(&simulate(&whole, years, DEFAULT_SEED)), None);
+        let mut alone = w;
+        alone.gap_modern = 500.0;
+        assert_eq!(first(&simulate(&alone, years, DEFAULT_SEED)), None);
+        assert_eq!(world_json_body(&alone), world_json_body(&w));
     }
 
     /// The gap's keys are written only while set, after `macroCondCrowd` in their order, and load either
@@ -45278,7 +45321,7 @@ mod contract_tests {
         let pair = |f: &[String], k: &str| f.iter().position(|x| x == k).map(|i| f[i + 1].clone());
         let at = |b: &[String], k: &str| b.iter().position(|l| l.contains(&format!("\"{k}\"")));
         let unset = world_json_body(&w);
-        for k in ["gapTilt", "gapTiltSat", "gapOld"] {
+        for k in ["gapTilt", "gapTiltSat", "gapOld", "gapModern"] {
             assert!(at(&unset, k).is_none(), "{k}");
         }
         let loaded = world_set_flags(&member_file(&unset), "f.json", 0).expect("loads");
@@ -45287,19 +45330,23 @@ mod contract_tests {
         on.gap_tilt = 0.9;
         on.gap_tilt_sat = 0.3;
         on.gap_old = 0.8;
+        on.gap_modern = 5000.0;
         assert_ne!(world_digest(&on), world_digest(&w));
         let b = world_json_body(&on);
         let t = at(&b, "gapTilt").expect("the tilt's key");
         assert_eq!(at(&b, "gapTiltSat"), Some(t + 1));
         assert_eq!(at(&b, "gapOld"), Some(t + 2));
+        assert_eq!(at(&b, "gapModern"), Some(t + 3));
         let got = world_set_flags(&member_file(&b), "f.json", 0).expect("loads");
         assert_eq!(pair(&got, "-gaptilt"), Some(ef(0.9)));
         assert_eq!(pair(&got, "-gaptiltsat"), Some(ef(0.3)));
         assert_eq!(pair(&got, "-gapold"), Some(ef(0.8)));
+        assert_eq!(pair(&got, "-gapmodern"), Some(ef(5000.0)));
         for bad in [
             |v: &mut World| v.gap_tilt = -0.1,
             |v: &mut World| v.gap_tilt_sat = f64::NAN,
             |v: &mut World| v.gap_old = -1.0,
+            |v: &mut World| v.gap_modern = -1.0,
         ] {
             let mut x = w;
             bad(&mut x);

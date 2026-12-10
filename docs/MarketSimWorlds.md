@@ -440,7 +440,7 @@ passes by being wide shows in the width column, and a pool centred off the recor
 whatever its width. A row that reads the longest spell of a kind in the history (`bond stress spell max sessions`,
 `cpi deflation spell max months`, `rate floor stay max years`) takes the typical member's own spread as its band,
 marked `within-world`: resampling one record cannot lengthen its longest spell. `0.26.1-sp500` (38 members, 187
-rows) reads member `FAIL` on 2 rows, centre `OFF` on 10 and `WIDE` on 3; `0.26.1-nasdaq` (57 members, 169 rows) 3, 4
+rows) reads member `FAIL` on 1 row, centre `OFF` on 10 and `WIDE` on 3; `0.26.1-nasdaq` (57 members, 169 rows) 3, 4
 and 4; `0.26.0-sp500` (59 members, 183
 rows) reads member `FAIL` on 2 rows, centre `OFF` on 13 and `WIDE` on 1; `0.26.0-nasdaq` (66 members, 164 rows) 5, 5
 and 2; `0.25.2-sp500` (80 members, 174 rows) 1, 7 and 1; `0.25.2-nasdaq` (80 members, 154 rows) 5, 3 and 3. Every `OFF` and `FAIL` row is an open item, named
@@ -1887,16 +1887,19 @@ How it is read:
   1.44). Unset (0) reads the constant, 2, and is bit-identical; inert with `-macro` 0; no draw added, nothing
   reaches a price; its key written only while set, after `macroIvolPhi`. Not searched | 0 (unset) | | `-gaptilt` | THE
   GAP'S DIRECTION: the drawdown gap that raises volatility (`-drawdownvol`) is multiplied by max(1 + gapTilt x
-  tanh(-M / s), 0) in a path's last 27 years (the ledger's modern window) and left as it is before them; M is the
+  tanh(-M / s), 0) in a path's last 6868 sessions (the ledger's modern window on the S&P record; `-gapmodern`) and left as it is before them; M is the
   21-session half-life average of the printed return in units of its own typical size, s the saturation. A month
   that has drifted down opens the gap, one that has drifted up closes it. The `0.26.1` S&P set carries 0.915 (the
-  record's modern loadings at the 88th and 16th percentiles of its pooled histories, the 96th and 3rd without).
+  record's modern loadings at the 88th and 17th percentiles of its pooled histories, the 96th and 3rd without).
   Unset (0) is bit-identical; no draw added; its key written only while set, after `macroCondCrowd`. Not searched
   | 0 (unset) | | `-gaptiltsat` | the tilt's saturation s, in units of the month's standardized drift; unset (0)
   reads 0.2 (a set's measure does not move with it between 0.1 and 0.4); inert and unwritten with `-gaptilt` 0.
   Not searched | 0 (unset) | | `-gapold` | THE OLD ERA'S GAP: the drawdown gap's multiplier before a path's last
-  27 years (the `0.26.1` S&P set's 0.901). Unset (0) reads 1 and is bit-identical; no draw added; its key written
-  only while set. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
+  6868 sessions (the `0.26.1` S&P set's 0.901). Unset (0) reads 1 and is bit-identical; no draw added; its key written
+  only while set. Not searched | 0 (unset) | | `-gapmodern` | the length in sessions of the modern stretch
+  `-gaptilt` and `-gapold` divide a path by, counted back from its last session; unset (0) reads 6868, the
+  sessions of the S&P ledger's modern window; a value at or over the path's length makes the whole path modern;
+  inert and unwritten with `-gaptilt` and `-gapold` both 0. Not searched | 0 (unset) | | `-rangescale` | intra-bar high/low, sampled per
   session from the exact Brownian-bridge extremes at the session's own vol state re-levelled onto the
   world's realized volatility, times this dial — the range scales with the session's noise, not with
   \|return\|, which is what makes it detectably real (record corr(lnH/L, \|r\|) is only 0.70–0.72). Anchored

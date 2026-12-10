@@ -1,21 +1,21 @@
 ## v0.26.1 — 2026-12-08
 
-**The gap's direction, and the 0.26.1 sets re-solved.** Three world keys, unset (0) in every earlier recipe and
+**The gap's direction, and the 0.26.1 sets re-solved.** Four world keys, unset (0) in every earlier recipe and
 bit-identical there, none adding a draw. `gapTilt` (`-gaptilt`) multiplies the drawdown gap that raises volatility
-by max(1 + gapTilt x tanh(-M / s), 0) in a path's last 27 years, the ledger's modern window: M is the 21-session
+by max(1 + gapTilt x tanh(-M / s), 0) in a path's last 6868 sessions, the ledger's modern window on the S&P record: M is the 21-session
 half-life average of the printed return in units of its own typical size, so a month that has drifted down opens
 the gap and one that has drifted up closes it. `gapTiltSat` (`-gaptiltsat`) is the saturation s, 0.2 unset; the
-sets' measure does not move with it between 0.1 and 0.4. `gapOld` (`-gapold`) multiplies the gap before those 27
-years. `0.26.1-sp500` (38 members) carries `gapTilt` 0.915 and `gapOld` 0.901 with its searched dials stepped
+sets' measure does not move with it between 0.1 and 0.4. `gapOld` (`-gapold`) multiplies the gap before those
+sessions. `gapModern` (`-gapmodern`) is the stretch's length in sessions, 6868 unset. `0.26.1-sp500` (38 members) carries `gapTilt` 0.915 and `gapOld` 0.901 with its searched dials stepped
 together on the set's normalised measure, the depth memory switched on by the step (`depthMem` 1.23): the record's modern volatility loadings on falls and rises sit at the
-88th and 16th percentiles of the pooled histories (the 96th and 3rd before) and the four modern response rows
-read centred; centre `OFF` on 10 rows (14 before), member `FAIL` on 2 (4), `WIDE` on 3; the whitened surprise
-falls from 458.2 to 414.1. `0.26.1-nasdaq` (57 members) has its searched dials stepped together on the same
+88th and 17th percentiles of the pooled histories (the 96th and 3rd before) and the four modern response rows
+read centred; centre `OFF` on 10 rows (14 before), member `FAIL` on 1 (4), `WIDE` on 3; the whitened surprise
+falls from 458.2 to 414.3. `0.26.1-nasdaq` (57 members) has its searched dials stepped together on the same
 measure with the client's bands and the decline's length held, the gap keys unset, the step switching on the
 volatility's tracking and era (`volTrack` 0.80, `eraSd` 0.10), its pull (`volPull` 0.068), `policyGrowth` 0.05 and
 `recessSpread` 0.013: member `FAIL` on 3 rows (5
 before), `OFF` on 4, `WIDE` on 4; the whitened surprise falls from 398.8 to 382.9. The effective member count is
-28.5 (S&P, 43.3 before) and 40.1 (Nasdaq, 41.1). Both sets' price paths differ from the 0.26.0 sets'; the set
+28.7 (S&P, 43.3 before) and 40.1 (Nasdaq, 41.1). Both sets' price paths differ from the 0.26.0 sets'; the set
 figures in the entries below are of the members before this step. The 0.26.0 sets stay carried. Both twins.
 
 **The conditions index's crowd weight.** The world key `macroCondCrowd` (`-macrocondcrowd`) is the weight of the

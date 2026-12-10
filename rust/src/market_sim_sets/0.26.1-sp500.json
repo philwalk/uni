@@ -2,9 +2,9 @@
   {
     "member": 0,
     "seededFrom": "s0",
-    "score": 12.813899,
+    "score": 12.655870,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.408151,
+    "coverageWeight": 0.407361,
     "world": {
     "trendShare": 0.28982506,
     "depth": 18.265516,
@@ -222,10 +222,10 @@
   },
   {
     "member": 1,
-    "seededFrom": "s2",
-    "score": 9.455021,
+    "seededFrom": "s1",
+    "score": 9.465248,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.930625,
+    "coverageWeight": 0.981315,
     "world": {
     "trendShare": 0.29134003,
     "depth": 18.693745,
@@ -443,10 +443,10 @@
   },
   {
     "member": 2,
-    "seededFrom": "s3",
-    "score": 21.880598,
-    "worstRow": "bubble coupling 3y",
-    "coverageWeight": 1.492184,
+    "seededFrom": "s2",
+    "score": 22.519155,
+    "worstRow": "variance ratio 250d",
+    "coverageWeight": 1.579536,
     "world": {
     "trendShare": 0.31033124,
     "depth": 18.927562,
@@ -664,10 +664,10 @@
   },
   {
     "member": 3,
-    "seededFrom": "s4",
-    "score": 12.474895,
+    "seededFrom": "s3",
+    "score": 12.140197,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.902363,
+    "coverageWeight": 0.957358,
     "world": {
     "trendShare": 0.27739890,
     "depth": 19.373880,
@@ -885,10 +885,10 @@
   },
   {
     "member": 4,
-    "seededFrom": "s5",
-    "score": 9.681913,
-    "worstRow": "variance ratio 120d",
-    "coverageWeight": 1.877137,
+    "seededFrom": "s4",
+    "score": 9.959815,
+    "worstRow": "variance ratio 250d",
+    "coverageWeight": 1.909554,
     "world": {
     "trendShare": 0.20268131,
     "depth": 17.553508,
@@ -1106,10 +1106,10 @@
   },
   {
     "member": 5,
-    "seededFrom": "s6",
-    "score": 11.575623,
+    "seededFrom": "s5",
+    "score": 11.677382,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.612611,
+    "coverageWeight": 0.631585,
     "world": {
     "trendShare": 0.22230063,
     "depth": 17.784925,
@@ -1327,10 +1327,10 @@
   },
   {
     "member": 6,
-    "seededFrom": "s7",
-    "score": 12.149317,
+    "seededFrom": "s6",
+    "score": 11.904290,
     "worstRow": "post-trough floor share %",
-    "coverageWeight": 0.587081,
+    "coverageWeight": 0.601971,
     "world": {
     "trendShare": 0.20843589,
     "depth": 17.784925,
@@ -1548,10 +1548,10 @@
   },
   {
     "member": 7,
-    "seededFrom": "s8",
-    "score": 19.841293,
+    "seededFrom": "s7",
+    "score": 19.691360,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.872463,
+    "coverageWeight": 0.897634,
     "world": {
     "trendShare": 0.26093132,
     "depth": 19.612085,
@@ -1769,10 +1769,10 @@
   },
   {
     "member": 8,
-    "seededFrom": "s9",
-    "score": 14.766086,
+    "seededFrom": "s8",
+    "score": 14.728321,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 1.632811,
+    "coverageWeight": 1.556349,
     "world": {
     "trendShare": 0.16818625,
     "depth": 17.784925,
@@ -1990,10 +1990,10 @@
   },
   {
     "member": 9,
-    "seededFrom": "s11",
-    "score": 13.870967,
+    "seededFrom": "s9",
+    "score": 14.207885,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.424113,
+    "coverageWeight": 0.418828,
     "world": {
     "trendShare": 0.27538871,
     "depth": 18.643058,
@@ -2211,10 +2211,10 @@
   },
   {
     "member": 10,
-    "seededFrom": "s12",
-    "score": 12.733743,
+    "seededFrom": "s10",
+    "score": 12.539075,
     "worstRow": "return per vol",
-    "coverageWeight": 0.473387,
+    "coverageWeight": 0.442101,
     "world": {
     "trendShare": 0.32024121,
     "depth": 18.080260,
@@ -2432,10 +2432,10 @@
   },
   {
     "member": 11,
-    "seededFrom": "s13",
-    "score": 18.487773,
+    "seededFrom": "s11",
+    "score": 19.685313,
     "worstRow": "short rate %",
-    "coverageWeight": 0.561750,
+    "coverageWeight": 0.536843,
     "world": {
     "trendShare": 0.24060506,
     "depth": 18.516235,
@@ -2653,10 +2653,10 @@
   },
   {
     "member": 12,
-    "seededFrom": "s14",
-    "score": 14.034905,
+    "seededFrom": "s12",
+    "score": 14.076480,
     "worstRow": "short rate %",
-    "coverageWeight": 0.465961,
+    "coverageWeight": 0.420957,
     "world": {
     "trendShare": 0.27904866,
     "depth": 18.643058,
@@ -2874,10 +2874,10 @@
   },
   {
     "member": 13,
-    "seededFrom": "s15",
-    "score": 18.353949,
-    "worstRow": "return per vol",
-    "coverageWeight": 0.790078,
+    "seededFrom": "s13",
+    "score": 18.151679,
+    "worstRow": "bubble coupling 3y",
+    "coverageWeight": 0.790259,
     "world": {
     "trendShare": 0.27538871,
     "depth": 18.643058,
@@ -3095,10 +3095,10 @@
   },
   {
     "member": 14,
-    "seededFrom": "s16",
-    "score": 13.667793,
+    "seededFrom": "s14",
+    "score": 13.897553,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.802931,
+    "coverageWeight": 0.714667,
     "world": {
     "trendShare": 0.22230063,
     "depth": 17.784925,
@@ -3316,10 +3316,10 @@
   },
   {
     "member": 15,
-    "seededFrom": "s17",
-    "score": 23.075454,
+    "seededFrom": "s15",
+    "score": 22.279651,
     "worstRow": "return per vol",
-    "coverageWeight": 0.798813,
+    "coverageWeight": 0.782364,
     "world": {
     "trendShare": 0.29083062,
     "depth": 18.643058,
@@ -3537,10 +3537,10 @@
   },
   {
     "member": 16,
-    "seededFrom": "s18",
-    "score": 18.749866,
-    "worstRow": "return per vol",
-    "coverageWeight": 0.609120,
+    "seededFrom": "s16",
+    "score": 19.612032,
+    "worstRow": "bubble coupling 3y",
+    "coverageWeight": 0.613004,
     "world": {
     "trendShare": 0.27904866,
     "depth": 17.867255,
@@ -3758,10 +3758,10 @@
   },
   {
     "member": 17,
-    "seededFrom": "s19",
-    "score": 20.129101,
-    "worstRow": "bubble coupling 3y",
-    "coverageWeight": 2.415908,
+    "seededFrom": "s17",
+    "score": 20.398944,
+    "worstRow": "return per vol",
+    "coverageWeight": 2.334611,
     "world": {
     "trendShare": 0.20075910,
     "depth": 18.172961,
@@ -3979,10 +3979,10 @@
   },
   {
     "member": 18,
-    "seededFrom": "s20",
-    "score": 14.090842,
+    "seededFrom": "s18",
+    "score": 14.417101,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.634470,
+    "coverageWeight": 0.655052,
     "world": {
     "trendShare": 0.18606871,
     "depth": 17.784925,
@@ -4200,10 +4200,10 @@
   },
   {
     "member": 19,
-    "seededFrom": "s21",
-    "score": 8.693597,
+    "seededFrom": "s19",
+    "score": 8.294127,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.961031,
+    "coverageWeight": 0.969720,
     "world": {
     "trendShare": 0.29134003,
     "depth": 18.693745,
@@ -4421,10 +4421,10 @@
   },
   {
     "member": 20,
-    "seededFrom": "s22",
-    "score": 15.484259,
+    "seededFrom": "s20",
+    "score": 15.548866,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 2.635180,
+    "coverageWeight": 2.549753,
     "world": {
     "trendShare": 0.27904866,
     "depth": 18.643058,
@@ -4642,10 +4642,10 @@
   },
   {
     "member": 21,
-    "seededFrom": "s23",
-    "score": 19.842094,
+    "seededFrom": "s21",
+    "score": 20.468023,
     "worstRow": "short rate %",
-    "coverageWeight": 0.390638,
+    "coverageWeight": 0.379860,
     "world": {
     "trendShare": 0.36800923,
     "depth": 17.889279,
@@ -4863,10 +4863,10 @@
   },
   {
     "member": 22,
-    "seededFrom": "s25",
-    "score": 13.232665,
+    "seededFrom": "s22",
+    "score": 13.127930,
     "worstRow": "short rate %",
-    "coverageWeight": 0.805548,
+    "coverageWeight": 0.831693,
     "world": {
     "trendShare": 0.36800923,
     "depth": 18.631159,
@@ -5084,10 +5084,10 @@
   },
   {
     "member": 23,
-    "seededFrom": "s26",
-    "score": 17.115143,
-    "worstRow": "short rate %",
-    "coverageWeight": 0.570109,
+    "seededFrom": "s23",
+    "score": 17.207984,
+    "worstRow": "bubble coupling 3y",
+    "coverageWeight": 0.577804,
     "world": {
     "trendShare": 0.27904866,
     "depth": 18.958192,
@@ -5305,10 +5305,10 @@
   },
   {
     "member": 24,
-    "seededFrom": "s27",
-    "score": 24.592240,
+    "seededFrom": "s24",
+    "score": 24.701014,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 1.117236,
+    "coverageWeight": 1.224639,
     "world": {
     "trendShare": 0.27788644,
     "depth": 19.612085,
@@ -5526,10 +5526,10 @@
   },
   {
     "member": 25,
-    "seededFrom": "s28",
-    "score": 19.408723,
+    "seededFrom": "s25",
+    "score": 19.416230,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.849690,
+    "coverageWeight": 0.893765,
     "world": {
     "trendShare": 0.26093132,
     "depth": 19.768389,
@@ -5747,10 +5747,10 @@
   },
   {
     "member": 26,
-    "seededFrom": "s29",
-    "score": 13.365204,
+    "seededFrom": "s26",
+    "score": 13.384675,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.612425,
+    "coverageWeight": 0.580585,
     "world": {
     "trendShare": 0.28608310,
     "depth": 17.938607,
@@ -5968,10 +5968,10 @@
   },
   {
     "member": 27,
-    "seededFrom": "s30",
-    "score": 12.446805,
+    "seededFrom": "s27",
+    "score": 13.056613,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.756430,
+    "coverageWeight": 0.778145,
     "world": {
     "trendShare": 0.28608310,
     "depth": 17.938607,
@@ -6189,10 +6189,10 @@
   },
   {
     "member": 28,
-    "seededFrom": "s31",
-    "score": 9.797993,
+    "seededFrom": "s28",
+    "score": 9.995433,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 1.883781,
+    "coverageWeight": 1.855535,
     "world": {
     "trendShare": 0.22230063,
     "depth": 17.784925,
@@ -6410,10 +6410,10 @@
   },
   {
     "member": 29,
-    "seededFrom": "s32",
-    "score": 16.282296,
+    "seededFrom": "s29",
+    "score": 16.260387,
     "worstRow": "equity vol %",
-    "coverageWeight": 1.240986,
+    "coverageWeight": 1.199271,
     "world": {
     "trendShare": 0.20843589,
     "depth": 17.896581,
@@ -6631,10 +6631,10 @@
   },
   {
     "member": 30,
-    "seededFrom": "s33",
-    "score": 10.202799,
-    "worstRow": "post-trough floor share %",
-    "coverageWeight": 1.130911,
+    "seededFrom": "s30",
+    "score": 9.697233,
+    "worstRow": "short rate %",
+    "coverageWeight": 1.114629,
     "world": {
     "trendShare": 0.21215079,
     "depth": 17.784925,
@@ -6852,10 +6852,10 @@
   },
   {
     "member": 31,
-    "seededFrom": "s35",
-    "score": 10.397284,
+    "seededFrom": "s31",
+    "score": 10.590636,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.538932,
+    "coverageWeight": 0.531996,
     "world": {
     "trendShare": 0.27538871,
     "depth": 18.643058,
@@ -7073,10 +7073,10 @@
   },
   {
     "member": 32,
-    "seededFrom": "s36",
-    "score": 14.700644,
-    "worstRow": "bubble coupling 3y",
-    "coverageWeight": 0.492382,
+    "seededFrom": "s32",
+    "score": 15.069643,
+    "worstRow": "return per vol",
+    "coverageWeight": 0.495626,
     "world": {
     "trendShare": 0.28989142,
     "depth": 18.265516,
@@ -7294,10 +7294,10 @@
   },
   {
     "member": 33,
-    "seededFrom": "s37",
-    "score": 15.292916,
+    "seededFrom": "s33",
+    "score": 15.117864,
     "worstRow": "return per vol",
-    "coverageWeight": 0.550046,
+    "coverageWeight": 0.588574,
     "world": {
     "trendShare": 0.28608310,
     "depth": 17.938607,
@@ -7515,10 +7515,10 @@
   },
   {
     "member": 34,
-    "seededFrom": "s38",
-    "score": 15.849271,
+    "seededFrom": "s34",
+    "score": 16.338024,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 2.028249,
+    "coverageWeight": 2.027738,
     "world": {
     "trendShare": 0.23088365,
     "depth": 18.840889,
@@ -7736,10 +7736,10 @@
   },
   {
     "member": 35,
-    "seededFrom": "s39",
-    "score": 13.193583,
+    "seededFrom": "s35",
+    "score": 13.026309,
     "worstRow": "bubble coupling 3y",
-    "coverageWeight": 1.899434,
+    "coverageWeight": 1.876898,
     "world": {
     "trendShare": 0.19383268,
     "depth": 18.289864,
@@ -7957,10 +7957,10 @@
   },
   {
     "member": 36,
-    "seededFrom": "s40",
-    "score": 16.589771,
+    "seededFrom": "s36",
+    "score": 16.481917,
     "worstRow": "return per vol",
-    "coverageWeight": 1.356031,
+    "coverageWeight": 1.390603,
     "world": {
     "trendShare": 0.27436773,
     "depth": 18.580548,
@@ -8178,10 +8178,10 @@
   },
   {
     "member": 37,
-    "seededFrom": "s43",
-    "score": 14.973612,
-    "worstRow": "equity vol %",
-    "coverageWeight": 0.889005,
+    "seededFrom": "s37",
+    "score": 14.876658,
+    "worstRow": "bubble coupling 3y",
+    "coverageWeight": 0.901817,
     "world": {
     "trendShare": 0.21656405,
     "depth": 17.896581,

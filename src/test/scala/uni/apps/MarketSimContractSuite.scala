@@ -1314,10 +1314,11 @@ class MarketSimContractSuite extends FunSuite:
     for (n, r, _) <- MarketSim.Recipes do
       val unset = r.ext.gapTilt == 0.0 && r.ext.gapTiltSat == 0.0 && r.ext.gapOld == 0.0
       assertEquals(unset, n != "0.26.1-sp500", n)
+      assert(r.ext.gapModern == 0.0, n)
     val w = gaplessWorld
-    val years = MarketSim.GapModernYears + 10
+    val years = MarketSim.GapModernSessions / MarketSim.DaysPerYear + 10
     val base = MarketSim.simulate(w, years, MarketSim.DefaultSeed).price
-    val old = base.length - MarketSim.GapModernYears * MarketSim.DaysPerYear - 2
+    val old = base.length - MarketSim.GapModernSessions - 2
     def first(set: MarketSim.WorldExt => MarketSim.WorldExt): Option[Int] =
       val p = MarketSim.simulate(w.copy(ext = set(w.ext)), years, MarketSim.DefaultSeed).price
       p.indices.find(i => i < base.length && p(i) != base(i))
@@ -1325,6 +1326,13 @@ class MarketSimContractSuite extends FunSuite:
     assertEquals(first(_.copy(gapTiltSat = 0.5)), None)
     assertEquals(MarketSim.worldJsonBody(w.copy(ext = w.ext.copy(gapTiltSat = 0.5))), MarketSim.worldJsonBody(w))
     assert(first(_.copy(gapOld = 0.5)).exists(_ < old))
+    // the stretch as a key: a short one moves the tilt's start to it, one past the path's length leaves
+    // the old era's gap nothing to act on, and alone it is inert and unwritten
+    val late = base.length - 500 - 2
+    assert(first(_.copy(gapTilt = 0.9, gapModern = 500.0)).exists(_ >= late))
+    assertEquals(first(_.copy(gapOld = 0.5, gapModern = 1e9)), None)
+    assertEquals(first(_.copy(gapModern = 500.0)), None)
+    assertEquals(MarketSim.worldJsonBody(w.copy(ext = w.ext.copy(gapModern = 500.0))), MarketSim.worldJsonBody(w))
   }
 
   test("the gap keys are optional") {
@@ -1332,21 +1340,25 @@ class MarketSimContractSuite extends FunSuite:
     // outside the domain are refused.  The Rust twin's `the_gap_keys_are_optional`.
     val w = gaplessWorld
     val unset = MarketSim.worldJsonBody(w)
-    for k <- Vector("gapTilt", "gapTiltSat", "gapOld") do assert(!unset.exists(_.contains(s"\"$k\"")), k)
+    for k <- Vector("gapTilt", "gapTiltSat", "gapOld", "gapModern") do
+      assert(!unset.exists(_.contains(s"\"$k\"")), k)
     assertEquals(pair(MarketSim.worldSetArgs(memberFile(unset), 0), "-gaptilt"), Some("0"))
-    val on = w.copy(ext = w.ext.copy(gapTilt = 0.9, gapTiltSat = 0.3, gapOld = 0.8))
+    val on = w.copy(ext = w.ext.copy(gapTilt = 0.9, gapTiltSat = 0.3, gapOld = 0.8, gapModern = 5000.0))
     assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(w))
     val b = MarketSim.worldJsonBody(on)
     val t = at(b, "gapTilt")
     assertEquals(at(b, "gapTiltSat"), t + 1)
     assertEquals(at(b, "gapOld"), t + 2)
+    assertEquals(at(b, "gapModern"), t + 3)
     val got = MarketSim.worldSetArgs(memberFile(b), 0)
     assertEquals(got.length, (b.length + absentOptional(b)) * 2)
     assertEquals(pair(got, "-gaptilt"), Some(MarketSim.ef(0.9)))
     assertEquals(pair(got, "-gaptiltsat"), Some(MarketSim.ef(0.3)))
     assertEquals(pair(got, "-gapold"), Some(MarketSim.ef(0.8)))
+    assertEquals(pair(got, "-gapmodern"), Some(MarketSim.ef(5000.0)))
     val bad: Vector[MarketSim.WorldExt => MarketSim.WorldExt] =
-      Vector(_.copy(gapTilt = -0.1), _.copy(gapTiltSat = Double.NaN), _.copy(gapOld = -1.0))
+      Vector(_.copy(gapTilt = -0.1), _.copy(gapTiltSat = Double.NaN), _.copy(gapOld = -1.0),
+             _.copy(gapModern = -1.0))
     bad.foreach(f => assert(MarketSim.worldDomainRefusal(w.copy(ext = f(w.ext))).isDefined))
   }
 

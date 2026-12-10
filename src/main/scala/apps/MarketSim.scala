@@ -662,11 +662,13 @@ object MarketSim:
     "-macrocondcrowd K ; THE CONDITIONS INDEX'S CROWD WEIGHT: the weight of the trend crowd's",
     "              ;   excess share in the panel's conditions index, at least 0 (0 = 2); inert with",
     "              ;   the panel off",
-    "-gaptilt T    ; THE GAP'S DIRECTION: in the path's last 27 years the drawdown gap is multiplied by",
+    "-gaptilt T    ; THE GAP'S DIRECTION: in the path's modern stretch the drawdown gap is multiplied by",
     "              ;   max(1 + T tanh(-M / -gaptiltsat S), 0), M the month's standardized drift of the",
     "              ;   printed return (S default 0.2).  0 = off, bit-identical",
-    "-gapold G     ; THE OLD ERA'S GAP: the drawdown gap's multiplier before the path's last 27 years.",
+    "-gapold G     ; THE OLD ERA'S GAP: the drawdown gap's multiplier before the path's modern stretch.",
     "              ;   0 = unset (1), bit-identical",
+    "-gapmodern N  ; THE MODERN STRETCH: the sessions at the path's end the two gap keys divide at,",
+    "              ;   at least 0 (0 = 6868); inert with -gaptilt and -gapold both off",
     "-stressadapt M ; the equity spiral's SCALE speed: the EWMA weight on ret^2 that standardizes",
     "              ;   the decline the spiral's stress index reads.  0.005, a ~140-session memory,",
     "              ;   reads a persistently volatile stretch as continuous stress; faster lets the",
@@ -1885,7 +1887,7 @@ object MarketSim:
                             macroCondCrowd: Double = 0.0,
                             // THE GAP'S DIRECTION (`gapTilt`).  The drawdown gap that raises volatility
                             // (`drawdownVol`) is multiplied by max(1 + gapTilt x tanh(-M / s), 0) in the path's
-                            // last `GapModernYears` years and left as it is before them: M is the half-life-21
+                            // modern stretch (`gapModern`) and left as it is before it: M is the half-life-21
                             // average of the printed return over its own trailing mean absolute size
                             // (standardized, clipped at 4), s the saturation (`gapTiltSat`, 0 reads
                             // `GapTiltSat`).  A month that has drifted down widens the gap's effect and one that
@@ -1893,9 +1895,14 @@ object MarketSim:
                             // where trading is cheap: the record's signed response (falls loading less rises
                             // loading, halved) reads 0.50 before 2000 and 1.21 after on the S&P.  0 is off,
                             // bit-identical, and adds no draw.
-                            // THE OLD ERA'S GAP (`gapOld`): the drawdown gap's multiplier before the path's last
-                            // `GapModernYears` years.  0 is unset and reads 1, bit-identical; no draw.
+                            // THE OLD ERA'S GAP (`gapOld`): the drawdown gap's multiplier before the path's
+                            // modern stretch (`gapModern`).  0 is unset and reads 1, bit-identical; no draw.
+                            // THE MODERN STRETCH (`gapModern`): the sessions at a path's end that `gapTilt` acts
+                            // in and `gapOld` stops before.  0 is unset and reads `GapModernSessions`; a value at
+                            // least the path's length makes the whole path modern.  Inert with `gapTilt` and
+                            // `gapOld` both off.
                             gapTilt: Double = 0.0, gapTiltSat: Double = 0.0, gapOld: Double = 0.0,
+                            gapModern: Double = 0.0,
                             // THE BREAKEVEN PREMIUM (item 60): the sd per sqrt-year, decimal, of the
                             // innovation of the premium the market's ten-year breakeven carries over its
                             // inflation expectation, an OU state reverting at `BrkRevert` on its own
@@ -3830,6 +3837,7 @@ object MarketSim:
     w => nonNegRefusal("-gaptilt", w.ext.gapTilt),
     w => nonNegRefusal("-gaptiltsat", w.ext.gapTiltSat),
     w => nonNegRefusal("-gapold", w.ext.gapOld),
+    w => nonNegRefusal("-gapmodern", w.ext.gapModern),
     w => nonNegRefusal("-drawdowncap", w.ext.drawdownCap),
     w => refused(!(w.ext.declineVolAttack >= 0.0 && w.ext.declineVolAttack < 1.0), "-declinevolattack is a persistence in [0, 1)"),
     w => nonNegRefusal("-yieldlag", w.ext.yieldLag),
@@ -4370,9 +4378,11 @@ object MarketSim:
   val GapTiltSat: Double = 0.2
   /** The half-life, in sessions, of the month's drift the tilt reads: the ledger's month. */
   val GapTiltHalf: Int = 21
-  /** The modern stretch the tilt acts in and `gapOld` ends at, in years before a path's end: the
-    * ledger's modern window (1999-03-10 on) in whole years. */
-  val GapModernYears: Int = 27
+  /** The modern stretch the tilt acts in and `gapOld` stops before while `gapModern` is unset, in
+    * sessions at a path's end: the S&P ledger's modern window, the record's sessions after
+    * `UnlagCut` (`Sp500Ledger.lag1Sessions`), so the mechanism acts on the sessions the modern
+    * rows are graded on. */
+  val GapModernSessions: Int = 6868
 
   /** tanh from `expDet` via (e^2x - 1)/(e^2x + 1), so the twins agree to the bit; past +-20 the
     * guard returns the sign exactly (1 - tanh(20) ~ 8e-18, below one ulp of 1.0).  Both squash
@@ -6670,7 +6680,7 @@ object MarketSim:
     private val gapKeep      = powDet(0.5, 1.0 / GapTiltHalf)
     private val gapScaleKeep = powDet(0.5, 1.0 / DaysPerYear.toDouble)
     private var gapM = 0.0; private var gapPx = 0.0; private var gapAbs = 0.0; private var gapN = 0
-    private val gapModern    = GapModernYears * DaysPerYear
+    private val gapModern    = if w.ext.gapModern > 0.0 then w.ext.gapModern else GapModernSessions.toDouble
     // The leverage term's signal from the PREVIOUS session: max(-ret,0)/scale - 0.399, the same
     // decline reading `stressIdx` consumes, centred so the vol level does not drift with the
     // dial.  Draw-free; both its update and its use sit behind `leverage > 0`, so 0 is
@@ -7045,7 +7055,7 @@ object MarketSim:
       // the era state's reactivity (`WorldExt.eraSd`), beneath the ceiling
       if w.ext.eraSd > 0.0 then gapIn = gapIn * eraReactM
       // before the modern stretch the gap at `gapOld`; within it, tilted by the month's drift
-      val gapIsOld = tot - 1 - i > gapModern
+      val gapIsOld = (tot - 1 - i).toDouble >= gapModern
       if w.ext.gapOld > 0.0 && gapIsOld then gapIn = gapIn * (1.0 + (w.ext.gapOld - 1.0))
       if gapDirOn && !gapIsOld then gapIn = gapIn * max(1.0 + w.ext.gapTilt * tanhP(-gapM / gapSat), 0.0)
       // the gap under its ceiling (`WorldExt.drawdownCap`); off, the gap
@@ -20071,7 +20081,7 @@ object MarketSim:
     ("inflLinkLow", "1.5"), ("eraSd", "0"), ("eraHalf", "15"), ("eraReact", "0"), ("eraReactCap", "1"),
     ("dayAfter", "0"), ("satBetaSd", "0"), ("satBetaHalf", "3"), ("satIdioBeta", "0"),
     ("macroSpreadSd", "0"), ("macroIvolPhi", "0"), ("macroCondCrowd", "0"),
-    ("gapTilt", "0"), ("gapTiltSat", "0"), ("gapOld", "0"),
+    ("gapTilt", "0"), ("gapTiltSat", "0"), ("gapOld", "0"), ("gapModern", "0"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
@@ -20205,6 +20215,7 @@ object MarketSim:
     val macroIvolPhi  = writtenCompanion(w.macroPanel > 0, w.ext.macroIvolPhi, 0.0)
     val macroCondCrowd = writtenCompanion(w.macroPanel > 0, w.ext.macroCondCrowd, 0.0)
     val gapTiltSat = writtenCompanion(w.ext.gapTilt > 0.0, w.ext.gapTiltSat, 0.0)
+    val gapModern = writtenCompanion(w.ext.gapTilt > 0.0 || w.ext.gapOld > 0.0, w.ext.gapModern, 0.0)
     // THE VOLATILITY'S RESPONSE, THE SATELLITE'S BETA STATE, THE MACRO MEMBERS' NOISE, THE
     // CONDITIONS INDEX'S CROWD WEIGHT AND THE GAP'S DIRECTION: each key after the one before it, the
     // first after the depth memory's keys
@@ -20219,7 +20230,7 @@ object MarketSim:
       ("satBetaSd", w.ext.satBetaSd, 0.0), ("satBetaHalf", satBetaHalf, 3.0), ("satIdioBeta", satIdioBeta, 0.0),
       ("macroSpreadSd", macroSpreadSd, 0.0), ("macroIvolPhi", macroIvolPhi, 0.0),
       ("macroCondCrowd", macroCondCrowd, 0.0), ("gapTilt", w.ext.gapTilt, 0.0), ("gapTiltSat", gapTiltSat, 0.0),
-      ("gapOld", w.ext.gapOld, 0.0))
+      ("gapOld", w.ext.gapOld, 0.0), ("gapModern", gapModern, 0.0))
     val chained = chainKeys.zipWithIndex.map { case ((key, x, off), j) =>
       (chainKeys.take(j).map(_._1).reverse ++ chainBase, key, x, off)
     }
@@ -21577,6 +21588,7 @@ $body
       case "-gaptilt"    => lateExt = lateExt.copy(gapTilt = numOr("-gaptilt", consumeNext))
       case "-gaptiltsat" => lateExt = lateExt.copy(gapTiltSat = numOr("-gaptiltsat", consumeNext))
       case "-gapold"     => lateExt = lateExt.copy(gapOld = numOr("-gapold", consumeNext))
+      case "-gapmodern"  => lateExt = lateExt.copy(gapModern = numOr("-gapmodern", consumeNext))
       case "-brkvol"     => brkVol = numOr("-brkvol", consumeNext)
       case "-brknominal" => brkNominal = numOr("-brknominal", consumeNext)
       case "-discountyield" => discountYield = numOr("-discountyield", consumeNext)
@@ -21801,6 +21813,7 @@ $body
                                  macroSpreadSd = lateExt.macroSpreadSd, macroIvolPhi = lateExt.macroIvolPhi,
                                  macroCondCrowd = lateExt.macroCondCrowd, gapTilt = lateExt.gapTilt,
                                  gapTiltSat = lateExt.gapTiltSat, gapOld = lateExt.gapOld,
+                                 gapModern = lateExt.gapModern,
                                  termPress = termPress, cycleVol = cycleVol, burstBack = burstBack, brkVol = brkVol, brkNominal = brkNominal,
                                  discountYield = discountYield, cpiNoiseLevel = cpiNoiseLevel,
                                  policyGrowth = policyGrowth, yieldBeta = yieldBeta,
