@@ -37,6 +37,12 @@ impl MatD {
     pub fn full_like(m: &Self, value: f64) -> Self {
         Self::fullLike(m, value)
     }
+
+    /// Alias for [`Self::sumSequential`].
+    #[must_use]
+    pub fn sum_sequential(&self) -> f64 {
+        self.sumSequential()
+    }
 }
 
 /// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.

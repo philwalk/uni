@@ -148,6 +148,24 @@ object np:
         i += 1
     out
 
+  /**
+   * Whether the kernels run on the JVM's Vector API ([[NpSimd]]): the module `jdk.incubator.vector` is in the
+   * running JVM (`--add-modules=jdk.incubator.vector`) and `-Duni.np.simd=false` is not given. The bits are the
+   * same either way.
+   */
+  val simd: Boolean =
+    !sys.props.get("uni.np.simd").contains("false") && ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
+
+  /** `out`, of length `n`, filled as [[doublesAcross]] fills a new array. */
+  private inline def doublesInto(out: Array[Double], n: Int)(inline at: Int => Double): Array[Double] =
+    require(out.length == n, s"out holds ${out.length} elements, not the operand's $n")
+    inBlocks(n): (from, until) =>
+      var i = from
+      while i < until do
+        out(i) = at(i)
+        i += 1
+    out
+
   /** As [[doublesAcross]], of flags. */
   private inline def flagsAcross(n: Int)(inline at: Int => Boolean): Array[Boolean] =
     val out = new Array[Boolean](n)
@@ -221,6 +239,16 @@ object np:
   /** The slice length from which a pure function is mapped across cores. */
   private val ParallelFrom = 1 << 13
 
+  /** `out` filled as [[mapPure]] fills a new array. */
+  private inline def mapPureInto(x: Array[Double], out: Array[Double])(inline f: Double => Double): Array[Double] =
+    require(out.length == x.length, s"out holds ${out.length} elements, not the operand's ${x.length}")
+    inBlocks(x.length, ParallelFrom, ParallelFrom >> 3): (from, until) =>
+      var i = from
+      while i < until do
+        out(i) = f(x(i))
+        i += 1
+    out
+
   /** `f` of each element; a long array across cores, each element still by the same `f`, so the same bits. */
   private inline def mapPure(x: Array[Double])(inline f: Double => Double): Array[Double] =
     val out = new Array[Double](x.length)
@@ -231,29 +259,108 @@ object np:
         i += 1
     out
 
+  /** `out` filled with `a`'s value at a position where `cond` holds and `b`'s elsewhere, on the storage `A` is at the call. */
+  private inline def whereInto[A](cond: Array[Boolean], out: Array[A])(inline a: Int => A, inline b: Int => A): Unit =
+    var i = 0
+    while i < cond.length do
+      out(i) = if cond(i) then a(i) else b(i)
+      i += 1
+
+  /** `out` filled with `x`'s elements at `indices`. */
+  private inline def takeInto[A](x: Array[A], indices: Array[Int], out: Array[A]): Array[A] =
+    var i = 0
+    while i < indices.length do
+      out(i) = x(indices(i))
+      i += 1
+    out
+
+  /** `out`, of the length `mask` holds at, filled with `x`'s elements there; each is written before it is known to be kept, so no branch. */
+  private inline def compressInto[A](mask: Array[Boolean], x: Array[A], out: Array[A]): Array[A] =
+    var k = 0
+    var i = 0
+    while k < out.length do
+      out(k) = x(i)
+      k += (if mask(i) then 1 else 0)
+      i += 1
+    out
+
+  /** `v`'s value written into `x` wherever `mask` holds. */
+  private inline def putmaskAt[A](x: Array[A], mask: Array[Boolean])(inline v: Int => A): Unit =
+    var i = 0
+    while i < x.length do
+      if mask(i) then x(i) = v(i)
+      i += 1
+
+  /** The next of `values` written into `x` at each position where `mask` holds. */
+  private inline def placeAt[A](x: Array[A], mask: Array[Boolean], values: Array[A]): Unit =
+    var k = 0
+    var i = 0
+    while i < x.length do
+      if mask(i) then
+        x(i) = values(k)
+        k += 1
+      i += 1
+
   /** `np.where(cond, a, b)`: `a` where `cond` holds, `b` elsewhere. */
   def where[T: ClassTag](cond: Array[Boolean], a: Array[T], b: Array[T]): Array[T] =
     require(a.length == cond.length && b.length == cond.length, "where needs operands of cond's length")
-    (a, b) match
-      case (a: Array[Double], b: Array[Double]) => doublesAcross(cond.length)(i => if cond(i) then a(i) else b(i)).asInstanceOf[Array[T]]
-      case _                                    => Array.tabulate(cond.length)(i => if cond(i) then a(i) else b(i))
+    val n = cond.length
+    ((a, b) match
+      case (a: Array[Double], b: Array[Double])   => doublesAcross(n)(i => if cond(i) then a(i) else b(i))
+      case (a: Array[Float], b: Array[Float])     => val out = new Array[Float](n); whereInto(cond, out)(i => a(i), i => b(i)); out
+      case (a: Array[Int], b: Array[Int])         => val out = new Array[Int](n); whereInto(cond, out)(i => a(i), i => b(i)); out
+      case (a: Array[Long], b: Array[Long])       => val out = new Array[Long](n); whereInto(cond, out)(i => a(i), i => b(i)); out
+      case (a: Array[Boolean], b: Array[Boolean]) => val out = new Array[Boolean](n); whereInto(cond, out)(i => a(i), i => b(i)); out
+      case (a: Array[AnyRef], b: Array[AnyRef]) =>
+        val out = new Array[T](n).asInstanceOf[Array[AnyRef]]; whereInto(cond, out)(i => a(i), i => b(i)); out
+      case _ => Array.tabulate(n)(i => if cond(i) then a(i) else b(i))
+    ).asInstanceOf[Array[T]]
 
   /** `np.where(cond, a, b)` with one value for every position where `cond` fails. */
   @annotation.targetName("whereArrayValue")
   def where[T: ClassTag](cond: Array[Boolean], a: Array[T], b: T): Array[T] =
     require(a.length == cond.length, "where needs operands of cond's length")
-    Array.tabulate(cond.length)(i => if cond(i) then a(i) else b)
+    val n = cond.length
+    (a match
+      case a: Array[Double]  => val v = b.asInstanceOf[Double]; doublesAcross(n)(i => if cond(i) then a(i) else v)
+      case a: Array[Float]   => val v = b.asInstanceOf[Float]; val out = new Array[Float](n); whereInto(cond, out)(i => a(i), _ => v); out
+      case a: Array[Int]     => val v = b.asInstanceOf[Int]; val out = new Array[Int](n); whereInto(cond, out)(i => a(i), _ => v); out
+      case a: Array[Long]    => val v = b.asInstanceOf[Long]; val out = new Array[Long](n); whereInto(cond, out)(i => a(i), _ => v); out
+      case a: Array[Boolean] => val v = b.asInstanceOf[Boolean]; val out = new Array[Boolean](n); whereInto(cond, out)(i => a(i), _ => v); out
+      case a: Array[AnyRef] =>
+        val v = b.asInstanceOf[AnyRef]; val out = new Array[T](n).asInstanceOf[Array[AnyRef]]; whereInto(cond, out)(i => a(i), _ => v); out
+      case _ => Array.tabulate(n)(i => if cond(i) then a(i) else b)
+    ).asInstanceOf[Array[T]]
 
   /** `np.where(cond, a, b)` with one value for every position where `cond` holds. */
   @annotation.targetName("whereValueArray")
   def where[T: ClassTag](cond: Array[Boolean], a: T, b: Array[T]): Array[T] =
     require(b.length == cond.length, "where needs operands of cond's length")
-    Array.tabulate(cond.length)(i => if cond(i) then a else b(i))
+    val n = cond.length
+    (b match
+      case b: Array[Double]  => val v = a.asInstanceOf[Double]; doublesAcross(n)(i => if cond(i) then v else b(i))
+      case b: Array[Float]   => val v = a.asInstanceOf[Float]; val out = new Array[Float](n); whereInto(cond, out)(_ => v, i => b(i)); out
+      case b: Array[Int]     => val v = a.asInstanceOf[Int]; val out = new Array[Int](n); whereInto(cond, out)(_ => v, i => b(i)); out
+      case b: Array[Long]    => val v = a.asInstanceOf[Long]; val out = new Array[Long](n); whereInto(cond, out)(_ => v, i => b(i)); out
+      case b: Array[Boolean] => val v = a.asInstanceOf[Boolean]; val out = new Array[Boolean](n); whereInto(cond, out)(_ => v, i => b(i)); out
+      case b: Array[AnyRef] =>
+        val v = a.asInstanceOf[AnyRef]; val out = new Array[T](n).asInstanceOf[Array[AnyRef]]; whereInto(cond, out)(_ => v, i => b(i)); out
+      case _ => Array.tabulate(n)(i => if cond(i) then a else b(i))
+    ).asInstanceOf[Array[T]]
 
   /** `np.where(cond, a, b)` of two values. */
   @annotation.targetName("whereValues")
   def where[T: ClassTag](cond: Array[Boolean], a: T, b: T): Array[T] =
-    cond.map(c => if c then a else b)
+    val out = new Array[T](cond.length)
+    out match
+      case out: Array[Double]  => val (v, w) = (a.asInstanceOf[Double], b.asInstanceOf[Double]); whereInto(cond, out)(_ => v, _ => w)
+      case out: Array[Float]   => val (v, w) = (a.asInstanceOf[Float], b.asInstanceOf[Float]); whereInto(cond, out)(_ => v, _ => w)
+      case out: Array[Int]     => val (v, w) = (a.asInstanceOf[Int], b.asInstanceOf[Int]); whereInto(cond, out)(_ => v, _ => w)
+      case out: Array[Long]    => val (v, w) = (a.asInstanceOf[Long], b.asInstanceOf[Long]); whereInto(cond, out)(_ => v, _ => w)
+      case out: Array[Boolean] => val (v, w) = (a.asInstanceOf[Boolean], b.asInstanceOf[Boolean]); whereInto(cond, out)(_ => v, _ => w)
+      case out: Array[AnyRef]  => val (v, w) = (a.asInstanceOf[AnyRef], b.asInstanceOf[AnyRef]); whereInto(cond, out)(_ => v, _ => w)
+      case _                   => whereInto(cond, out)(_ => a, _ => b)
+    out
 
   /** `np.nonzero(x)[0]`: the positions of the elements that are not zero. NaN counts. */
   def nonzero(x: Array[Double]): Array[Int] = positionsWhere(x.length)(i => x(i) != 0.0)
@@ -283,15 +390,23 @@ object np:
 
   /** `np.take(x, indices)`, and `np.take_along_axis` of one dimension. */
   def take[T: ClassTag](x: Array[T], indices: Array[Int]): Array[T] =
-    x match
-      case x: Array[Double] => doublesAcross(indices.length)(i => x(indices(i))).asInstanceOf[Array[T]]
-      case _                => indices.map(i => x(i))
+    val n = indices.length
+    (x match
+      case x: Array[Double]  => doublesAcross(n)(i => x(indices(i)))
+      case x: Array[Float]   => takeInto(x, indices, new Array[Float](n))
+      case x: Array[Int]     => takeInto(x, indices, new Array[Int](n))
+      case x: Array[Long]    => takeInto(x, indices, new Array[Long](n))
+      case x: Array[Boolean] => takeInto(x, indices, new Array[Boolean](n))
+      case x: Array[AnyRef]  => takeInto(x, indices, new Array[T](n).asInstanceOf[Array[AnyRef]])
+      case _                 => indices.map(i => x(i))
+    ).asInstanceOf[Array[T]]
 
   /** `np.delete(x, indices)`: `x` without the elements at `indices`. */
   def delete[T: ClassTag](x: Array[T], indices: Array[Int]): Array[T] =
     require(indices.forall(i => i >= 0 && i < x.length), "delete needs indices inside the array")
-    val gone = indices.toSet
-    x.indices.filterNot(gone).map(i => x(i)).toArray
+    val kept = Array.fill(x.length)(true)
+    indices.foreach(i => kept(i) = false)
+    compress(kept, x)
 
   /** `np.diff(x)`: each element less the one before it. */
   def diff(x: Array[Double]): Array[Double] =
@@ -1089,7 +1204,8 @@ object np:
     val n    = bits.length
     val out  = new Array[Byte]((n + 7) / 8)
     inline def bit(i: Int, place: Int): Int = if bits(i) then 1 << place else 0
-    inBlocks(n / 8, ParallelFromCheap / 8, ParallelBlock / 8): (from, until) =>
+    if simd then inBlocks(n / 8, ParallelFromCheap / 8, ParallelBlock / 8)((from, until) => NpSimd.pack(bits, high, out, from, until))
+    else inBlocks(n / 8, ParallelFromCheap / 8, ParallelBlock / 8): (from, until) =>
       var at = from
       while at < until do
         val i = 8 * at
@@ -1116,7 +1232,8 @@ object np:
   def unpackbits(bytes: Array[Byte], bitorder: String): Array[Boolean] =
     val high = highBitFirst(bitorder)
     val out  = new Array[Boolean](8 * bytes.length)
-    inBlocks(bytes.length, ParallelFromCheap / 8, ParallelBlock / 8): (from, until) =>
+    if simd then inBlocks(bytes.length, ParallelFromCheap / 8, ParallelBlock / 8)((from, until) => NpSimd.unpack(bytes, high, out, from, until))
+    else inBlocks(bytes.length, ParallelFromCheap / 8, ParallelBlock / 8): (from, until) =>
       var at = from
       while at < until do
         val byte = bytes(at).toInt
@@ -1362,36 +1479,55 @@ object np:
   /** `x[mask]`, `np.compress(mask, x)`: the elements where `mask` holds. */
   def compress[T: ClassTag](mask: Array[Boolean], x: Array[T]): Array[T] =
     require(mask.length == x.length, "the mask is not of the array's length")
-    x match
-      case x: Array[Double] =>
-        val count = countWhere(mask.length)(i => mask(i))
-        val out   = new Array[Double](count)
-        var k     = 0
-        var i     = 0
-        while k < count do
-          out(k) = x(i)
-          k += (if mask(i) then 1 else 0)
-          i += 1
-        out.asInstanceOf[Array[T]]
-      case _ => x.indices.filter(i => mask(i)).map(i => x(i)).toArray
+    val count = count_nonzero(mask)
+    (x match
+      case x: Array[Double]  => compressInto(mask, x, new Array[Double](count))
+      case x: Array[Float]   => compressInto(mask, x, new Array[Float](count))
+      case x: Array[Int]     => compressInto(mask, x, new Array[Int](count))
+      case x: Array[Long]    => compressInto(mask, x, new Array[Long](count))
+      case x: Array[Boolean] => compressInto(mask, x, new Array[Boolean](count))
+      case x: Array[AnyRef]  => compressInto(mask, x, new Array[T](count).asInstanceOf[Array[AnyRef]])
+      case _                 => x.indices.filter(i => mask(i)).map(i => x(i)).toArray
+    ).asInstanceOf[Array[T]]
 
   /** `x[mask] = v`, `np.putmask(x, mask, v)`: `v` written wherever `mask` holds. */
   def putmask[T](x: Array[T], mask: Array[Boolean], v: T): Unit =
     require(mask.length == x.length, "the mask is not of the array's length")
-    x.indices.foreach(i => if mask(i) then x(i) = v)
+    x match
+      case x: Array[Double]  => val w = v.asInstanceOf[Double]; putmaskAt(x, mask)(_ => w)
+      case x: Array[Float]   => val w = v.asInstanceOf[Float]; putmaskAt(x, mask)(_ => w)
+      case x: Array[Int]     => val w = v.asInstanceOf[Int]; putmaskAt(x, mask)(_ => w)
+      case x: Array[Long]    => val w = v.asInstanceOf[Long]; putmaskAt(x, mask)(_ => w)
+      case x: Array[Boolean] => val w = v.asInstanceOf[Boolean]; putmaskAt(x, mask)(_ => w)
+      case x: Array[AnyRef]  => val w = v.asInstanceOf[AnyRef]; putmaskAt(x, mask)(_ => w)
+      case _                 => putmaskAt(x, mask)(_ => v)
 
   /** `np.putmask(x, mask, values)`: `values`' element at the same position written wherever `mask` holds. */
   @annotation.targetName("putmaskArray")
   def putmask[T](x: Array[T], mask: Array[Boolean], values: Array[T]): Unit =
     require(mask.length == x.length && values.length == x.length, "the mask and the values are not of the array's length")
-    x.indices.foreach(i => if mask(i) then x(i) = values(i))
+    (x, values) match
+      case (x: Array[Double], w: Array[Double])   => putmaskAt(x, mask)(i => w(i))
+      case (x: Array[Float], w: Array[Float])     => putmaskAt(x, mask)(i => w(i))
+      case (x: Array[Int], w: Array[Int])         => putmaskAt(x, mask)(i => w(i))
+      case (x: Array[Long], w: Array[Long])       => putmaskAt(x, mask)(i => w(i))
+      case (x: Array[Boolean], w: Array[Boolean]) => putmaskAt(x, mask)(i => w(i))
+      case (x: Array[AnyRef], w: Array[AnyRef])   => putmaskAt(x, mask)(i => w(i))
+      case _                                      => putmaskAt(x, mask)(i => values(i))
 
   /** `x[mask] = values`: the next of `values` written at each position where `mask` holds. */
   def place[T](x: Array[T], mask: Array[Boolean], values: Array[T]): Unit =
     require(mask.length == x.length, "the mask is not of the array's length")
-    val held = x.indices.filter(i => mask(i))
-    require(held.length == values.length, s"the mask holds at ${held.length} positions, not at one for each value")
-    held.indices.foreach(k => x(held(k)) = values(k))
+    val held = count_nonzero(mask)
+    require(held == values.length, s"the mask holds at $held positions, not at one for each value")
+    (x, values) match
+      case (x: Array[Double], w: Array[Double])   => placeAt(x, mask, w)
+      case (x: Array[Float], w: Array[Float])     => placeAt(x, mask, w)
+      case (x: Array[Int], w: Array[Int])         => placeAt(x, mask, w)
+      case (x: Array[Long], w: Array[Long])       => placeAt(x, mask, w)
+      case (x: Array[Boolean], w: Array[Boolean]) => placeAt(x, mask, w)
+      case (x: Array[AnyRef], w: Array[AnyRef])   => placeAt(x, mask, w)
+      case _                                      => placeAt(x, mask, values)
 
   /** `x.any()`. */
   def any(x: Array[Boolean]): Boolean = x.contains(true)
@@ -1404,15 +1540,16 @@ object np:
 
   /** `np.count_nonzero(x)`. */
   def count_nonzero(x: Array[Boolean]): Int =
-    if x.length < ParallelFromCheap then countWhere(x.length)(i => x(i))
+    if x.length < ParallelFromCheap then (if simd then NpSimd.count(x, 0, x.length) else countWhere(x.length)(i => x(i)))
     else
       val block = share(x.length)
       java.util.stream.IntStream
         .range(0, (x.length + block - 1) / block)
         .parallel()
         .map: k =>
-          val from = k * block
-          countWhere(math.min(x.length, from + block) - from)(i => x(from + i))
+          val from  = k * block
+          val until = math.min(x.length, from + block)
+          if simd then NpSimd.count(x, from, until) else countWhere(until - from)(i => x(from + i))
         .sum()
 
   /** `np.append(a, v)`: `a` followed by one value. */
@@ -1561,6 +1698,199 @@ object np:
 
   /** `np.maximum.reduceat(m, indices, axis)`. */
   def maximum_reduceat(m: Mat[Double], indices: Array[Int], axis: Int): Mat[Double] = along(m, axis)(maximum_reduceat(_, indices))
+
+  // NumPy's out=: the result written into an array the caller keeps. A call that returns a new array of a thousand
+  // doubles spends four fifths of its time being given that array.
+
+  /** `np.abs(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def abs(x: Array[Double], out: Array[Double]): Array[Double] = doublesInto(out, x.length)(i => math.abs(x(i)))
+
+  /** `np.square(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def square(x: Array[Double], out: Array[Double]): Array[Double] = doublesInto(out, x.length)(i => x(i) * x(i))
+
+  /** `np.sqrt(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def sqrt(x: Array[Double], out: Array[Double]): Array[Double] = doublesInto(out, x.length)(i => math.sqrt(x(i)))
+
+  /** `np.sign(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def sign(x: Array[Double], out: Array[Double]): Array[Double] = doublesInto(out, x.length)(i => sign(x(i)))
+
+  /** `np.exp(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def exp(x: Array[Double], out: Array[Double]): Array[Double] = mapPureInto(x, out)(StrictMath.exp)
+
+  /** `np.log(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def log(x: Array[Double], out: Array[Double]): Array[Double] = mapPureInto(x, out)(Fdlibm.log)
+
+  /** `np.log1p(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def log1p(x: Array[Double], out: Array[Double]): Array[Double] = mapPureInto(x, out)(Fdlibm.log1p)
+
+  /** `np.expm1(x, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def expm1(x: Array[Double], out: Array[Double]): Array[Double] = mapPureInto(x, out)(Fdlibm.expm1)
+
+  /** `np.clip(x, lo, hi, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def clip(x: Array[Double], lo: Double, hi: Double, out: Array[Double]): Array[Double] = doublesInto(out, x.length)(i => clipped(x(i), lo, hi))
+
+  /** `np.maximum(a, b, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def maximum(a: Array[Double], b: Double, out: Array[Double]): Array[Double] = doublesInto(out, a.length)(i => larger(a(i), b))
+
+  /** `np.minimum(a, b, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def minimum(a: Array[Double], b: Double, out: Array[Double]): Array[Double] = doublesInto(out, a.length)(i => smaller(a(i), b))
+
+  /** `np.maximum(a, b, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def maximum(a: Array[Double], b: Array[Double], out: Array[Double]): Array[Double] =
+    require(a.length == b.length, "the operands differ in length")
+    doublesInto(out, a.length)(i => larger(a(i), b(i)))
+
+  /** `np.minimum(a, b, out=out)`: written into `out`, which may be an operand, and returned; no array is made. */
+  def minimum(a: Array[Double], b: Array[Double], out: Array[Double]): Array[Double] =
+    require(a.length == b.length, "the operands differ in length")
+    doublesInto(out, a.length)(i => smaller(a(i), b(i)))
+
+  // A matrix or vector under np's names: each is NpVecOps' method, np's own function on the elements in row
+  // order, in the argument's type and shape.
+
+  /** `np.nan_to_num` of a matrix or vector: [[NpVecOps]]' `nan_to_num`. */
+  def nan_to_num[V <: Mat[Double]](x: V): V = NpVecOps.nan_to_num(x)
+
+  /** `np.nan_to_num` of a matrix or vector: [[NpVecOps]]' `nan_to_num`. */
+  def nan_to_num[V <: Mat[Double]](x: V, nan: Double, posinf: Double, neginf: Double): V = NpVecOps.nan_to_num(x)(nan, posinf, neginf)
+
+  /** `np.log1p` of a matrix or vector: [[NpVecOps]]' `log1p`. */
+  def log1p[V <: Mat[Double]](x: V): V = NpVecOps.log1p(x)
+
+  /** `np.expm1` of a matrix or vector: [[NpVecOps]]' `expm1`. */
+  def expm1[V <: Mat[Double]](x: V): V = NpVecOps.expm1(x)
+
+  /** `np.square` of a matrix or vector: [[NpVecOps]]' `square`. */
+  def square[V <: Mat[Double]](x: V): V = NpVecOps.square(x)
+
+  /** `np.rankdata` of a matrix or vector: [[NpVecOps]]' `rankdata`. */
+  def rankdata[V <: Mat[Double]](x: V): V = NpVecOps.rankdata(x)
+
+  /** `np.rankdata` of a matrix or vector: [[NpVecOps]]' `rankdata`. */
+  def rankdata[V <: Mat[Double]](x: V, method: String): V = NpVecOps.rankdata(x)(method)
+
+  /** `np.maximum_accumulate` of a matrix or vector: [[NpVecOps]]' `maximum_accumulate`. */
+  def maximum_accumulate[V <: Mat[Double]](x: V): V = NpVecOps.maximum_accumulate(x)
+
+  /** `np.minimum_accumulate` of a matrix or vector: [[NpVecOps]]' `minimum_accumulate`. */
+  def minimum_accumulate[V <: Mat[Double]](x: V): V = NpVecOps.minimum_accumulate(x)
+
+  /** `np.interp` of a matrix or vector: [[NpVecOps]]' `interp`. */
+  def interp[V <: Mat[Double]](x: V, xp: Mat[Double], fp: Mat[Double]): V = NpVecOps.interp(x)(xp, fp)
+
+  /** `np.rolling_median` of a matrix or vector: [[NpVecOps]]' `rolling_median`. */
+  def rolling_median[V <: Mat[Double]](x: V, window: Int, min_periods: Int): V = NpVecOps.rolling_median(x)(window, min_periods)
+
+  /** `np.rolling_mad` of a matrix or vector: [[NpVecOps]]' `rolling_mad`. */
+  def rolling_mad[V <: Mat[Double]](x: V, window: Int, min_periods: Int): V = NpVecOps.rolling_mad(x)(window, min_periods)
+
+  /** `np.expanding_median` of a matrix or vector: [[NpVecOps]]' `expanding_median`. */
+  def expanding_median[V <: Mat[Double]](x: V, min_periods: Int): V = NpVecOps.expanding_median(x)(min_periods)
+
+  /** `np.expanding_mad` of a matrix or vector: [[NpVecOps]]' `expanding_mad`. */
+  def expanding_mad[V <: Mat[Double]](x: V, min_periods: Int): V = NpVecOps.expanding_mad(x)(min_periods)
+
+  /** `np.nansum` of a matrix or vector: [[NpVecOps]]' `nansum`. */
+  def nansum(x: Mat[Double]): Double = NpVecOps.nansum(x)
+
+  /** `np.nanmean` of a matrix or vector: [[NpVecOps]]' `nanmean`. */
+  def nanmean(x: Mat[Double]): Double = NpVecOps.nanmean(x)
+
+  /** `np.nanmax` of a matrix or vector: [[NpVecOps]]' `nanmax`. */
+  def nanmax(x: Mat[Double]): Double = NpVecOps.nanmax(x)
+
+  /** `np.nanmin` of a matrix or vector: [[NpVecOps]]' `nanmin`. */
+  def nanmin(x: Mat[Double]): Double = NpVecOps.nanmin(x)
+
+  /** `np.fsum` of a matrix or vector: [[NpVecOps]]' `fsum`. */
+  def fsum(x: Mat[Double]): Double = NpVecOps.fsum(x)
+
+  /** `np.fmean` of a matrix or vector: [[NpVecOps]]' `fmean`. */
+  def fmean(x: Mat[Double]): Double = NpVecOps.fmean(x)
+
+  /** `np.count_nonzero` of a matrix or vector: [[NpVecOps]]' `count_nonzero`. */
+  def count_nonzero(x: Mat[Double]): Int = NpVecOps.count_nonzero(x)
+
+  /** `np.median_abs_deviation` of a matrix or vector: [[NpVecOps]]' `median_abs_deviation`. */
+  def median_abs_deviation(x: Mat[Double]): Double = NpVecOps.median_abs_deviation(x)
+
+  /** `np.median_abs_deviation` of a matrix or vector: [[NpVecOps]]' `median_abs_deviation`. */
+  def median_abs_deviation(x: Mat[Double], scale: Double): Double = NpVecOps.median_abs_deviation(x)(scale)
+
+  /** `np.spearmanr` of a matrix or vector: [[NpVecOps]]' `spearmanr`. */
+  def spearmanr(x: Mat[Double], b: Mat[Double]): Double = NpVecOps.spearmanr(x)(b)
+
+  /** `np.searchsorted(a, v)` of a vector. */
+  @annotation.targetName("cvSearchsorted")
+  def searchsorted(a: CVec[Double], v: Double): Int = NpVecOps.searchsorted(a)(v)
+
+  /** `np.searchsorted(a, v, side=)` of a vector. */
+  @annotation.targetName("cvSearchsortedSide")
+  def searchsorted(a: CVec[Double], v: Double, side: String): Int = NpVecOps.searchsorted(a)(v, side)
+
+  /** `np.searchsorted(a, v)` of a vector, a position for each of `v`. */
+  @annotation.targetName("cvSearchsortedEach")
+  def searchsorted(a: CVec[Double], v: Mat[Double]): CVec[Int] = NpVecOps.searchsorted(a)(v)
+
+  /** `np.searchsorted(a, v, side=)` of a vector, a position for each of `v`. */
+  @annotation.targetName("cvSearchsortedEachSide")
+  def searchsorted(a: CVec[Double], v: Mat[Double], side: String): CVec[Int] = NpVecOps.searchsorted(a)(v, side)
+
+  /** `np.nonzero(x)[0]` of a vector. */
+  @annotation.targetName("cvNonzero")
+  def nonzero(x: CVec[Double]): CVec[Int] = NpVecOps.nonzero(x)
+
+  /** The positions that sort a vector descending. */
+  @annotation.targetName("cvArgsortDesc")
+  def argsort_desc(x: CVec[Double]): CVec[Int] = NpVecOps.argsort_desc(x)
+
+  /** `np.take(x, indices)` of a vector. */
+  @annotation.targetName("cvTake")
+  def take[T: ClassTag](x: CVec[T], indices: Mat[Int]): CVec[T] = NpVecOps.take(x)(indices)
+
+  /** `np.compress(mask, x)` of a vector. */
+  @annotation.targetName("cvCompress")
+  def compress[T: ClassTag](mask: Mat[Boolean], x: CVec[T]): CVec[T] = NpVecOps.compress(x)(mask)
+
+  /** `np.delete(x, indices)` of a vector. */
+  @annotation.targetName("cvDelete")
+  def delete[T: ClassTag](x: CVec[T], indices: Mat[Int]): CVec[T] = NpVecOps.delete(x)(indices)
+
+  /** `np.searchsorted(a, v)` of a vector. */
+  @annotation.targetName("rvSearchsorted")
+  def searchsorted(a: RVec[Double], v: Double): Int = NpVecOps.searchsorted(a)(v)
+
+  /** `np.searchsorted(a, v, side=)` of a vector. */
+  @annotation.targetName("rvSearchsortedSide")
+  def searchsorted(a: RVec[Double], v: Double, side: String): Int = NpVecOps.searchsorted(a)(v, side)
+
+  /** `np.searchsorted(a, v)` of a vector, a position for each of `v`. */
+  @annotation.targetName("rvSearchsortedEach")
+  def searchsorted(a: RVec[Double], v: Mat[Double]): RVec[Int] = NpVecOps.searchsorted(a)(v)
+
+  /** `np.searchsorted(a, v, side=)` of a vector, a position for each of `v`. */
+  @annotation.targetName("rvSearchsortedEachSide")
+  def searchsorted(a: RVec[Double], v: Mat[Double], side: String): RVec[Int] = NpVecOps.searchsorted(a)(v, side)
+
+  /** `np.nonzero(x)[0]` of a vector. */
+  @annotation.targetName("rvNonzero")
+  def nonzero(x: RVec[Double]): RVec[Int] = NpVecOps.nonzero(x)
+
+  /** The positions that sort a vector descending. */
+  @annotation.targetName("rvArgsortDesc")
+  def argsort_desc(x: RVec[Double]): RVec[Int] = NpVecOps.argsort_desc(x)
+
+  /** `np.take(x, indices)` of a vector. */
+  @annotation.targetName("rvTake")
+  def take[T: ClassTag](x: RVec[T], indices: Mat[Int]): RVec[T] = NpVecOps.take(x)(indices)
+
+  /** `np.compress(mask, x)` of a vector. */
+  @annotation.targetName("rvCompress")
+  def compress[T: ClassTag](mask: Mat[Boolean], x: RVec[T]): RVec[T] = NpVecOps.compress(x)(mask)
+
+  /** `np.delete(x, indices)` of a vector. */
+  @annotation.targetName("rvDelete")
+  def delete[T: ClassTag](x: RVec[T], indices: Mat[Int]): RVec[T] = NpVecOps.delete(x)(indices)
 
   /**
    * `scipy.optimize.nnls(a, b)`: the `x >= 0` that minimises `‖a·x − b‖`, and that norm. Lawson and

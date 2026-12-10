@@ -103,6 +103,11 @@ impl MatBool {
         self.data.clone()
     }
 
+    /// The elements in row order, read in place.
+    pub(crate) fn flags(&self) -> &[bool] {
+        &self.data
+    }
+
     /// How many elements are true — Scala reaches this by summing the `Mat[Boolean]`.
     #[must_use]
     pub fn count(&self) -> usize {

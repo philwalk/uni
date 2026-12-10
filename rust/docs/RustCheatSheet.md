@@ -133,6 +133,7 @@ The Scala twin is `uni.data.np`, same names.
 | `np.inf`, `np.nan`, `np.pi`, `np.e` | `np::INF`, `np::NAN`, `np::PI`, `np::E` |
 | `np.isfinite`, `np.isnan`, `np.isinf`, `np.sqrt`, `np.abs`, `np.square`, `np.sign` | the same names, a value or a slice |
 | `np.maximum(a, b)`, `np.minimum(a, b)`; with `out=x` | `maximum(&a, b)`, `minimum(&a, b)` (`b` a slice or a value); `maximum_inplace`, `minimum_inplace`, `clip_inplace` |
+| `out=` on `np.abs`, `square`, `sqrt`, `sign`, `exp`, `log`, `log1p`, `expm1`, `clip`, `maximum`, `minimum` | `abs_into(&x, &mut out)`, … `clip_into(&x, lo, hi, &mut out)`, `maximum_into(&a, b, &mut out)`; for `out=x` `abs_inplace(&mut x)` … `expm1_inplace`; no array made |
 | `x[mask]`, `x[mask] = v`, `x[mask] = values` | `compress(&mask, &x)`, `putmask(&mut x, &mask, v)`, `place(&mut x, &mask, &values)` |
 | `x.any()`, `x.all()`, `np.count_nonzero` | `any`, `all`, `count_nonzero` |
 | `np.append(a, v)`, `np.hstack` | `append(&a, v)` (a value or a slice), `hstack` |
@@ -175,6 +176,14 @@ fn main() {
 
 `MatD` also answers to a snake_case alias of every camelCase method (`value_counts`, `sum_axis`,
 `nan_to_num`, `apply_rows_all`, …) and to `tolist()`.
+
+`MatD`, `CVecD` and `RVecD` carry NumPy's names as methods, each `np`'s function on the elements in row
+order with the result in the receiver's type and shape: `m.square()`, `m.log1p()`, `m.nansum()`,
+`m.fsum()`, `v.rankdata()`, `v.rolling_median(21, 5)`, `v.interp(&xp, &fp)`; on a vector alone
+`v.searchsorted(x, "left")` (`x` one value or a slice, as `np::searchsorted`), `v.nonzero()`,
+`v.argsort_desc()` (positions as exact integers), `v.take(&indices)`, `v.compress(&mask)`,
+`v.delete(&indices)`, `v.nan_to_num(nan, posinf, neginf)`, `v.maximum_accumulate()`,
+`v.minimum_accumulate()`. NumPy's `np.rankdata(v)` on a vector is `v.rankdata()` here.
 
 ---
 
@@ -286,6 +295,7 @@ per cell — and is what the demo pairs and fixtures call.
 | Operation | uni Scala | uni Rust | NumPy |
 |---|---|---|---|
 | Sum / mean | `m.sum`, `m.mean` | `m.sum()`, `m.mean()` | `m.sum()`, `m.mean()` |
+| Sum as one running total in row order | `m.sumSequential` | `m.sumSequential()` | `sum(m.ravel().tolist())` |
 | Std / variance (population) | `m.std`, `m.variance` | `m.std()`, `m.variance()` | `m.std()`, `m.var()` |
 | Min / max | `m.min`, `m.max` | `m.min()`, `m.max()` | `m.min()`, `m.max()` |
 | Arg min / max (row, col) | `m.argmin`, `m.argmax` | `m.argmin()`, `m.argmax()` | `np.unravel_index(m.argmin(), m.shape)` |

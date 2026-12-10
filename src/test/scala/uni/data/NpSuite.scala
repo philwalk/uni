@@ -492,6 +492,97 @@ class NpSuite extends FunSuite:
     assertEquals(np.astype[np.int16](Array(70000L)).toVector, Vector[Short](4464))
     assertEquals(np.astype[np.float32](Array(true, false)).toVector, Vector(1.0f, 0.0f))
 
+  /** The element-moving functions against a plain reference, for one element type. */
+  private def movesAlike[T: scala.reflect.ClassTag](x: Array[T], y: Array[T], v: T, w: T): Unit =
+    val n       = x.length
+    val cond    = Array.tabulate(n)(i => i % 3 != 1)
+    val indices = Array(n - 1, 0, 2, 2, 1)
+    val kind    = x.getClass.getComponentType.getSimpleName
+    assertEquals(np.where(cond, x, y).toVector, Vector.tabulate(n)(i => if cond(i) then x(i) else y(i)), kind)
+    assertEquals(np.where(cond, x, w).toVector, Vector.tabulate(n)(i => if cond(i) then x(i) else w), kind)
+    assertEquals(np.where(cond, v, y).toVector, Vector.tabulate(n)(i => if cond(i) then v else y(i)), kind)
+    assertEquals(np.where(cond, v, w).toVector, Vector.tabulate(n)(i => if cond(i) then v else w), kind)
+    assertEquals(np.where(cond, x, y).getClass, x.getClass, kind)
+    assertEquals(np.where(cond, v, w).getClass, x.getClass, kind)
+    assertEquals(np.take(x, indices).toVector, indices.toVector.map(i => x(i)), kind)
+    assertEquals(np.take(x, indices).getClass, x.getClass, kind)
+    assertEquals(np.compress(cond, x).toVector, x.toVector.zip(cond).collect { case (e, true) => e }, kind)
+    assertEquals(np.compress(cond, x).getClass, x.getClass, kind)
+    assertEquals(np.delete(x, Array(0, 2, 2)).toVector, x.toVector.zipWithIndex.collect { case (e, i) if i != 0 && i != 2 => e }, kind)
+    val one = x.clone
+    np.putmask(one, cond, v)
+    assertEquals(one.toVector, Vector.tabulate(n)(i => if cond(i) then v else x(i)), kind)
+    val each = x.clone
+    np.putmask(each, cond, y)
+    assertEquals(each.toVector, Vector.tabulate(n)(i => if cond(i) then y(i) else x(i)), kind)
+    val placed = x.clone
+    val held   = cond.count(identity)
+    np.place(placed, cond, y.take(held))
+    val next = cond.scanLeft(0)((k, c) => if c then k + 1 else k)
+    assertEquals(placed.toVector, Vector.tabulate(n)(i => if cond(i) then y(next(i)) else x(i)), kind)
+    intercept[IllegalArgumentException](np.place(x.clone, cond, y.take(held - 1)))
+
+  test("the element-moving functions on every storage"):
+    val n = 7
+    movesAlike(Array.tabulate(n)(i => i * 1.5), Array.tabulate(n)(i => -i * 0.25), 9.5, -9.5)
+    movesAlike(Array.tabulate(n)(i => i * 1.5f), Array.tabulate(n)(i => -i * 0.25f), 9.5f, -9.5f)
+    movesAlike(Array.tabulate(n)(i => i + 1), Array.tabulate(n)(i => -i), 90, -90)
+    movesAlike(Array.tabulate(n)(i => i + 1L), Array.tabulate(n)(i => -i.toLong), 90L, -90L)
+    movesAlike(Array.tabulate(n)(i => i % 2 == 0), Array.tabulate(n)(i => i % 3 == 0), true, false)
+    movesAlike(Array.tabulate(n)(i => s"a$i"), Array.tabulate(n)(i => s"b$i"), "v", "w")
+    movesAlike(Array.tabulate(n)(i => BigDecimal(i)), Array.tabulate(n)(i => BigDecimal(-i)), BigDecimal(90), BigDecimal(-90))
+    movesAlike(Array.tabulate(n)(i => i.toByte), Array.tabulate(n)(i => (-i).toByte), 90.toByte, (-90).toByte)
+    movesAlike(Array.tabulate(n)(i => i.toShort), Array.tabulate(n)(i => (-i).toShort), 90.toShort, (-90).toShort)
+
+  test("the Vector API bit kernels give the loops' flags and bytes"):
+    assume(np.simd, "the JVM runs without jdk.incubator.vector")
+    val rng = new java.util.Random(11)
+    for n <- Seq(0, 1, 7, 8, 9, 31, 32, 33, 63, 64, 65, 255, 256, 1000, 4099) do
+      val flags = Array.fill(n)(rng.nextInt(3) == 0)
+      assertEquals(NpSimd.count(flags, 0, n), flags.count(identity), s"count $n")
+      if n > 4 then assertEquals(NpSimd.count(flags, 3, n - 1), flags.slice(3, n - 1).count(identity), s"count part $n")
+      for high <- Seq(true, false) do
+        val want = flags.grouped(8).filter(_.length == 8).map: g =>
+          g.zipWithIndex.foldLeft(0)((byte, f) => if f._1 then byte | (1 << (if high then 7 - f._2 else f._2)) else byte).toByte
+        .toVector
+        val packed = new Array[Byte](n / 8)
+        NpSimd.pack(flags, high, packed, 0, n / 8)
+        assertEquals(packed.toVector, want, s"pack $n $high")
+        val back = new Array[Boolean](8 * packed.length)
+        NpSimd.unpack(packed, high, back, 0, packed.length)
+        assertEquals(back.toVector, flags.take(8 * packed.length).toVector, s"unpack $n $high")
+        val order = if high then "big" else "little"
+        assertEquals(np.unpackbits(np.packbits(flags, order), order).take(n).toVector, flags.toVector, s"round trip $n $order")
+      assertEquals(np.count_nonzero(flags), flags.count(identity), s"count_nonzero $n")
+
+  test("a result written into the caller's array is the returned one's bits"):
+    val x   = Array(-2.5, Double.NaN, 0.0, -0.0, 3.0, Double.PositiveInfinity, 1e-300, -7.0, 0.5)
+    val y   = Array(1.0, 2.0, Double.NaN, 0.0, -3.0, 4.0, -1e-300, -7.0, 0.25)
+    val pos = x.map(v => math.abs(v) + 0.5)
+    val out = new Array[Double](x.length)
+    assert(np.abs(x, out) eq out)
+    assertEquals(bits(out), bits(np.abs(x)))
+    assertEquals(bits(np.square(x, out)), bits(np.square(x)))
+    assertEquals(bits(np.sqrt(pos, out)), bits(np.sqrt(pos)))
+    assertEquals(bits(np.sign(x, out)), bits(np.sign(x)))
+    assertEquals(bits(np.exp(x, out)), bits(np.exp(x)))
+    assertEquals(bits(np.log(pos, out)), bits(np.log(pos)))
+    assertEquals(bits(np.log1p(pos, out)), bits(np.log1p(pos)))
+    assertEquals(bits(np.expm1(x, out)), bits(np.expm1(x)))
+    assertEquals(bits(np.clip(x, -1.0, 1.0, out)), bits(np.clip(x, -1.0, 1.0)))
+    assertEquals(bits(np.maximum(x, 0.0, out)), bits(np.maximum(x, 0.0)))
+    assertEquals(bits(np.minimum(x, 0.0, out)), bits(np.minimum(x, 0.0)))
+    assertEquals(bits(np.maximum(x, y, out)), bits(np.maximum(x, y)))
+    assertEquals(bits(np.minimum(x, y, out)), bits(np.minimum(x, y)))
+    val own  = x.clone
+    val want = np.abs(x)
+    np.abs(own, own)
+    assertEquals(bits(own), bits(want))
+    val big = Array.tabulate(300000)(i => (i % 7) - 3.0)
+    assertEquals(bits(np.square(big, new Array[Double](big.length))), bits(np.square(big)))
+    intercept[IllegalArgumentException](np.abs(x, new Array[Double](x.length - 1)))
+    intercept[IllegalArgumentException](np.exp(x, new Array[Double](x.length + 1)))
+
   test("shapes, flags and in-place forms"):
     assertEquals(np.hstack(Array(1, 2), Array(3)).toVector, Vector(1, 2, 3))
     val rows = np.vstack(Array(1.0, 2.0), Array(3.0, 4.0))

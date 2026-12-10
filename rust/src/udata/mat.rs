@@ -1424,6 +1424,24 @@ impl MatD {
         (((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7))) + tail
     }
 
+    /// The sum as one running total over the elements in row order, from `0.0`, whatever the
+    /// layout: what a plain loop over the same elements gives — Scala's `sumSequential`.
+    /// [`MatD::sum`] adds in eight interleaved totals and in chunks across cores, and
+    /// [`crate::np::sum`] in NumPy's pairwise order; the three can differ in the last places.
+    #[must_use]
+    pub fn sumSequential(&self) -> f64 {
+        if self.fast_d() {
+            return self.data.iter().fold(0.0, |total, &x| total + x);
+        }
+        let mut total = 0.0f64;
+        for i in 0..self.rows {
+            for j in 0..self.cols {
+                total += self.at(i, j);
+            }
+        }
+        total
+    }
+
     /// Arithmetic mean — Scala's `mean`: the matrix sum over the element count, one
     /// division. Inherits [`MatD::sum`]'s layout-dependent association order.
     ///

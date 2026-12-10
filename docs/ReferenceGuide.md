@@ -861,6 +861,37 @@ The Rust twin is `uni::np`, same names.
   the later operand, as NumPy's do on x86-64; `clip` returns the element itself.
 - **Order is NumPy's:** NaN last; `-0.0` equal to `0.0` in every comparison, and first of the two in `sort`'s output; positions (`argsort`, `rankdata`, `lexsort`) stable.
 
+### `np` on a matrix or vector
+
+The same functions are methods of a `Mat[Double]`, `CVec` or `RVec`, and in Scala `np`'s names take them as they take
+arrays: `v.rankdata`, `np.rankdata(v)`, `v.searchsorted(x)`, `v.take(indices)`, `v.compress(mask)`,
+`v.rolling_median(21, 5)`, `m.nan_to_num`, `m.nansum`. In Rust they are methods of `MatD`, `CVecD` and `RVecD`
+(`v.rankdata()`, `v.searchsorted(x, "left")`); `np::` takes slices.
+
+- **Which answer:** `np.f(m)` and these methods are NumPy's answer, the same in both twins and on every platform. A
+  method `Mat` has always had (`m.sum`, `m.exp`, `m.sort()`, `m.min`) keeps its own: sums in `Mat`'s order, `exp` and
+  `log` the platform's, order by `Double.compare` (NaN largest, `-0.0` below `0.0`). `m.sumSequential` is a plain
+  loop's sum, one running total in row order.
+- **Type and shape:** a `CVec` gives a `CVec`, an `RVec` an `RVec`, a matrix keeps its shape. Positions come back as
+  `CVec[Int]` / `RVec[Int]` (in Rust, whole numbers in a `CVecD` / `RVecD`).
+- **A vector is needed** by the functions that order or accumulate (`rankdata`, `maximum_accumulate`, the rolling and
+  expanding statistics); the others take any shape.
+- **No copy:** a matrix whose backing array is exactly its elements is read in place; a view or a transpose is copied
+  once.
+
+### Writing into your own array
+
+`np.abs(x, out)` is NumPy's `out=`: the result goes into `out`, which may be `x`, and no array is made. The same form
+exists for `square`, `sqrt`, `sign`, `exp`, `log`, `log1p`, `expm1`, `clip`, `maximum` and `minimum`; in Rust
+`np::abs_into(&x, &mut out)` and `np::abs_inplace(&mut x)`. On the JVM a call that returns a new array of a thousand
+doubles spends four fifths of its time being given the array, so a loop over small arrays should use these.
+
+### The Vector API (Scala)
+
+`np.count_nonzero`, `packbits` and `unpackbits` run on `jdk.incubator.vector` when the JVM is started with
+`--add-modules=jdk.incubator.vector`, and on plain loops otherwise, with the same results. `np.simd` says which;
+`-Duni.np.simd=false` turns it off.
+
 ---
 
 ## Pandas-Style Data Analysis

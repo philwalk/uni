@@ -268,6 +268,13 @@ impl MatB {
         total
     }
 
+    /// Scala's `sumSequential`: one running total in row order, which for `Big` is
+    /// [`MatB::sum`]'s fold.
+    #[must_use]
+    pub fn sumSequential(&self) -> Big {
+        self.sum()
+    }
+
     /// `sum / size` (`Big(0)` for an empty matrix).
     #[must_use]
     pub fn mean(&self) -> Big {

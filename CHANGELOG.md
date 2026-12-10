@@ -58,6 +58,35 @@ members, weights and every earlier row's verdict unchanged (a member's `score` i
 (pool 0.041), `WIDE` on the two whole-window rows and a member `FAIL` on two; `0.26.1-nasdaq` passes all four.
 Both twins (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
 
+**`np` on matrices and vectors, and unboxed element moves** (the methods both twins, the moves Scala). NumPy's functions are methods of a
+`Mat[Double]`, `CVec` or `RVec` and `np`'s names take them as they take arrays: `v.rankdata`, `np.rankdata(v)`,
+`v.searchsorted(x)`, `v.take(indices)`, `v.compress(mask)`, `v.rolling_median(21, 5)`, `m.nan_to_num`, `m.nansum`
+(`NpVecOps`; 27 names). Each is `np`'s own function on the elements in row order, so the bits are `np`'s; the
+result has the receiver's type and shape (`CVec` to `CVec`, `RVec` to `RVec`), positions come back as
+`CVec[Int]` / `RVec[Int]`, and a contiguous receiver is read in place without a copy. Functions that order or
+accumulate need a vector; the names `Mat` already defines (`sum`, `sort`, `exp`, ...) are unchanged.
+In Rust the names are methods of `MatD`, `CVecD` and `RVecD` (`udata::npvecops`), optional arguments spelled
+as `np::` spells them (`v.rankdata_by("min")`, `v.median_abs_deviation(1.0)`, `v.searchsorted(x, "left")` with
+`x` one value or a slice, `v.nan_to_num(nan, posinf, neginf)`) and positions as exact integers in a `CVecD` /
+`RVecD`; on a matrix `nan_to_num` and `maximum_accumulate(axis)` / `minimum_accumulate(axis)` are `MatD`'s
+existing methods, and on a vector the vector's own shadow them. `np::` takes slices; `np.rankdata(v)` is
+`v.rankdata()`.
+`np.where`, `take`, `compress`, `delete`, `putmask` and `place` no longer box: arrays of `Double`, `Float`, `Int`,
+`Long` and `Boolean` are moved as primitives and arrays of references by reference; results are unchanged.
+
+**`np` writes into the caller's array, and the flag kernels on the Vector API** (`out=` both twins, the Vector API
+Scala). `np.abs(x, out)` and the same form of `square`, `sqrt`, `sign`, `exp`, `log`, `log1p`, `expm1`, `clip`,
+`maximum` and `minimum` are NumPy's `out=`: the result goes into `out`, which may be an operand, and no array is
+made. In Rust that is `np::abs_into(&x, &mut out)` and the same `_into` form of the others, and for `out=x`
+`np::abs_inplace(&mut x)` and the same of `square` to `expm1`, beside `clip_inplace`, `maximum_inplace` and
+`minimum_inplace`. On 1000 doubles the returning
+`np.abs` takes 0.5 microseconds, 0.4 of them the JVM handing out the result array, and the `out` form 0.09.
+`np.count_nonzero`, `packbits` and `unpackbits` run on `jdk.incubator.vector` when the JVM is started with
+`--add-modules=jdk.incubator.vector` (`np.simd` says whether; `-Duni.np.simd=false` turns it off) and on the plain
+loops otherwise, the same flags and bytes either way: on a million flags `count_nonzero` takes 0.0055 ms in place
+of 0.032 (NumPy 0.013) and `packbits` 0.020 in place of 0.041 (NumPy 0.014). A JVM without the module never loads
+the vector class.
+
 **`UPath` answers to the `std` and `pathlib` names** (Rust). A script can be written by guessing from
 `std::path` / `std::fs` or from Python's `pathlib` / `os.path`; the Scala spellings are unchanged.
 - Construction is total and needs no context: `UPath::new(s)`, `UPath::from(s)`, `s.parse()`, `UPath::cwd()`,

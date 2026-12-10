@@ -2280,6 +2280,37 @@ object Mat {
           i += 1
         total
 
+    /**
+     * The sum as a plain loop over the elements in row order, one running total: what `array.sum` or a `for` loop
+     * over the same elements gives, whatever the layout. [[sum]] adds a contiguous matrix in eight interleaved
+     * totals and in chunks across cores, and [[np.sum]] in NumPy's pairwise order; the three can differ in the last
+     * places.
+     */
+    def sumSequential(using num: Numeric[T]): T =
+      if fastDL(m) then
+        val a   = m.tdata.asInstanceOf[Array[Double]]
+        val off = m.offset; val rs = m.rs; val cs = m.cs
+        var total = 0.0
+        var i     = 0
+        while i < m.rows do
+          val base = off + i * rs
+          var j    = 0
+          while j < m.cols do
+            total += a(base + j * cs)
+            j += 1
+          i += 1
+        total.asInstanceOf[T]
+      else
+        var total = num.zero
+        var i     = 0
+        while i < m.rows do
+          var j = 0
+          while j < m.cols do
+            total = num.plus(total, m(i, j))
+            j += 1
+          i += 1
+        total
+
     def argmin(using ord: Ordering[T]): (Int, Int) = {
       if (m.rows == 0 || m.cols == 0) throw new UnsupportedOperationException("empty matrix")
       if fastDOrd(m, ord) then
@@ -3582,7 +3613,13 @@ object Mat {
       else m.map((x: T) => elem.fromDouble(math.log(frac.toDouble(x))))
 
     def clip(lower: T, upper: T)(using ord: Ordering[T]): Mat[T] =
-      m.map((x: T) => if ord.lt(x, lower) then lower else if ord.gt(x, upper) then upper else x)
+      if fastDOrd(m, ord) then
+        // the same comparisons as below, `Double.compare`'s, on unboxed doubles
+        val lo = lower.asInstanceOf[Double]
+        val hi = upper.asInstanceOf[Double]
+        mapD(m, x => if java.lang.Double.compare(x, lo) < 0 then lo else if java.lang.Double.compare(x, hi) > 0 then hi else x)
+          .asInstanceOf[Mat[T]]
+      else m.map((x: T) => if ord.lt(x, lower) then lower else if ord.gt(x, upper) then upper else x)
 
     def outer(other: Vec[T])(using num: Numeric[T]): Mat[T] = {
       require(m.size > 0 && other.size > 0, "outer requires non-empty vectors")

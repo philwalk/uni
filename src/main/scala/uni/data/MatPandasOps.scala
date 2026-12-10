@@ -15,6 +15,40 @@ private[data] object MatPandasOps {
   // object Mat); see MatMathOps.scala.
   import Mat.{Mat, nanFill}
 
+  /** Whether `ord` orders doubles as `java.lang.Double.compare` does: Scala's two orderings of `Double`. */
+  private def comparesAsDouble(ord: Ordering[?]): Boolean =
+    ord.isInstanceOf[Ordering.Double.TotalOrdering] || ord.isInstanceOf[Ordering.Double.IeeeOrdering]
+
+  /**
+   * `arr` ascending by `ord`, a new array. Doubles under `Double.compare` take [[np.sort]], which gives that
+   * order (`-0.0` before `0.0`, NaN last) from a radix sort of the bits in place of boxed comparisons.
+   */
+  private def ascending[T](arr: Array[T])(using ord: Ordering[T]): Array[T] =
+    arr match
+      case d: Array[Double] if comparesAsDouble(ord) && !hasSignedNaN(d) => np.sort(d).asInstanceOf[Array[T]]
+      case _                                                             => arr.sorted
+
+  /** A NaN with its sign bit set: `Double.compare` puts it last with the others, an order of bits need not. */
+  private def hasSignedNaN(d: Array[Double]): Boolean =
+    var i = 0
+    while i < d.length && !(d(i) != d(i) && java.lang.Double.doubleToRawLongBits(d(i)) < 0L) do i += 1
+    i < d.length
+
+  /**
+   * The positions that sort `arr` ascending by `ord`, equal elements in their order. Doubles under
+   * `Double.compare` take [[np.argsort]] when no `-0.0` is among them: NumPy's order holds the two zeros equal
+   * where `Double.compare` puts `-0.0` first, and is the same order otherwise.
+   */
+  private def ascendingPositions[T](arr: Array[T])(using ord: Ordering[T]): Array[Int] =
+    arr match
+      case d: Array[Double] if comparesAsDouble(ord) && !hasNegativeZero(d) => np.argsort(d)
+      case _                                                                => arr.indices.sortBy(arr(_)).toArray
+
+  private def hasNegativeZero(d: Array[Double]): Boolean =
+    var i = 0
+    while i < d.length && java.lang.Double.doubleToRawLongBits(d(i)) != Long.MinValue do i += 1
+    i < d.length
+
   extension [T](@annotation.unused m: Mat[T])(using @annotation.unused ct: ClassTag[T])
 
     def idxmin(axis: Int)(using ord: Ordering[T]): Mat[Int] =
@@ -67,7 +101,7 @@ private[data] object MatPandasOps {
       if axis == -1 then
         // Sort flattened
         val flat = m.flatten
-        val sorted = flat.sorted
+        val sorted = ascending(flat)
         Mat.create(sorted, 1, flat.length)
       else
         require(axis == 0 || axis == 1, s"axis must be -1, 0 or 1, got $axis")
@@ -77,7 +111,7 @@ private[data] object MatPandasOps {
           var j = 0
           while j < m.cols do
             val col = Array.tabulate(m.rows)(i => m(i, j))
-            val sorted = col.sorted
+            val sorted = ascending(col)
             var i = 0
             while i < m.rows do
               result(i * m.cols + j) = sorted(i)
@@ -88,7 +122,7 @@ private[data] object MatPandasOps {
           var i = 0
           while i < m.rows do
             val row = Array.tabulate(m.cols)(j => m(i, j))
-            val sorted = row.sorted
+            val sorted = ascending(row)
             var j = 0
             while j < m.cols do
               result(i * m.cols + j) = sorted(j)
@@ -111,7 +145,7 @@ private[data] object MatPandasOps {
     def argsort(axis: Int = -1)(using ord: Ordering[T]): Mat[Int] = {
       if axis == -1 then
         val flat = m.flatten
-        val indices = flat.indices.sortBy(flat(_)).toArray
+        val indices = ascendingPositions(flat)
         Mat.create(indices, 1, indices.length)
       else
         require(axis == 0 || axis == 1, s"axis must be -1, 0 or 1, got $axis")
@@ -120,7 +154,7 @@ private[data] object MatPandasOps {
           var j = 0
           while j < m.cols do
             val col = Array.tabulate(m.rows)(i => m(i, j))
-            val sorted = col.indices.sortBy(col(_)).toArray
+            val sorted = ascendingPositions(col)
             var i = 0
             while i < m.rows do
               result(i * m.cols + j) = sorted(i)
@@ -130,7 +164,7 @@ private[data] object MatPandasOps {
           var i = 0
           while i < m.rows do
             val row = Array.tabulate(m.cols)(j => m(i, j))
-            val sorted = row.indices.sortBy(row(_)).toArray
+            val sorted = ascendingPositions(row)
             var j = 0
             while j < m.cols do
               result(i * m.cols + j) = sorted(j)
@@ -246,7 +280,7 @@ private[data] object MatPandasOps {
 
     private def percentileOf(arr: Array[T], p: Double)(using frac: Fractional[T], elem: MatElem[T]): T = {
       require(p >= 0 && p <= 100, s"percentile must be in [0,100], got $p")  // guard here
-      val sorted = arr.sorted(using summon[Ordering[T]])
+      val sorted = ascending(arr)(using summon[Ordering[T]])
       val n = sorted.length
       if n == 1 then
         sorted(0)

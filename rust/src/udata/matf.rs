@@ -257,6 +257,12 @@ impl MatF {
         }
         total
     }
+    /// Scala's `sumSequential`: one running total in row order, which for `Float` is
+    /// [`MatF::sum`]'s fold.
+    #[must_use]
+    pub fn sumSequential(&self) -> f32 {
+        self.sum()
+    }
     /// `sum / size` (`0.0` for an empty matrix).
     #[must_use]
     pub fn mean(&self) -> f32 {

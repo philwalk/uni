@@ -13,7 +13,9 @@
 //!
 //! Python's optional arguments become a second function (`std_ddof`, `nan_to_num_with`,
 //! `rankdata_by`, `bisect_with`); `where` is a Rust keyword, hence `where_`. A function that
-//! takes a scalar or an array in Python takes either here.
+//! takes a scalar or an array in Python takes either here. NumPy's `out=` is a third function:
+//! `abs_into(&x, &mut out)` writes into a slice the caller keeps, `abs_inplace(&mut x)` into the
+//! operand itself, and neither makes an array.
 
 #![allow(
     clippy::cast_precision_loss,
@@ -33,6 +35,7 @@
 )]
 
 mod io;
+mod out;
 
 use std::cmp::Ordering;
 use std::cmp::Reverse;
@@ -42,6 +45,25 @@ pub use io::NpArray;
 pub use io::load;
 pub use io::save;
 pub use io::savez;
+pub use out::abs_inplace;
+pub use out::abs_into;
+pub use out::clip_into;
+pub use out::exp_inplace;
+pub use out::exp_into;
+pub use out::expm1_inplace;
+pub use out::expm1_into;
+pub use out::log_inplace;
+pub use out::log_into;
+pub use out::log1p_inplace;
+pub use out::log1p_into;
+pub use out::maximum_into;
+pub use out::minimum_into;
+pub use out::sign_inplace;
+pub use out::sign_into;
+pub use out::sqrt_inplace;
+pub use out::sqrt_into;
+pub use out::square_inplace;
+pub use out::square_into;
 use rayon::prelude::*;
 
 use crate::fdlibm;
@@ -1547,11 +1569,14 @@ pub fn square<X: Elements>(x: X) -> X::Mapped<f64> {
 
 /// `np.sign(x)`: -1, 0 or 1, and NaN for NaN; of a value or of each element.
 pub fn sign<X: Elements>(x: X) -> X::Mapped<f64> {
+    x.map_cheap(sign_of)
+}
+
+/// `np.sign(v)` of one value.
+fn sign_of(v: f64) -> f64 {
     // without a branch on the sign: the two comparisons as 0 or 1
-    x.map_cheap(|v| {
-        let sign = f64::from(u8::from(v > 0.0)) - f64::from(u8::from(v < 0.0));
-        if v.is_nan() { v } else { sign }
-    })
+    let sign = f64::from(u8::from(v > 0.0)) - f64::from(u8::from(v < 0.0));
+    if v.is_nan() { v } else { sign }
 }
 
 /// `np.maximum(a, b)`: the larger of each pair, NaN if either is. `b` is a slice of `a`'s

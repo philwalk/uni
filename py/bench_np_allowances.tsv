@@ -17,3 +17,6 @@ np.unique/1m	Scala	4.2	NumPy's sort is hand-written SIMD; the JVM has none outsi
 np.packbits/1m	Scala	4.0	NumPy's is byte SIMD; the JVM has none outside the incubating Vector API
 np.unpackbits/1m	Scala	3.8	NumPy's is byte SIMD; the JVM has none outside the incubating Vector API
 np.count_nonzero/1m	Scala	3.4	NumPy's is byte SIMD; the JVM has none outside the incubating Vector API
+np.abs/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
+np.square/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
+np.maximum/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
