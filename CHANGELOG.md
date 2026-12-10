@@ -16,7 +16,7 @@ volatility's tracking and era (`volTrack` 0.80, `eraSd` 0.10), its pull (`volPul
 `recessSpread` 0.013: member `FAIL` on 3 rows (5
 before), `OFF` on 4, `WIDE` on 4; the whitened surprise falls from 398.8 to 382.9. The effective member count is
 28.5 (S&P, 43.3 before) and 40.1 (Nasdaq, 41.1). Both sets' price paths differ from the 0.26.0 sets'; the set
-figures in the entries below are of the members before this step. The 0.26.0 sets stay carried. Rust only.
+figures in the entries below are of the members before this step. The 0.26.0 sets stay carried. Both twins.
 
 **The conditions index's crowd weight.** The world key `macroCondCrowd` (`-macrocondcrowd`) is the weight of the
 trend-followers' excess share in the macro panel's conditions index. Unset (0) it reads the panel's constant, 2,

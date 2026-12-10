@@ -311,13 +311,13 @@ class Row65DialsSuite extends FunSuite:
     assert(r.exists(_(d) > 0.0) && r.exists(_(g) > 0.0))
   }
 
-  // THE DEPTH MEMORY (`WorldExt.depthMem`): off in every recipe but the Nasdaq's from 0.25.2 on and its keys
-  // unwritten then; its companions inert while its strength is 0; on it moves the path and the
-  // digest and consumes no draw; values outside its domain are refused.  The Rust twin's
-  // `the_depth_memory_ties_volatility_to_the_remembered_depth`.
+  // THE DEPTH MEMORY (`WorldExt.depthMem`): off in every recipe but the Nasdaq's from 0.25.2 on and
+  // `0.26.1-sp500`, and its keys unwritten then; its companions inert while its strength is 0; on it
+  // moves the path and the digest and consumes no draw; values outside its domain are refused.  The
+  // Rust twin's `the_depth_memory_ties_volatility_to_the_remembered_depth`.
   test("the depth memory ties volatility to the remembered depth") {
-    MarketSim.Recipes.foreach((n, w, _) =>
-      assertEquals(w.ext.depthMem > 0.0, Set("0.25.2-nasdaq", "0.26.0-nasdaq", "0.26.1-nasdaq").contains(n), n))
+    val carriers = Set("0.25.2-nasdaq", "0.26.0-nasdaq", "0.26.1-nasdaq", "0.26.1-sp500")
+    MarketSim.Recipes.foreach((n, w, _) => assertEquals(w.ext.depthMem > 0.0, carriers.contains(n), n))
     val w = recipe("0.25.1-nasdaq")
     assert(w.ext.drawdownVol > 0.0)
     val base = MarketSim.simulate(w, 3, MarketSim.DefaultSeed).price

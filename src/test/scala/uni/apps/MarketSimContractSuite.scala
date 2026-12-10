@@ -1099,11 +1099,13 @@ class MarketSimContractSuite extends FunSuite:
     (w, inert, on)
 
   test("the volatility's response is in the 0.26.0 recipes alone") {
-    // all five in the 0.26 S&P recipes, the day-after response alone in the 0.26 Nasdaq recipes, off
-    // in every other
+    // all five in the 0.26 S&P recipes, the day-after response alone in `0.26.0-nasdaq`, off in every
+    // other; `0.26.1-nasdaq` adds the tracking and the era
     for (n, w, _) <- MarketSim.Recipes do
-      val four = Vector(w.ext.volTrack, w.ext.volRho, w.ext.inflLink, w.ext.eraSd)
-      assert(four.forall(x => (x > 0.0) == Set("0.26.0-sp500", "0.26.1-sp500").contains(n)), n)
+      val sp = Set("0.26.0-sp500", "0.26.1-sp500").contains(n)
+      val nq = n == "0.26.1-nasdaq"
+      assert(Vector(w.ext.volTrack, w.ext.eraSd).forall(x => (x > 0.0) == (sp || nq)), n)
+      assert(Vector(w.ext.volRho, w.ext.inflLink).forall(x => (x > 0.0) == sp), n)
       assertEquals(w.ext.dayAfter > 0.0, n.startsWith("0.26."), n)
   }
 
@@ -1300,6 +1302,52 @@ class MarketSimContractSuite extends FunSuite:
     assertEquals(pair(got, "-macrocondcrowd"), Some(MarketSim.ef(120.0)))
     for bad <- Vector(-0.1, Double.NaN) do
       assert(MarketSim.worldDomainRefusal(w.copy(ext = w.ext.copy(macroCondCrowd = bad))).isDefined)
+  }
+
+  /** a recipe with the gap's keys unset, the 0.26.0 S&P's */
+  private def gaplessWorld: MarketSim.World = recipeNamed("0.26.0-sp500")
+
+  test("the gap keys act by era") {
+    // unset in every recipe but the 0.26.1 S&P's; the tilt moves a path's modern stretch alone and the
+    // old era's gap moves the stretch before it; the saturation is inert and unwritten with the tilt
+    // off.  The Rust twin's `the_gap_keys_act_by_era`.
+    for (n, r, _) <- MarketSim.Recipes do
+      val unset = r.ext.gapTilt == 0.0 && r.ext.gapTiltSat == 0.0 && r.ext.gapOld == 0.0
+      assertEquals(unset, n != "0.26.1-sp500", n)
+    val w = gaplessWorld
+    val years = MarketSim.GapModernYears + 10
+    val base = MarketSim.simulate(w, years, MarketSim.DefaultSeed).price
+    val old = base.length - MarketSim.GapModernYears * MarketSim.DaysPerYear - 2
+    def first(set: MarketSim.WorldExt => MarketSim.WorldExt): Option[Int] =
+      val p = MarketSim.simulate(w.copy(ext = set(w.ext)), years, MarketSim.DefaultSeed).price
+      p.indices.find(i => i < base.length && p(i) != base(i))
+    assert(first(_.copy(gapTilt = 0.9)).exists(_ >= old))
+    assertEquals(first(_.copy(gapTiltSat = 0.5)), None)
+    assertEquals(MarketSim.worldJsonBody(w.copy(ext = w.ext.copy(gapTiltSat = 0.5))), MarketSim.worldJsonBody(w))
+    assert(first(_.copy(gapOld = 0.5)).exists(_ < old))
+  }
+
+  test("the gap keys are optional") {
+    // written only while set, after `macroCondCrowd` in their order, and loaded either way; values
+    // outside the domain are refused.  The Rust twin's `the_gap_keys_are_optional`.
+    val w = gaplessWorld
+    val unset = MarketSim.worldJsonBody(w)
+    for k <- Vector("gapTilt", "gapTiltSat", "gapOld") do assert(!unset.exists(_.contains(s"\"$k\"")), k)
+    assertEquals(pair(MarketSim.worldSetArgs(memberFile(unset), 0), "-gaptilt"), Some("0"))
+    val on = w.copy(ext = w.ext.copy(gapTilt = 0.9, gapTiltSat = 0.3, gapOld = 0.8))
+    assertNotEquals(MarketSim.worldDigest(on), MarketSim.worldDigest(w))
+    val b = MarketSim.worldJsonBody(on)
+    val t = at(b, "gapTilt")
+    assertEquals(at(b, "gapTiltSat"), t + 1)
+    assertEquals(at(b, "gapOld"), t + 2)
+    val got = MarketSim.worldSetArgs(memberFile(b), 0)
+    assertEquals(got.length, (b.length + absentOptional(b)) * 2)
+    assertEquals(pair(got, "-gaptilt"), Some(MarketSim.ef(0.9)))
+    assertEquals(pair(got, "-gaptiltsat"), Some(MarketSim.ef(0.3)))
+    assertEquals(pair(got, "-gapold"), Some(MarketSim.ef(0.8)))
+    val bad: Vector[MarketSim.WorldExt => MarketSim.WorldExt] =
+      Vector(_.copy(gapTilt = -0.1), _.copy(gapTiltSat = Double.NaN), _.copy(gapOld = -1.0))
+    bad.foreach(f => assert(MarketSim.worldDomainRefusal(w.copy(ext = f(w.ext))).isDefined))
   }
 
   test("the satellite's beta keys load either way") {

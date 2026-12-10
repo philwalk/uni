@@ -662,6 +662,11 @@ object MarketSim:
     "-macrocondcrowd K ; THE CONDITIONS INDEX'S CROWD WEIGHT: the weight of the trend crowd's",
     "              ;   excess share in the panel's conditions index, at least 0 (0 = 2); inert with",
     "              ;   the panel off",
+    "-gaptilt T    ; THE GAP'S DIRECTION: in the path's last 27 years the drawdown gap is multiplied by",
+    "              ;   max(1 + T tanh(-M / -gaptiltsat S), 0), M the month's standardized drift of the",
+    "              ;   printed return (S default 0.2).  0 = off, bit-identical",
+    "-gapold G     ; THE OLD ERA'S GAP: the drawdown gap's multiplier before the path's last 27 years.",
+    "              ;   0 = unset (1), bit-identical",
     "-stressadapt M ; the equity spiral's SCALE speed: the EWMA weight on ret^2 that standardizes",
     "              ;   the decline the spiral's stress index reads.  0.005, a ~140-session memory,",
     "              ;   reads a persistently volatile stretch as continuous stress; faster lets the",
@@ -1878,6 +1883,19 @@ object MarketSim:
                             // the constant the Nasdaq set's pooled histories read 0.990 with the record at their
                             // 7th percentile, at 120 they read 0.985 with the record at the middle.
                             macroCondCrowd: Double = 0.0,
+                            // THE GAP'S DIRECTION (`gapTilt`).  The drawdown gap that raises volatility
+                            // (`drawdownVol`) is multiplied by max(1 + gapTilt x tanh(-M / s), 0) in the path's
+                            // last `GapModernYears` years and left as it is before them: M is the half-life-21
+                            // average of the printed return over its own trailing mean absolute size
+                            // (standardized, clipped at 4), s the saturation (`gapTiltSat`, 0 reads
+                            // `GapTiltSat`).  A month that has drifted down widens the gap's effect and one that
+                            // has drifted up narrows it, so volatility answers falls more than rises, and only
+                            // where trading is cheap: the record's signed response (falls loading less rises
+                            // loading, halved) reads 0.50 before 2000 and 1.21 after on the S&P.  0 is off,
+                            // bit-identical, and adds no draw.
+                            // THE OLD ERA'S GAP (`gapOld`): the drawdown gap's multiplier before the path's last
+                            // `GapModernYears` years.  0 is unset and reads 1, bit-identical; no draw.
+                            gapTilt: Double = 0.0, gapTiltSat: Double = 0.0, gapOld: Double = 0.0,
                             // THE BREAKEVEN PREMIUM (item 60): the sd per sqrt-year, decimal, of the
                             // innovation of the premium the market's ten-year breakeven carries over its
                             // inflation expectation, an OU state reverting at `BrkRevert` on its own
@@ -3276,6 +3294,88 @@ object MarketSim:
                                       macroIvolPhi = 0.885)),
             "nasdaq"))
 
+  /** `0.26.1-sp500` (2026-12-09), member 0 of `0.26.1-sp500.json`: the searched dials stepped together
+    * on the set's normalised measure with the client's bands held, as fitted on the judged members'
+    * rows.  The set's numbers are the CHANGELOG's.  The Rust twin's `recipe_0261_sp500`, field for
+    * field. */
+  private def recipe0261Sp500(w: World): World =
+    w.copy(trendShare = 0.28982506, depth = 18.265516, stress = 3.4525986, drift = 0.13595841, fundVol = 0.030508644,
+           rateMean = 0.068594971, volPersist = 0.98422563, volOfVol = 0.017593717, leverage = 0.002223072,
+           downShock = 0.015960805, jumpSkew = 1.3188469, jumpVar = 0.11638907, newsRate = 3.6687157,
+           newsSize = 0.020843123, newsLev = 11.331484, newsRevert = 0.74641889, newsScale = 0.38383154,
+           newsBond = 0.26918703, newsBondSkip = 0.032622504, creditRegime = 0.35801246,
+           creditRegimeRate = 0.82164915, slowBondInfl = 0.089294356, noiseSkew = 0.60458223, newsFlip = 0.48635715,
+           valuePull = 0.15322125, recoveryFloor = 0.24705382, boomRate = 2.3223459, boomSize = 0.93792279,
+           boomLen = 15.773434, recessRate = 0.26243508, recessSize = 0.29321462, recessLen = 1.1564735,
+           recessRecover = 0.52056911, recessNews = 1.1263515, recessReprice = 1.0, recessBase = 0.36554344,
+           recessShape = 2.0067683, overshoot = 0.30423994, overshootRate = 0.26189007, recessRecMult = 1.5744239,
+           recessCredit = 13.25547, recessInfl = 0.22159349, regimeDrift = 0.00099528949, driftSd = 0.022148228,
+           boomFade = 4.5627676, delevRate = 1.0265605, delevFrom = 3.6111375, delevSize = 0.30453264,
+           delevLen = 0.069368364, volPull = 2.5670162, beliefShare = 0.87403434, beliefYears = 2.980635,
+           beliefLeak = 0.3570267, capYears = 0.15557081, cycleSd = 0.13201821, cycleYears = 19.303993,
+           crowdImpact = 0.055880621, floorhold = 0.094982448, refuge = 0.056723066, refugeDays = 1.1756476,
+           satIdio = 0.8284964, satCycleSd = 0.00016033362, volIdio = 0.31175411, levGain = 3.3400479,
+           volResp = 0.011442053, bustAmp = 0.22381249, slowShare = 0.69362532, slowVol = 0.95313215,
+           slowLev = 1.2564407, slowPerm = 0.54407555, slowBeta = 0.6833725, inflSize = 0.053720195,
+           discount = 6.3276078, discountRef = 3.9417487, margin = 0.0074365667,
+           ext = w.ext.copy(ampEquity = 0.49207395, ampFast = 0.30473379, ampFastHalf = 2.7809154,
+                            ampWhole = 0.58450093, boomVol = 0.60916341, boomVolLo = 0.10026917,
+                            boomVolHi = 0.30078051, bearNews = 0.7926166, bearFlip = 0.47979298,
+                            legBreakDepth = 0.027350462, legBreakSize = 0.06329145, legBreakDays = 12.703883,
+                            legBreakBack = 67.020925, depthMem = 1.2268601, depthMemHalf = 0.459,
+                            depthMemPower = 1.523, depthMemStd = 0.328, depthMemGuard = 0.9, depthMemGuardEnd = 1.5,
+                            depthMemNorm = 0.084, volTrack = 10.125088, inflLink = 4.3537064, eraSd = 0.41431286,
+                            dayAfter = 0.23256175, satBetaSd = 0.27080183, crowdAdjust = 1.1513056,
+                            termPremium = 0.0063719773, cpiNoise = 0.0060468329, deflProb = 0.029620067,
+                            deflSize = 0.044331426, spikeRate = 0.4977681, spikeNeg = 0.70762663,
+                            spikeSize = 0.035478417, termVol = 0.0045752369, termPress = 1.0697326,
+                            cpiNoiseLevel = 0.78469512, policyGrowth = 0.36140303, yieldLag = 36.351343,
+                            expAnchor = 0.438384, yieldAnchor = 0.63543834, valueCap = 0.0073402962,
+                            valueCapFall = 0.0042544707, recessSpread = 0.17173215, recessTransient = 0.18600237,
+                            floorShadow = 0.027629764, noiseScale = 1.2592495, declineVol = 0.04205277,
+                            declineVolHalf = 7.6228758, drawdownVol = 14.0, declineVolAttack = 0.95,
+                            drawdownCap = 0.30628028, slowCap = 2.6869523, gapTilt = 0.91523936, gapOld = 0.9007614))
+
+  /** `0.26.1-nasdaq` (2026-12-09), member 0 of `0.26.1-nasdaq.json`: the searched dials stepped
+    * together on the set's normalised measure with the client's bands held, as fitted on the judged
+    * members' rows.  The set's numbers are the CHANGELOG's.  The Rust twin's `recipe_0261_nasdaq`,
+    * field for field. */
+  private def recipe0261Nasdaq(w: World): World =
+    w.copy(trendShare = 0.095854051, depth = 17.196517, stress = 3.1738876, drift = 0.14278171, fundVol = 0.061813699,
+           rateMean = 0.038598194, volPersist = 0.99311596, volOfVol = 0.015710477, leverage = 0.15798095,
+           downShock = 0.0052574808, jumpSkew = 0.3000914, jumpVar = 0.050512063, newsRate = 2.2547963,
+           newsSize = 0.028944099, newsLev = 21.589124, newsRevert = 0.73600932, newsScale = 0.26646826,
+           newsBond = 0.067142463, newsBondSkip = 0.35027115, creditRegime = 0.26587715, creditRegimeRate = 0.0,
+           slowBondInfl = 0.49885287, noiseSkew = 0.87151785, newsFlip = 0.6032961, valuePull = 0.059757953,
+           recoveryDrag = 1.782217, recoveryFloor = 0.05931608, boomRate = 2.2736029, boomSize = 1.6862433,
+           boomLen = 1.2447039, recessRate = 0.82460394, recessSize = 0.19458216, recessLen = 1.4326005,
+           recessRecover = 0.60515648, recessNews = 2.1229394, recessReprice = 0.9474077, recessBase = 1.037862,
+           recessShape = 0.87343098, overshoot = 0.97715195, overshootRate = 0.27408084, recessRecMult = 1.4435905,
+           recessInfl = 0.82777003, regimeDrift = 0.00020952076, driftSd = 0.034320384, boomFade = 0.89066537,
+           delevRate = 1.1656617, delevFrom = 4.7433217, delevSize = 0.12079075, delevLen = 0.060689759,
+           volPull = 0.068238116, beliefShare = 0.90033475, beliefYears = 2.2934597, beliefLeak = 0.28639604,
+           capYears = 1.9752323, cycleYears = 8.1193957, crowdImpact = 0.1450447, easing = 0.10239867,
+           floorhold = 0.062031074, refuge = 0.11006039, refugeDays = 0.71492536, satIdio = 0.72857679,
+           satCycleSd = 0.00029073702, volIdio = 0.23193587, levGain = 3.1973092, stressScale = 0.48198073,
+           volResp = 0.013704038, bustAmp = 0.20651768, slowShare = 0.22784126, slowVol = 1.2274051,
+           slowLev = 1.1131672, slowPerm = 0.30200881, slowBeta = 0.63416819, inflSize = 0.064271347,
+           discount = 6.9617806, discountRef = 10.812739, margin = 0.0045364646,
+           ext = w.ext.copy(ampEquity = 0.95664488, boomVol = 0.3225193, boomVolLo = 0.24707408,
+                            boomVolHi = 0.42208829, bearNews = 0.97594048, bearFlip = 0.8674254,
+                            legBreakDepth = 0.1702262, legBreakSize = 0.057693867, legBreakDays = 7.9243775,
+                            legBreakBack = 100.60454, depthMem = 1.563637, volTrack = 0.7969645,
+                            volTrackFall = 0.03283, eraSd = 0.10109, eraHalf = 6.65932, eraReact = 1.40054,
+                            eraReactCap = 1.0193, dayAfter = 0.20712, satBetaSd = 0.22, earlyBreakSize = 0.044413853,
+                            crowdAdjust = 2.5435712, termPremium = 0.069027501, cpiNoise = 0.0093171033,
+                            deflProb = 0.043033931, deflSize = 0.055459983, spikeRate = 0.23037111,
+                            spikeNeg = 0.97530991, spikeSize = 0.065404845, termVol = 0.0062148456,
+                            termPress = 0.5507237, cpiNoiseLevel = 1.1628101, policyGrowth = 0.05,
+                            yieldBeta = 0.022195578, yieldLag = 33.999124, expAnchor = 0.43132894,
+                            yieldAnchor = 0.6804035, valueCap = 0.03089477, valueCapFall = 0.0029031395,
+                            recessSpread = 0.013473912, recessTransient = 0.33859882, noiseScale = 1.4987491,
+                            declineVol = 0.011461061, declineVolHalf = 2.6473418, drawdownVol = 2.0663999,
+                            declineVolAttack = 0.11663052, drawdownCap = 0.95959439, slowCap = 2.6107408))
+
   /** THE 0.26.1 RECIPES: the 0.26.0 recipes with the conditions index's crowd weight (`macroCondCrowd`
     * 120), member 0 of `0.26.1-sp500.json` and of `0.26.1-nasdaq.json`.  The Nasdaq's carries its
     * four bar dials where QQQ's own bar statistics sit in the set's pooled histories: `overnight`
@@ -3285,8 +3385,10 @@ object MarketSim:
   lazy val Recipes0261: Vector[(String, World, String)] =
     Recipes0260.map { (n, w, a) =>
       val crowd = w.copy(ext = w.ext.copy(macroCondCrowd = 120.0))
-      if n == "0.26.0-sp500" then ("0.26.1-sp500", crowd, a)
-      else ("0.26.1-nasdaq", crowd.copy(overnight = 0.16, rangeScale = 0.765, rangeDown = 0.115, volIdio = 0.25), a)
+      if n == "0.26.0-sp500" then ("0.26.1-sp500", recipe0261Sp500(crowd), a)
+      else
+        val bars = crowd.copy(overnight = 0.16, rangeScale = 0.765, rangeDown = 0.115, volIdio = 0.25)
+        ("0.26.1-nasdaq", recipe0261Nasdaq(bars), a)
     }
 
   val Recipes: Vector[(String, World, String)] =
@@ -3726,6 +3828,9 @@ object MarketSim:
     w => nonNegRefusal("-macrospreadsd", w.ext.macroSpreadSd),
     w => belowOneRefusal("-macroivolphi", w.ext.macroIvolPhi),
     w => nonNegRefusal("-macrocondcrowd", w.ext.macroCondCrowd),
+    w => nonNegRefusal("-gaptilt", w.ext.gapTilt),
+    w => nonNegRefusal("-gaptiltsat", w.ext.gapTiltSat),
+    w => nonNegRefusal("-gapold", w.ext.gapOld),
     w => nonNegRefusal("-drawdowncap", w.ext.drawdownCap),
     w => refused(!(w.ext.declineVolAttack >= 0.0 && w.ext.declineVolAttack < 1.0), "-declinevolattack is a persistence in [0, 1)"),
     w => nonNegRefusal("-yieldlag", w.ext.yieldLag),
@@ -4261,6 +4366,14 @@ object MarketSim:
         val r = z * (Lp1 + z * (Lp2 + z * (Lp3 + z * (Lp4 + z * (Lp5 + z * (Lp6 + z * Lp7))))))
         if k == 0L then f - (hfsq - s * (hfsq + r))
         else dk * Ln2Hi - ((hfsq - (s * (hfsq + r) + (dk * Ln2Lo + c))) - f)
+
+  /** The tilt's saturation while `gapTiltSat` is unset, in standardized units of the month's drift. */
+  val GapTiltSat: Double = 0.2
+  /** The half-life, in sessions, of the month's drift the tilt reads: the ledger's month. */
+  val GapTiltHalf: Double = 21.0
+  /** The modern stretch the tilt acts in and `gapOld` ends at, in years before a path's end: the
+    * ledger's modern window (1999-03-10 on) in whole years. */
+  val GapModernYears: Int = 27
 
   /** tanh from `expDet` via (e^2x - 1)/(e^2x + 1), so the twins agree to the bit; past +-20 the
     * guard returns the sign exactly (1 - tanh(20) ~ 8e-18, below one ulp of 1.0).  Both squash
@@ -6551,6 +6664,14 @@ object MarketSim:
     private val eraKeep = if w.ext.eraSd > 0.0 then powDet(0.5, 1.0 / (w.ext.eraHalf * DaysPerYear)) else 0.0
     private var eraS = if w.ext.eraSd > 0.0 then w.ext.eraSd * eraRng.randn() else 0.0
     private var eraReactM = 1.0
+    // the gap's direction (`WorldExt.gapTilt`) and the old era's gap (`WorldExt.gapOld`): the printed
+    // return's standardized month drift, and where the path's modern stretch begins
+    private val gapDirOn     = w.ext.gapTilt > 0.0
+    private val gapSat       = if w.ext.gapTiltSat > 0.0 then w.ext.gapTiltSat else GapTiltSat
+    private val gapKeep      = powDet(0.5, 1.0 / GapTiltHalf)
+    private val gapScaleKeep = powDet(0.5, 1.0 / DaysPerYear.toDouble)
+    private var gapM = 0.0; private var gapPx = 0.0; private var gapAbs = 0.0; private var gapN = 0
+    private val gapModern    = GapModernYears * DaysPerYear
     // The leverage term's signal from the PREVIOUS session: max(-ret,0)/scale - 0.399, the same
     // decline reading `stressIdx` consumes, centred so the vol level does not drift with the
     // dial.  Draw-free; both its update and its use sit behind `leverage > 0`, so 0 is
@@ -6924,6 +7045,10 @@ object MarketSim:
       gapIn = if w.ext.declineVolAttack > 0.0 then gapAtt else gapS
       // the era state's reactivity (`WorldExt.eraSd`), beneath the ceiling
       if w.ext.eraSd > 0.0 then gapIn = gapIn * eraReactM
+      // before the modern stretch the gap at `gapOld`; within it, tilted by the month's drift
+      val gapIsOld = tot - 1 - i > gapModern
+      if w.ext.gapOld > 0.0 && gapIsOld then gapIn = gapIn * (1.0 + (w.ext.gapOld - 1.0))
+      if gapDirOn && !gapIsOld then gapIn = gapIn * max(1.0 + w.ext.gapTilt * tanhP(-gapM / gapSat), 0.0)
       // the gap under its ceiling (`WorldExt.drawdownCap`); off, the gap
       if w.ext.drawdownCap > 0.0 then gapIn = w.ext.drawdownCap * tanhP(gapIn / w.ext.drawdownCap)
       val linBase = 1.0 + w.ext.declineVol * declineS + w.ext.drawdownVol * gapIn
@@ -7755,6 +7880,17 @@ object MarketSim:
         ddVal(ddTail) = lastClose
         ddTail += 1
         while ddAt(ddHead) + DrawdownVolWindow <= i do ddHead += 1
+      if gapDirOn then
+        // the printed return over its trailing mean absolute size (about 0.8 sd), clipped, into the
+        // month's drift once a month of it is behind
+        val gpx = eqM.logP - markdown
+        if gapN > 0 then
+          val r = gpx - gapPx
+          gapAbs = if gapN == 1 then max(math.abs(r), 1e-4) else gapScaleKeep * gapAbs + (1.0 - gapScaleKeep) * math.abs(r)
+          val u = max(-4.0, min(4.0, 0.8 * r / max(gapAbs, 1e-6)))
+          if gapN > 21 then gapM = gapKeep * gapM + (1.0 - gapKeep) * u
+        gapPx = gpx
+        gapN += 1
       fv(i) = expDet(logVbase - markdown)
       rt(i) = rate
       lq(i) = eqM.lastLiq
@@ -19936,6 +20072,7 @@ object MarketSim:
     ("inflLinkLow", "1.5"), ("eraSd", "0"), ("eraHalf", "15"), ("eraReact", "0"), ("eraReactCap", "1"),
     ("dayAfter", "0"), ("satBetaSd", "0"), ("satBetaHalf", "3"), ("satIdioBeta", "0"),
     ("macroSpreadSd", "0"), ("macroIvolPhi", "0"), ("macroCondCrowd", "0"),
+    ("gapTilt", "0"), ("gapTiltSat", "0"), ("gapOld", "0"),
     ("sectorChase", "0"), ("sectorLevelHalf", "0"), ("sectorFlow", "0"), ("sectorBreadth", "0"),
     ("sectorBetaLift", "0"), ("sectorIdioSpread", "0"), ("sectorIdioFlat", "0"), ("sectorBetaNoise", "0"),
     ("spikeNeg", "0"), ("slowCap", "0"), ("drawdownCap", "0"),
@@ -20068,9 +20205,10 @@ object MarketSim:
     val macroSpreadSd = writtenCompanion(w.macroPanel > 0, w.ext.macroSpreadSd, 0.0)
     val macroIvolPhi  = writtenCompanion(w.macroPanel > 0, w.ext.macroIvolPhi, 0.0)
     val macroCondCrowd = writtenCompanion(w.macroPanel > 0, w.ext.macroCondCrowd, 0.0)
-    // THE VOLATILITY'S RESPONSE, THE SATELLITE'S BETA STATE, THE MACRO MEMBERS' NOISE AND THE
-    // CONDITIONS INDEX'S CROWD WEIGHT: each key after the one before it, the first after the depth
-    // memory's keys
+    val gapTiltSat = writtenCompanion(w.ext.gapTilt > 0.0, w.ext.gapTiltSat, 0.0)
+    // THE VOLATILITY'S RESPONSE, THE SATELLITE'S BETA STATE, THE MACRO MEMBERS' NOISE, THE
+    // CONDITIONS INDEX'S CROWD WEIGHT AND THE GAP'S DIRECTION: each key after the one before it, the
+    // first after the depth memory's keys
     val chainBase = Vector("depthMemNorm", "depthMemGuardEnd", "depthMemGuard", "depthMemStd", "depthMemPower",
                            "depthMemHalf", "depthMem", "skewBearCut", "earlyBreakBack", "legBreakBack",
                            "legBreakDays", "legBreakSize", "legBreakDepth", "burstBack", "overshoot")
@@ -20081,7 +20219,8 @@ object MarketSim:
       ("eraReactCap", eraReactCap, 1.0), ("dayAfter", w.ext.dayAfter, 0.0),
       ("satBetaSd", w.ext.satBetaSd, 0.0), ("satBetaHalf", satBetaHalf, 3.0), ("satIdioBeta", satIdioBeta, 0.0),
       ("macroSpreadSd", macroSpreadSd, 0.0), ("macroIvolPhi", macroIvolPhi, 0.0),
-      ("macroCondCrowd", macroCondCrowd, 0.0))
+      ("macroCondCrowd", macroCondCrowd, 0.0), ("gapTilt", w.ext.gapTilt, 0.0), ("gapTiltSat", gapTiltSat, 0.0),
+      ("gapOld", w.ext.gapOld, 0.0))
     val chained = chainKeys.zipWithIndex.map { case ((key, x, off), j) =>
       (chainKeys.take(j).map(_._1).reverse ++ chainBase, key, x, off)
     }
@@ -21436,6 +21575,9 @@ $body
       case "-macrospreadsd" => lateExt = lateExt.copy(macroSpreadSd = numOr("-macrospreadsd", consumeNext))
       case "-macroivolphi" => lateExt = lateExt.copy(macroIvolPhi = numOr("-macroivolphi", consumeNext))
       case "-macrocondcrowd" => lateExt = lateExt.copy(macroCondCrowd = numOr("-macrocondcrowd", consumeNext))
+      case "-gaptilt"    => lateExt = lateExt.copy(gapTilt = numOr("-gaptilt", consumeNext))
+      case "-gaptiltsat" => lateExt = lateExt.copy(gapTiltSat = numOr("-gaptiltsat", consumeNext))
+      case "-gapold"     => lateExt = lateExt.copy(gapOld = numOr("-gapold", consumeNext))
       case "-brkvol"     => brkVol = numOr("-brkvol", consumeNext)
       case "-brknominal" => brkNominal = numOr("-brknominal", consumeNext)
       case "-discountyield" => discountYield = numOr("-discountyield", consumeNext)
@@ -21658,7 +21800,8 @@ $body
                                  dayAfter = lateExt.dayAfter, satBetaSd = lateExt.satBetaSd,
                                  satBetaHalf = lateExt.satBetaHalf, satIdioBeta = lateExt.satIdioBeta,
                                  macroSpreadSd = lateExt.macroSpreadSd, macroIvolPhi = lateExt.macroIvolPhi,
-                                 macroCondCrowd = lateExt.macroCondCrowd,
+                                 macroCondCrowd = lateExt.macroCondCrowd, gapTilt = lateExt.gapTilt,
+                                 gapTiltSat = lateExt.gapTiltSat, gapOld = lateExt.gapOld,
                                  termPress = termPress, cycleVol = cycleVol, burstBack = burstBack, brkVol = brkVol, brkNominal = brkNominal,
                                  discountYield = discountYield, cpiNoiseLevel = cpiNoiseLevel,
                                  policyGrowth = policyGrowth, yieldBeta = yieldBeta,
