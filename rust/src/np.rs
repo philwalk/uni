@@ -1272,22 +1272,15 @@ pub fn packbits_order(bits: &[bool], bitorder: impl Into<BitOrder>) -> Vec<u8> {
         BitOrder::Big => 0x8040_2010_0804_0201,
         BitOrder::Little => 0x0102_0408_1020_4080,
     };
-    let pack = |chunk: &[bool]| {
-        let mut places = [0; 8];
-        for (place, &bit) in places.iter_mut().zip(chunk) {
-            *place = u8::from(bit);
-        }
-        (u64::from_le_bytes(places).wrapping_mul(gather) >> 56) as u8
-    };
+    let pack = |places: [u8; 8]| (u64::from_le_bytes(places).wrapping_mul(gather) >> 56) as u8;
     let whole = bits.chunks_exact(8);
     let tail = whole.remainder();
     let mut out = Vec::with_capacity(bits.len().div_ceil(8));
-    out.extend(whole.map(|chunk| {
-        let places: [u8; 8] = std::array::from_fn(|i| u8::from(chunk[i]));
-        (u64::from_le_bytes(places).wrapping_mul(gather) >> 56) as u8
-    }));
+    out.extend(whole.map(|chunk| pack(std::array::from_fn(|i| u8::from(chunk[i])))));
     if !tail.is_empty() {
-        out.push(pack(tail));
+        out.push(pack(std::array::from_fn(|i| {
+            u8::from(tail.get(i).copied().unwrap_or(false))
+        })));
     }
     out
 }

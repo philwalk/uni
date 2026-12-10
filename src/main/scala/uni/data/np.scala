@@ -30,6 +30,9 @@ object np:
     val bits = java.lang.Double.doubleToRawLongBits(v)
     bits ^ ((bits >> 63) >>> 1)
 
+  /** The double [[sortKey]] made `key` from. */
+  private inline def fromSortKey(key: Long): Double = java.lang.Double.longBitsToDouble(key ^ ((key >> 63) >>> 1))
+
   /** As [[sortKey]] with `-0.0` and `0.0` one key and every NaN the last key: NumPy's equality. */
   private def tieKey(v: Double): Long = if v.isNaN then Long.MaxValue else sortKey(v + 0.0)
 
@@ -345,10 +348,11 @@ object np:
     else if varied == 0L then x.clone
     else
       val shift  = math.max(0, 48 - java.lang.Long.numberOfLeadingZeros(varied))
+      inline def placeOf(key: Long): Int = ((key ^ Long.MinValue) >>> shift).toInt
       val counts = new Array[Int](512)
       i = 0
       while i < n do
-        val place = ((keys(i) ^ Long.MinValue) >>> shift).toInt
+        val place = placeOf(keys(i))
         counts(place & 0xff) += 1
         counts(256 + ((place >>> 8) & 0xff)) += 1
         i += 1
@@ -367,14 +371,14 @@ object np:
       i = 0
       while i < n do
         val key  = keys(i)
-        val slot = ((key ^ Long.MinValue) >>> shift).toInt & 0xff
+        val slot = placeOf(key) & 0xff
         byLow(counts(slot)) = key
         counts(slot) += 1
         i += 1
       i = 0
       while i < n do
         val key  = byLow(i)
-        val slot = 256 + ((((key ^ Long.MinValue) >>> shift).toInt >>> 8) & 0xff)
+        val slot = 256 + ((placeOf(key) >>> 8) & 0xff)
         keys(counts(slot)) = key
         counts(slot) += 1
         i += 1
@@ -391,7 +395,7 @@ object np:
         moved += i - 1 - j
         i += 1
       if i < n then java.util.Arrays.sort(keys)
-      doubles(n)(at => java.lang.Double.longBitsToDouble(sortKey(java.lang.Double.longBitsToDouble(keys(at)))))
+      doubles(n)(at => fromSortKey(keys(at)))
 
   /** `np.unique(x)`: the distinct values, ascending; every NaN is one value. */
   def unique(x: Array[Double]): Array[Double] =
@@ -815,11 +819,7 @@ object np:
 
   /** `np.interp(x, xp, fp)` at each `x`. */
   def interp(x: Array[Double], xp: Array[Double], fp: Array[Double]): Array[Double] =
-    if x.length < ParallelFrom then doubles(x.length)(i => interp(x(i), xp, fp))
-    else
-      val out = new Array[Double](x.length)
-      java.util.Arrays.parallelSetAll(out, i => interp(x(i), xp, fp))
-      out
+    mapPure(x)(v => interp(v, xp, fp))
 
   /**
    * `scipy.stats.rankdata(x, method=method)`: each element's place in the ascending order, from 1;
