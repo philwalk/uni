@@ -643,6 +643,16 @@ object np:
   private[data] def sumBlock(a: Array[Double], from: Int, until: Int): Double =
     if simd then NpSimd.sumBlock(a, from, until) else pairwiseBlock(from, until)(i => a(i))
 
+  /** NumPy's sum of the squared deviations from `centre` of the block of at most 128 values `a(from) until a(until)`. */
+  private[data] def squaresBlock(a: Array[Double], from: Int, until: Int, centre: Double): Double =
+    pairwiseBlock(from, until): i =>
+      val d = a(i) - centre
+      d * d
+
+  /** NumPy's pairwise sum of the squared deviations from `centre` of `a(from) until a(until)`. */
+  private[data] def squaresRange(a: Array[Double], from: Int, until: Int, centre: Double): Double =
+    0.0 + pairwiseSplit(from, until)((lo, hi) => squaresBlock(a, lo, hi, centre))
+
   /** NumPy's pairwise sum of `a(from) until a(until)`. */
   private def pairwise(a: Array[Double], from: Int, until: Int): Double =
     if simd then NpSimd.pairwise(a, from, until) else pairwiseLoop(a, from, until)

@@ -67,7 +67,10 @@ gives NumPy's result on the copy. `mean` of an empty `Double` or `Float` matrix 
 When positive and negative NaNs meet in a sum the result is NaN of either sign. The sum `Mat` had is
 `m.sumParallel` (eight interleaved totals, chunks across cores) and `m.sumSequential` is one running total in row
 order. `min`, `max` and the order statistics keep `Double.compare`'s order (NaN largest, `-0.0` below `0.0`), and
-`exp` and `log` the platform's; the axis forms are unchanged. The pairwise sum runs on vector instructions: AVX2
+`exp` and `log` the platform's. `m.sum(axis)`, `m.mean(axis)` and `m.std(axis)` are NumPy's too, bit for bit on
+every layout (`test-data/numpy-mat-parity/numpy-axis-reference.txt`): a pairwise sum of each lane along the axis
+with the smaller stride (`axis = 1` of a matrix, `axis = 0` of its transpose), one running total a lane along the
+other, as before. The pairwise sum runs on vector instructions: AVX2
 chosen at run time in Rust, `jdk.incubator.vector` in Scala when the JVM has the module (below). On a 1000 x 1000
 matrix `sum` takes 0.12 ms in Scala and 0.15 in Rust (NumPy 0.14), a column range 0.15 in both (NumPy 0.26) and
 `std` 0.30 and 0.33 (NumPy 2.7); `runNpBench.sh -check` holds these layouts to NumPy's time (`mat.` rows).

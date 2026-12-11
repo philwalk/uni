@@ -70,6 +70,42 @@ class MatNumpySuite extends munit.FunSuite:
     assert(kept > 40, s"only $kept rows where a kept view's result differs from its copy's")
   }
 
+  test("sum, mean and std along an axis are NumPy's own on every layout Mat holds") {
+    val axisFixture = s"${sys.props.getOrElse("user.dir", ".")}/test-data/numpy-mat-parity/numpy-axis-reference.txt".asPath
+    val lines       = axisFixture.lines.toVector.filterNot(_.startsWith("#")).map(_.split(' '))
+    val all         = lines.collectFirst { case Array("corpus", n, _, _) => corpus(n.toInt) }.get
+    val rows        = lines.filter(row => row.length == 6 && !row(0).startsWith("var"))
+    assert(rows.length > 900, s"only ${rows.length} rows in the axis fixture")
+    val kept = rows.groupBy(_(1)).toVector.map { (shape, group) =>
+      val Array(r, c) = shape.split('x').map(_.toInt)
+      val base        = MatParityGen.mat2d(all, r, c)
+      group.count { case Array(what, _, layout, length, copy, native) =>
+        val m    = view(base, layout)
+        val axis = what.last - '0'
+        val got = what.init match
+          case "sum"  => m.sum(axis)
+          case "mean" => m.mean(axis)
+          case "std"  => m.std(axis)
+          case other  => fail(s"unknown statistic $other in the axis fixture")
+        assertEquals(got.size, length.toInt, s"$what of $shape $layout")
+        assertEquals(MatParityGen.fnv(got.toArray), word(if m.isContiguous then copy else native), s"$what of $shape $layout")
+        !m.isContiguous && copy != native
+      }
+    }.sum
+    assert(kept > 100, s"only $kept axis rows where a kept view's result differs from its copy's")
+  }
+
+  test("an empty view sums to zero and has no mean, variance or std") {
+    val base = MatParityGen.mat2d(corpus(50), 10, 5)
+    for empty <- Seq(base.slice(0 until 10, 2 until 2), base.slice(3 until 3, 0 until 5), base.T.slice(0 until 5, 4 until 4)) do
+      assertEquals(bits(empty.sum), bits(0.0))
+      assert(empty.mean.isNaN && empty.variance.isNaN && empty.std.isNaN)
+      for axis <- Seq(0, 1) do
+        assert(empty.sum(axis).toArray.forall(v => bits(v) == bits(0.0)))
+        assert(empty.mean(axis).toArray.forall(_.isNaN))
+        assert(empty.std(axis).toArray.forall(_.isNaN))
+  }
+
   test("signed zeros and non-finite values sum as NumPy's on every layout") {
     val layouts = Seq("full", "T", "rows1", "cols1", "tail", "Trows1", "Tcols1", "Ttail")
     for (r, c) <- Seq((3, 5), (5, 3), (90, 91), (129, 128)); layout <- layouts do

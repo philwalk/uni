@@ -18,9 +18,14 @@
 //!
 //! # Association order
 //!
-//! None of these use the chunked `sumD`: each lane is a plain sequential fold in
-//! increasing index order, whatever the layout. `stdAxis` follows the same rule -- its
-//! per-lane mean is the one `meanAxis` returns -- so there is no exception left.
+//! `sumAxis`, `meanAxis` and `stdAxis` are NumPy's own on every layout. Every result starts
+//! at `+0.0`. Where the lanes run along the axis with the smaller stride (the column axis on
+//! a tie), or one lane remains, each lane is added pairwise (`MatD::lane_sums`), read in
+//! place when its elements are adjacent and copied out otherwise; any other lane is one
+//! running total in increasing index order. `meanAxis` divides `sumAxis` by the lane length,
+//! and `stdAxis` sums each lane's squared deviations from that mean in the lane's own order.
+//! None of these use the chunked `sumD`. `minAxis`, `maxAxis` and the cumulative forms scan
+//! each lane in increasing index order, whatever the layout.
 
 #![allow(
     non_snake_case,
@@ -44,7 +49,11 @@ const MAX_LANE_CHUNKS: usize = 16;
 ///
 /// Splitting by lane is what keeps every lane's accumulation order intact, so any
 /// reduction expressed through this is bit-identical to the sequential sweep.
-fn over_lanes(total: usize, out: &mut [f64], f: impl Fn(usize, &mut [f64]) + Sync + Send) {
+pub(crate) fn over_lanes(
+    total: usize,
+    out: &mut [f64],
+    f: impl Fn(usize, &mut [f64]) + Sync + Send,
+) {
     let lanes = out.len();
     if total < LANE_PARALLEL_THRESHOLD || lanes < 8 {
         f(0, out);
@@ -144,13 +153,18 @@ impl MatD {
     /// Sums along `axis` — Scala's `sum(axis)`. Axis 0 gives a 1×cols row of column
     /// sums; axis 1 a rows×1 column of row sums.
     ///
-    /// A plain sequential fold per lane, not `sumD`. Scala's contiguous fast path and
-    /// its strided path visit elements in the same order and so agree bit for bit.
+    /// NumPy's `np.sum(axis=...)` bit for bit, in NumPy's order for the layout (see the
+    /// module note): pairwise per lane where the lanes run along the smaller stride, one
+    /// running total per lane otherwise, so a transposed view and its copy can differ in the
+    /// last places.
     ///
     /// # Panics
     /// If `axis` is not 0 or 1.
     pub fn sumAxis(&self, axis: usize) -> Self {
         check(axis);
+        if self.pairwise_axis(axis) {
+            return shaped(self.lane_sums(axis, None), axis);
+        }
         let (rows, cols) = (self.rows(), self.cols());
         // Traversal order is row-major in BOTH cases, as Scala's is. Reducing down the
         // rows lane-by-lane would be a column-strided walk over row-major storage and
@@ -357,21 +371,23 @@ impl MatD {
         }
     }
 
-    /// Population standard deviations along `axis` — Scala's `std(axis)`.
-    ///
-    /// **This one is layout-dependent, and deliberately so.** Scala's two branches do
-    /// not merely differ in speed: the contiguous branch takes each lane's mean with a
-    /// plain fold, while the strided branch builds the lane into a fresh matrix and
-    /// calls `std` on it — which takes the mean with the chunked `sumD` instead. For a
-    /// lane of 8 or more elements those are different association orders, so a matrix
-    /// and its transpose can report different standard deviations, in both languages
-    /// alike. Reproduced rather than tidied up; see the layout note in `mat.rs`.
+    /// Population standard deviations along `axis` — Scala's `std(axis)`: each lane's mean
+    /// as [`MatD::meanAxis`] gives it, the squared deviations from it summed in the order
+    /// `sumAxis` adds that lane (see the module note), over the lane length, square-rooted.
+    /// NumPy's `np.std(axis=...)` bit for bit; a transposed view and its copy can differ in the
+    /// last places.
     ///
     /// # Panics
     /// If `axis` is not 0 or 1.
     pub fn stdAxis(&self, axis: usize) -> Self {
         check(axis);
         let (rows, cols) = (self.rows(), self.cols());
+        if self.pairwise_axis(axis) {
+            let n = self.lanes(axis).1 as f64;
+            let mu: Vec<f64> = self.lane_sums(axis, None).iter().map(|s| s / n).collect();
+            let squares = self.lane_sums(axis, Some(&mu));
+            return shaped(squares.iter().map(|ss| (ss / n).sqrt()).collect(), axis);
+        }
         let total = rows * cols;
         // The per-lane mean is the one `meanAxis` returns: a single accumulator folded in
         // increasing index order. Both passes read the lane in place and split by lane,
@@ -623,6 +639,7 @@ impl MatD {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::np;
 
     /// 2×3, row-major:  1 2 3 / 4 5 6
     fn m() -> MatD {
@@ -690,6 +707,40 @@ mod tests {
         assert_eq!(m().colSums().shape(), (1, 3));
         assert_eq!(m().rowMeans().toArray(), vec![2.0, 5.0]);
         assert_eq!(m().colMeans().toArray(), vec![2.5, 3.5, 4.5]);
+    }
+
+    fn bits(m: &MatD) -> Vec<u64> {
+        m.toArray().into_iter().map(f64::to_bits).collect()
+    }
+
+    /// Lanes along the smaller stride are NumPy's pairwise sums (a strided one copied out),
+    /// lanes along the larger one a running total each, from `+0.0`, so a matrix and its
+    /// transpose agree lane for lane and `stdAxis` is `np::std` of each pairwise lane.
+    #[test]
+    fn an_axis_sums_its_lanes_pairwise_along_the_smaller_stride() {
+        let (r, c) = (300, 40);
+        let values: Vec<f64> = (0..r * c)
+            .map(|i| (i as f64).sin() * 1e3 + 1e-9 * i as f64)
+            .collect();
+        let m = MatD::create(values.clone(), r, c);
+        let t = m.T();
+        let rows: Vec<&[f64]> = values.chunks(c).collect();
+        let pairwise: Vec<u64> = rows.iter().map(|row| np::sum(row).to_bits()).collect();
+        assert_eq!(bits(&m.sumAxis(1)), pairwise);
+        assert_eq!(bits(&t.sumAxis(0)), pairwise);
+        let std: Vec<u64> = rows.iter().map(|row| np::std(row).to_bits()).collect();
+        assert_eq!(bits(&m.stdAxis(1)), std);
+        assert_eq!(bits(&t.stdAxis(0)), std);
+        let running: Vec<u64> = (0..c)
+            .map(|j| (0..r).fold(0.0, |s, i| s + values[i * c + j]).to_bits())
+            .collect();
+        assert_eq!(bits(&m.sumAxis(0)), running);
+        assert_eq!(bits(&t.sumAxis(1)), running);
+        let column = m.slice(0..r as i64, 3..4);
+        assert_eq!(column.shape(), (r, 1));
+        let copied: Vec<f64> = (0..r).map(|i| values[i * c + 3]).collect();
+        assert_eq!(bits(&column.sumAxis(0)), [np::sum(&copied).to_bits()]);
+        assert_eq!(bits(&MatD::create(vec![-0.0; 6], 2, 3).sumAxis(1)), [0; 2]);
     }
 
     #[test]

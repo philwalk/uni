@@ -12,11 +12,11 @@
 //!
 //! # The matrix stack
 //!
-//! [`mat`] holds `MatD`, [`mataxis`] its axis reductions, and [`vecexts`] the
-//! orientation-typed `CVecD`/`RVecD` wrappers. Unlike `Big`, this half *does* lean on
-//! dependencies the crate already carries (`rayon` for the chunked sum, `ndarray`
-//! available for a future matmul) — the "no dependencies" story is specifically no JNI,
-//! no date crate, no decimal crate and no regex engine.
+//! [`mat`] holds `MatD`, [`matreduce`] its reductions, [`mataxis`] its axis reductions, and
+//! [`vecexts`] the orientation-typed `CVecD`/`RVecD` wrappers. Unlike `Big`, this half
+//! *does* lean on dependencies the crate already carries (`rayon` for the chunked sum,
+//! `ndarray` available for a future matmul) — the "no dependencies" story is specifically no
+//! JNI, no date crate, no decimal crate and no regex engine.
 //!
 //! `MatD` carries Scala's own `(transposed, offset, rs, cs)` stride descriptor rather
 //! than materialising views, because on the Scala side the layout is what selects the
@@ -35,6 +35,7 @@ pub mod matf;
 pub mod matmath;
 pub mod matmul;
 pub mod matmut;
+pub mod matreduce;
 pub mod matsnake;
 pub mod matutil;
 pub mod npvecops;

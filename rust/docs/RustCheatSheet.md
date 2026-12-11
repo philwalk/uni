@@ -312,6 +312,9 @@ Three sums, which can differ in the last places: `sum` is NumPy's pairwise sum o
 elements (NumPy's own result on every layout: a matrix, a transpose, a row or column range;
 `mean`, `std` and `variance` follow it, and `mean` of an empty matrix is NaN); `sumSequential` is one running total; `sumParallel` is the
 fastest, eight totals in chunks across cores, the same on every machine.
+`sumAxis`, `meanAxis` and `stdAxis` are NumPy's own too: pairwise per lane where the lanes run
+along the smaller stride, a running total per lane otherwise, so a transposed view and its
+copy (`m.T()`, `m.T().matCopy()`) can differ in the last places.
 `min`/`max`/`argmin`/`argmax` order with `java_double_compare` (Scala's
 `Ordering[Double]`: NaN highest, `-0.0 < 0.0`).
 

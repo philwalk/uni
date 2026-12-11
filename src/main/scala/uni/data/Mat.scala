@@ -463,12 +463,28 @@ object Mat {
     total
 
   /**
+   * `np.var` of the values [[sumStripsD]] adds: the squared deviations from their mean in one pairwise sum over
+   * them all, as [[np.varPieces]], with no copy of the view.
+   */
+  private def varStripsD(a: Array[Double], off: Int, outer: Int, nInner: Int, n: Int): Double =
+    val centre = sumStripsD(a, off, outer, nInner, n) / n
+    val edge   = new Array[Double](128)
+    val squares = if n == 0 then 0.0 else np.pairwiseSplit(0, n): (lo, hi) =>
+      val c  = lo % nInner
+      val at = off + (lo / nInner) * outer + c
+      if c + (hi - lo) <= nInner then np.squaresBlock(a, at, at + hi - lo, centre)
+      else
+        gatherD(a, off, outer, 1, nInner, lo, edge, hi - lo)
+        np.squaresBlock(edge, 0, hi - lo, centre)
+    (0.0 + squares) / n
+
+  /**
    * `np.sum` (or `np.var`, with `variance`) of a `Mat[Double]` as NumPy's iterator reads an array laid out this
    * way, read in place through the strides: a length-1 axis is dropped, the axis with the smaller stride is
    * innermost (so a matrix and its transpose give the same result), and a layout whose elements are one run of the
    * backing array goes to the array kernels. Valid when `fastDL(m)` holds.
    */
-  private def numpyReduceD[T: ClassTag](m: Mat[T], variance: Boolean): Double =
+  private def numpyReduceD[T](m: Mat[T], variance: Boolean): Double =
     val a        = m.tdata.asInstanceOf[Array[Double]]
     val single   = m.rows == 1 || m.cols == 1
     val rowsLast = if single then m.rows == 1 else math.abs(m.cs) <= math.abs(m.rs)
@@ -482,8 +498,9 @@ object Mat {
       if variance then np.varRange(a, m.offset, m.offset + n) else np.sumRange(a, m.offset, m.offset + n)
     else
       val fill = (from: Int, into: Array[Double], count: Int) => gatherD(a, m.offset, outer, inner, nInner, from, into, count)
-      if variance then np.varPieces(n, nInner)(fill)
-      else if inner == 1 then sumStripsD(a, m.offset, outer, nInner, n)
+      if inner == 1 then
+        if variance then varStripsD(a, m.offset, outer, nInner, n) else sumStripsD(a, m.offset, outer, nInner, n)
+      else if variance then np.varPieces(n, nInner)(fill)
       else np.sumPieces(n, nInner)(fill)
   private inline def fastD2L[T](m: Mat[T], other: Mat[T])(using ct: ClassTag[T]): Boolean =
     fastDL(m) && other.isContiguous && other.offset == 0
@@ -777,6 +794,41 @@ object Mat {
       i += 1
 
   /**
+   * Whether NumPy sums `axis` of this layout a lane at a time, pairwise: when the lanes run along the axis with the
+   * smaller stride (the columns' on a tie) or one lane remains. Otherwise it keeps one running total a lane, which
+   * `colSumsD` and `rowSumsD` do.
+   */
+  private def pairwiseAxis[T](m: Mat[T], axis: Int): Boolean =
+    if axis == 0 then m.cols == 1 || math.abs(m.rs) < math.abs(m.cs)
+    else m.rows == 1 || math.abs(m.cs) <= math.abs(m.rs)
+
+  /**
+   * NumPy's pairwise sum of each lane along `axis`, or with `centres` of each lane's squared deviations from its
+   * centre: a lane of adjacent elements read in place, any other copied out first. Valid when `fastDL(m)` and
+   * `pairwiseAxis(m, axis)` hold.
+   */
+  private def laneSumsD[T](m: Mat[T], axis: Int, centres: Option[Array[Double]]): Array[Double] =
+    val a       = m.tdata.asInstanceOf[Array[Double]]
+    val lanes   = if axis == 0 then m.cols else m.rows
+    val n       = if axis == 0 then m.rows else m.cols
+    val between = if axis == 0 then m.cs else m.rs
+    val step    = if axis == 0 then m.rs else m.cs
+    val inPlace = step == 1 || n <= 1
+    val result  = new Array[Double](lanes)
+    overLanes(lanes, lanes.toLong * n): (l0, l1) =>
+      val buffer = if inPlace then a else new Array[Double](n)
+      var l      = l0
+      while l < l1 do
+        val base = m.offset + l * between
+        if !inPlace then gatherD(a, base, 0, step, n, 0, buffer, n)
+        val from = if inPlace then base else 0
+        result(l) = centres match
+          case Some(mu) => np.squaresRange(buffer, from, from + n, mu(l))
+          case None     => np.sumRange(buffer, from, from + n)
+        l += 1
+    result
+
+  /**
    * `std(axis)` for a Mat[Double] of ANY layout.
    *
    * The per-lane mean is the one `mean(axis)` returns — a single accumulator folded in
@@ -794,7 +846,12 @@ object Mat {
     val off  = m.offset; val rs = m.rs; val cs = m.cs
     val rows = m.rows; val cols = m.cols
     val total = rows.toLong * cols
-    if axis == 0 then
+    if pairwiseAxis(m, axis) then
+      val n  = if axis == 0 then rows else cols
+      val mu = laneSumsD(m, axis, None).map(_ / n)
+      val sd = laneSumsD(m, axis, Some(mu)).map(ss => math.sqrt(ss / n))
+      if axis == 0 then Mat.create(sd, 1, cols) else Mat.create(sd, rows, 1)
+    else if axis == 0 then
       // Two row-major sweeps, means then squared deviations, rather than one
       // column-at-a-time double sweep through row-major storage.
       val mu = Array.ofDim[Double](cols)
@@ -3540,7 +3597,10 @@ object Mat {
       // work by LANE -- columns for axis 0, rows for axis 1 -- which is the only split
       // that leaves every lane's accumulation order intact. Splitting by the other axis
       // would combine partial sums and move the last ulp.
-      if fastD(m)
+      if fastDL(m) && pairwiseAxis(m, axis) then
+        val result = laneSumsD(m, axis, None)
+        (if axis == 0 then Mat.create(result, 1, m.cols) else Mat.create(result, m.rows, 1)).asInstanceOf[Mat[T]]
+      else if fastD(m)
       then
         val a = m.tdata.asInstanceOf[Array[Double]]
         val rows = m.rows; val cols = m.cols

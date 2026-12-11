@@ -698,6 +698,20 @@ pub(crate) fn sum_block(a: &[f64]) -> f64 {
     block_scalar(a)
 }
 
+/// NumPy's sum of the squared deviations from `centre` of a block of at most 128 values.
+pub(crate) fn squares_block(a: &[f64], centre: f64) -> f64 {
+    block_by(0, a.len(), &|i| {
+        let d = a[i] - centre;
+        d * d
+    })
+}
+
+/// NumPy's pairwise sum of the squared deviations of `a` from `centre`, from `+0.0`: the sum
+/// [`var`] divides.
+pub(crate) fn squares_sum(a: &[f64], centre: f64) -> f64 {
+    0.0 + pairwise_split(0, a.len(), &|lo, hi| squares_block(&a[lo..hi], centre))
+}
+
 /// `np.sum(x)`, in NumPy's pairwise order.
 pub fn sum(x: &[f64]) -> f64 {
     0.0 + pairwise(x)

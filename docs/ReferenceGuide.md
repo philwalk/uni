@@ -870,7 +870,7 @@ arrays: `v.rankdata`, `np.rankdata(v)`, `v.searchsorted(x)`, `v.take(indices)`, 
 
 - **Which answer:** `np.f(m)` and these methods are NumPy's answer, the same in both twins and on every platform. A
   `m.sum`, `m.mean`, `m.variance`, `m.std` and `m.abs` are NumPy's too, on every layout (a transpose, a row or
-  column range), and `mean` of an empty matrix is NaN. The other methods `Mat` has always had
+  column range), their `(axis)` forms included, and `mean` of an empty matrix is NaN. The other methods `Mat` has always had
   (`m.exp`, `m.sort()`, `m.min`) keep their own: `exp` and `log` the platform's, order by `Double.compare` (NaN
   largest, `-0.0` below `0.0`). `m.sumSequential` is a plain loop's sum, one running total in row order, and
   `m.sumParallel` the fastest on a large matrix, eight interleaved totals in chunks across cores; the three sums
