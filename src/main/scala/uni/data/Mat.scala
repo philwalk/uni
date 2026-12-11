@@ -1026,7 +1026,7 @@ object Mat {
 
   /** Population variance of a Mat[Double] of any layout, the shared body of `variance` and `std`: `np.var` of the
    *  elements in memory order. Only valid when `fastDL(m)` holds. */
-  private def varianceD[T](m: Mat[T])(using Numeric[T], ClassTag[T]): Double =
+  private def varianceD[T](m: Mat[T]): Double =
     numpyReduceD(m, variance = true)
 
   /** Unboxed running extremum along `axis` for a Mat[Double] of any layout — the shared
