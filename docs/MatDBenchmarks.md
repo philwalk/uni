@@ -56,6 +56,11 @@ halves ([`py/bench_np.py`](../py/bench_np.py), [`bench_np.rs`](../rust/src/bin/b
 row whose minimum time exceeds NumPy's by more than the tolerance (`-tolerance`, 10%: NumPy's own
 run-to-run spread is 2% at the median row and 9% at the 90th percentile).
 
+Every half warms each row for 300 ms and keeps its minimum over at least 200 ms of calls, and on a
+machine that mixes core classes all three run on the fastest class only (`-nopin` turns that off): a
+row that streams its input from the shared L3 cache takes up to 1.5x as long until that path has been
+busy for a few hundred milliseconds, and a row on an efficiency core up to twice as long.
+
 [`py/bench_np_allowances.tsv`](../py/bench_np_allowances.tsv) lists the rows held to a
 looser bound, each with the bound and the reason; a row past its bound fails. There are two reasons.
 `log` `log1p` `exp` `expm1` are fdlibm's so that the twins agree to the bit, and at 1,000 elements that
@@ -65,7 +70,7 @@ costs up to 2x NumPy's platform call. NumPy's sort and bit packing are hand-writ
 
 Run it on an idle machine and before a release; it is not part of the test gates. From 2^13 elements
 (2^17 for a step of a few instructions) a function runs across cores, so the large rows depend on the
-core count; results are the same bits at any size.
+core count (of the fastest class, where the machine mixes them); results are the same bits at any size.
 
 ## Across the three operating systems
 

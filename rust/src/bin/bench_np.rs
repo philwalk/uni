@@ -6,8 +6,11 @@
 //! `uni.apps.NpBench` joins the three on the row label and reports every row where this column
 //! is slower than NumPy's. An argument limits the run to the rows whose label contains it. Each function is timed at two sizes: `/1k` (the minimum over
 //! `BATCHES` batches of `CALLS` calls, divided by `CALLS`) and `/1m` (the minimum over `ITERS`
-//! single calls). The `mat.` rows reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`,
-//! holding the first elements of `x`. Sizes and counts must match the other two halves.
+//! single calls), the minimum taken over at least `TIMED_MS` of rounds, after at least `WARMUP`
+//! rounds and `WARMUP_MS` of them: a row that streams its input from the shared L3 cache takes up
+//! to 1.5x as long until that path has been busy for a few hundred milliseconds. The `mat.` rows
+//! reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`, holding the first elements of
+//! `x`. Sizes, counts and times must match the other two halves.
 
 #![allow(
     clippy::print_stdout,
@@ -27,6 +30,8 @@ const CALLS: usize = 100;
 const BATCHES: usize = 40;
 const WARMUP: usize = 5;
 const ITERS: usize = 30;
+const WARMUP_MS: f64 = 300.0;
+const TIMED_MS: f64 = 200.0;
 
 /// The inputs of one size, drawn and derived as the other two halves do.
 struct Inputs {
@@ -63,21 +68,31 @@ impl Inputs {
     }
 }
 
-/// Minimum wall time of one call in ms; `op` returns a value read from its result, which keeps
-/// the call alive.
+/// Minimum wall time of one call in ms, over at least `least` rounds and `ms` milliseconds of them.
+fn min_rounds(calls: usize, least: usize, ms: f64, op: &mut impl FnMut() -> f64) -> f64 {
+    let (mut rounds, mut spent, mut best) = (0, 0.0, f64::INFINITY);
+    while rounds < least || spent < ms {
+        let t0 = Instant::now();
+        for _ in 0..calls {
+            black_box(op());
+        }
+        let round = t0.elapsed().as_secs_f64() * 1000.0;
+        (rounds, spent, best) = (rounds + 1, spent + round, best.min(round / calls as f64));
+    }
+    best
+}
+
+/// Minimum wall time of one call in ms, after the warm-up; `op` returns a value read from its
+/// result, which keeps the call alive.
 fn min_ms(small: bool, mut op: impl FnMut() -> f64) -> f64 {
     let calls = if small { CALLS } else { 1 };
-    let rounds = WARMUP + if small { BATCHES } else { ITERS };
-    (0..rounds)
-        .map(|round| {
-            let t0 = Instant::now();
-            for _ in 0..calls {
-                black_box(op());
-            }
-            let ms = t0.elapsed().as_secs_f64() * 1000.0 / calls as f64;
-            if round < WARMUP { f64::INFINITY } else { ms }
-        })
-        .fold(f64::INFINITY, f64::min)
+    min_rounds(calls, WARMUP, WARMUP_MS, &mut op);
+    min_rounds(
+        calls,
+        if small { BATCHES } else { ITERS },
+        TIMED_MS,
+        &mut op,
+    )
 }
 
 /// Times one row and prints it, unless its label lacks `only`.
@@ -222,7 +237,7 @@ fn main() {
     }
     println!(
         "config: threads={} small={SMALL} large={LARGE}",
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+        rayon::current_num_threads()
     );
     let only = std::env::args().nth(1).unwrap_or_default();
     rows(SMALL, "1k", &only);

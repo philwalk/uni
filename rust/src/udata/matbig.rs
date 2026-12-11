@@ -281,12 +281,9 @@ impl MatB {
         self.sum()
     }
 
-    /// `sum / size` (`Big(0)` for an empty matrix).
+    /// `sum / size` (`Big::nan()` for an empty matrix).
     #[must_use]
     pub fn mean(&self) -> Big {
-        if self.isEmpty() {
-            return Big::zero();
-        }
         self.sum().div(&big_i(self.size()))
     }
 

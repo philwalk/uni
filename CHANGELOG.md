@@ -1,4 +1,4 @@
-## v0.26.1 — 2026-12-08
+## v0.26.1 — 2026-12-11
 
 **The gap's direction, and the 0.26.1 sets re-solved.** Four world keys, unset (0) in every earlier recipe and
 bit-identical there, none adding a draw. `gapTilt` (`-gaptilt`) multiplies the drawdown gap that raises volatility
@@ -62,7 +62,7 @@ Both twins (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
 `m.mean`, `m.variance` and `m.std` give NumPy's own result bit for bit on every layout `Mat` holds (a matrix, a
 transpose, a row range, a column range, of any size), one thread, checked against NumPy 2.5.5's output in
 `test-data/numpy-mat-parity/` by both twins; a matrix and its transpose give the same sum. A slice `Mat` copies out
-gives NumPy's result on the copy. `mean` of an empty `Double` or `Float` matrix is NaN, not zero. `m.abs` is
+gives NumPy's result on the copy. `mean` of an empty `Double` or `Float` matrix is NaN, and of a `Big` one `BigNaN`, not zero. `m.abs` is
 `math.abs`: `-0.0` becomes `0.0`. Results move in the last places against 0.26.0, by at most 4 ulps for a sum.
 When positive and negative NaNs meet in a sum the result is NaN of either sign. The sum `Mat` had is
 `m.sumParallel` (eight interleaved totals, chunks across cores) and `m.sumSequential` is one running total in row

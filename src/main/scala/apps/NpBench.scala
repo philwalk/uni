@@ -16,8 +16,16 @@ import uni.data.*
  * The three halves (`py/bench_np.py`, `rust/src/bin/bench_np.rs`, this object) time the same calls
  * on the same inputs and are joined on the row label. Each function is timed at two sizes: `/1k`
  * (the minimum over `Batches` batches of `Calls` calls, divided by `Calls`) and `/1m` (the minimum
- * over `Iters` single calls). The `mat.` rows reduce a 30x33 matrix at `/1k` and a 1000x1000 one at
- * `/1m`, holding the first elements of the flat rows' input. Sizes and counts must match across the halves.
+ * over `Iters` single calls), the minimum taken over at least `TimedMs` of rounds, after at least
+ * `Warmup` rounds and `WarmupMs` of them: a row that streams its input from the shared L3 cache takes
+ * up to 1.5x as long until that path has been busy for a few hundred milliseconds. The `mat.` rows
+ * reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`, holding the first elements of the flat
+ * rows' input. Sizes, counts and times must match across the halves.
+ *
+ * On a machine that mixes core classes this process first confines itself, through `py/bench_np.py
+ * --pin`, to the fastest class, and the NumPy and Rust halves it starts inherit that (the Rust half
+ * with a thread pool of that many cores, as the JVM sizes its own): a row timed on an efficiency core
+ * takes up to twice as long. `-nopin` leaves the process as it was started.
  *
  * A row fails when uni's time exceeds NumPy's by more than the tolerance, which covers timing
  * noise. `py/bench_np_allowances.tsv` lists the rows a contract holds to a looser bound,
@@ -33,6 +41,7 @@ object NpBench:
   val Warmup  = 5
   val Iters   = 30
   val WarmupMs = 300.0
+  val TimedMs  = 200.0
   val WarmupCalls = 30000
 
   /** The functions benchmarked, in display order. */
@@ -56,8 +65,9 @@ object NpBench:
   /** Rows and columns of the matrix the `mat.` rows reduce at each size. */
   def matShape(n: Int): (Int, Int) = if n == Small then (30, 33) else (1000, 1000)
 
-  /** Minimum wall time of one call, in ms, after the warm-up rounds, at least `WarmupMs` of calls and, at the small
-   *  size, `WarmupCalls` of them: the JIT optimizes a method by how often it has run. */
+  /** Minimum wall time of one call, in ms, over at least `TimedMs` of rounds, after the warm-up rounds, at least
+   *  `WarmupMs` of calls and, at the small size, `WarmupCalls` of them: the JIT optimizes a method by how often it
+   *  has run. */
   private def minMs(small: Boolean)(op: () => Any): Double =
     val calls = if small then Calls else 1
     def round(): Double =
@@ -68,8 +78,14 @@ object NpBench:
     @annotation.tailrec
     def warm(rounds: Int, spent: Double): Unit =
       if rounds < Warmup || spent < WarmupMs || (small && rounds * calls < WarmupCalls) then warm(rounds + 1, spent + round() * calls)
+    @annotation.tailrec
+    def timed(rounds: Int, spent: Double, best: Double): Double =
+      if rounds >= (if small then Batches else Iters) && spent >= TimedMs then best
+      else
+        val ms = round()
+        timed(rounds + 1, spent + ms * calls, math.min(best, ms))
     warm(0, 0.0)
-    Iterator.fill(if small then Batches else Iters)(round()).min
+    timed(0, 0.0, Double.PositiveInfinity)
 
   /** The operations of one size, on inputs drawn and derived as the other two halves do, each keyed by its label
    *  without the size. */
@@ -172,6 +188,18 @@ object NpBench:
       println(f"  [Scala] $label%-28s $ms%12.6f ms/call")
       label -> ms
 
+  /** The CPUs this process runs on after `py/bench_np.py --pin`, of the CPUs it was started on. */
+  case class Cores(count: Int, of: Int):
+    def pinned: Boolean = count < of
+    override def toString: String = if pinned then s"$count of $of, the fastest class" else s"all $of"
+
+  private val CoresLine = """\s*cores: (\d+) of (\d+).*""".r
+
+  /** Confines this process, and the processes it starts from then on, to the fastest core class it may run on. */
+  def pin(python: String, root: String): Option[Cores] =
+    BenchRunner.capture(Seq(python, s"$root/py/bench_np.py", "--pin", ProcessHandle.current.pid.toString))
+      .collectFirst { case CoresLine(n, of) => Cores(n.toInt, of.toInt) }
+
   /** A row a contract holds to a looser bound: `port` may take up to `bound` times NumPy's time. */
   case class Allowance(label: String, port: String, bound: Double, reason: String)
 
@@ -213,6 +241,7 @@ object NpBench:
     "-rows <text>      ; only the rows whose label contains <text>",
     "-nopython         ; skip the NumPy column (no verdict)",
     "-norust           ; skip the Rust column",
+    "-nopin            ; time on every core class (default: the fastest class, where the machine mixes them)",
     "-python <exe>     ; interpreter to use (default: first on PATH with a working numpy)",
     "",
     "Build the Rust half first (runNpBench.sh does):",
@@ -225,6 +254,7 @@ object NpBench:
     var only      = ""
     var runPython = true
     var runRust   = true
+    var pinCores  = true
     var pyOverride: Option[String] = None
     eachArg(args.toSeq, usage) {
       case "-check"     => check = true
@@ -232,18 +262,21 @@ object NpBench:
       case "-rows"      => only = consumeNext
       case "-nopython"  => runPython = false
       case "-norust"    => runRust = false
+      case "-nopin"     => pinCores = false
       case "-python"    => pyOverride = Some(consumeNext)
       case a            => usage(s"unrecognized arg [$a]")
     }
     val root   = sys.props.getOrElse("user.dir", ".")
     val filter = if only.isEmpty then Seq.empty else Seq(only)
+    val python = if runPython || pinCores then BenchRunner.findPython(pyOverride) else None
+    val cores  = if pinCores then python.flatMap(pin(_, root)) else None
 
     println("── Scala ──")
     val scala = scalaRows(only).toMap
 
     val numpy: Option[BenchRunner.Result] =
       if !runPython then None
-      else BenchRunner.findPython(pyOverride) match
+      else python match
         case None =>
           println("\n(no python with a working numpy found; no verdict)")
           None
@@ -260,7 +293,9 @@ object NpBench:
       else
         println("\n── Rust ──")
         if BenchRunner.staleAgainstSources(root, exe) then println("  WARNING: binary is older than rust/src")
-        Some(BenchRunner.parse(BenchRunner.capture(Seq(exe) ++ filter)))
+        val pool = cores.filter(c => c.pinned && !sys.env.contains("RAYON_NUM_THREADS"))
+          .map(c => "RAYON_NUM_THREADS" -> c.count.toString)
+        Some(BenchRunner.parse(BenchRunner.capture(Seq(exe) ++ filter, pool.toSeq*)))
 
     val shown = labels.filter(_.contains(only))
     def ratio(base: Option[Double], own: Option[Double]): String =
@@ -274,6 +309,7 @@ object NpBench:
         Vector(s"`$label`", cell(p), cell(s), cell(r), ratio(p, s), ratio(p, r)),
     )
     println()
+    println(s"- **Cores**: ${cores.fold("as started")(_.toString)}")
     println(s"- **Scala**: jvm=${System.getProperty("java.version")} small=$Small large=$Large")
     numpy.foreach(r => println(s"- **NumPy**: ${r.config}"))
     rust.foreach(r => println(s"- **Rust**: ${r.config}"))

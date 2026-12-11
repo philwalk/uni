@@ -320,9 +320,9 @@ fn known_deliberate_differences() {
     let z = MatD::create(vec![-0.0, 0.0], 1, 2);
     assert_eq!(MatB::fromMatD(&z).abs().toMatD().toArray(), vec![0.0, 0.0]);
     assert_eq!(z.abs().toArray()[0].to_bits(), 0);
-    // mean of an empty matrix: NaN for f64, as NumPy's; zero for Big.
+    // mean of an empty matrix: NaN for f64, as NumPy's; the sentinel for Big.
     assert!(MatD::zeros(0, 3).mean().is_nan());
-    assert!(MatB::zeros(0, 3).mean().compare(&Big::zero()) == 0);
+    assert!(MatB::zeros(0, 3).mean().isNaN());
     // Double masks are IEEE (NaN != NaN); Big equality recognises the sentinel.
     assert_eq!(
         MatD::create(vec![f64::NAN], 1, 1).eqTo(f64::NAN).toArray(),

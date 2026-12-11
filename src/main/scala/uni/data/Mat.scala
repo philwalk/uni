@@ -3649,14 +3649,16 @@ object Mat {
         Mat.create(result, m.rows, 1)
     }
 
-    /** The mean of all elements. Of an empty matrix: NaN for `Double` and `Float`, as NumPy's, and zero otherwise. */
+    /**
+     * The mean of all elements. Of an empty matrix it is the type's own zero over zero: NaN for `Double` and `Float`,
+     * as NumPy's, `BigNaN` for `Big`, and zero for a type that has no such value.
+     */
     def mean(using frac: Fractional[T]): T =
       if fastDL(m) then
         (m.sum.asInstanceOf[Double] / (m.rows * m.cols)).asInstanceOf[T]
       else if m.rows == 0 || m.cols == 0 then
-        frac.zero match
-          case _: Float => Float.NaN.asInstanceOf[T]
-          case zero     => zero
+        try frac.div(frac.zero, frac.zero)
+        catch case _: ArithmeticException => frac.zero
       else
         var total = frac.zero
         var r = 0

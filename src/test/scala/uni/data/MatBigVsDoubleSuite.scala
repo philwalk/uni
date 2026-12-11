@@ -135,9 +135,11 @@ class MatBigVsDoubleSuite extends FunSuite:
     assertEquals(big(z).abs.toArray.map(_.toDouble).toList, List(0.0, 0.0))
     assertEquals(z.abs.toArray.map(java.lang.Double.doubleToRawLongBits).toList,
                  List(0L, 0L))
-    // mean of an empty matrix: NaN for Double, as NumPy's; zero for Big.
+    // mean of an empty matrix: NaN for Double, as NumPy's; BigNaN for Big.
     assert(MatD.zeros(0, 3).mean.isNaN)
-    assertEquals(MatB.zeros(0, 3).mean, Big(0))
+    assertEquals(MatB.zeros(0, 3).mean, BigNaN)
+    assert(Mat.zeros[Float](0, 3).mean.isNaN)
+    assertEquals(Mat.zeros[BigDecimal](0, 3).mean, BigDecimal(0))
     // Double masks are IEEE (-0.0 == 0.0 and NaN != NaN); Big equality recognises the sentinel.
     assertEquals((MatD.row(Double.NaN) :== Double.NaN).toArray.toList, List(false))
     assertEquals((MatB.row(BigNaN) :== BigNaN).toArray.toList, List(true))
