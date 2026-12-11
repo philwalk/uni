@@ -124,7 +124,7 @@ class NpSuite extends FunSuite:
       case "unpackbits_rows"      =>
         val rows = a(0).map(_.toByte).grouped(a(1)(1).toInt).toArray
         fromFlags(np.unpackbits_rows(rows, tag.takeWhile(_ != '_')).flatten)
-      case "bitwise_count"        => fromPlaces(np.bitwise_count(a(0)))
+      case "bitwise_count"        => np.bitwise_count(a(0)).map(_.toLong)
       case "take_along_axis"      =>
         val m       = Mat.create(f(0), a(1)(0).toInt, a(1)(1).toInt)
         val indices = Mat.create(places(a(2)), a(3)(0).toInt, a(3)(1).toInt)
@@ -438,7 +438,64 @@ class NpSuite extends FunSuite:
       val unpacked = packed.flatMap(byte => Array.tabulate(8)(i => ((byte >> place(i)) & 1) != 0))
       assertEquals(np.unpackbits(packed, order).toVector, unpacked.toVector, s"$order $n")
     val words = Array.fill(300001)(rng.nextLong())
-    assertEquals(np.bitwise_count(words).toVector, words.toVector.map(w => java.lang.Long.bitCount(w)))
+    assertEquals(np.bitwise_count(words).toVector, words.toVector.map(w => java.lang.Long.bitCount(w).toByte))
+    val many = Array.tabulate(300000)(i => i.toLong * 0x9E3779B97F4A7C15L)
+    val want = many.map(w => java.lang.Long.bitCount(w))
+    for call <- 0 until 400 do
+      val got = np.bitwise_count(many)
+      assert((0 until got.length).forall(i => got(i) == want(i)), s"a long array's counts, call $call")
+
+  test("concatenate joins arrays of every element type as Array.concat does"):
+    val x = Array(1.5, -0.0, Double.NaN)
+    assertEquals(bits(np.concatenate(x, Array.empty[Double], Array(2.5))), bits(Array.concat(x, Array.empty[Double], Array(2.5))))
+    assertEquals(np.concatenate(Array(1, 2), Array(3)).toVector, Vector(1, 2, 3))
+    assertEquals(np.concatenate(Array(true), Array(false, true)).toVector, Vector(true, false, true))
+    assertEquals(np.concatenate(Array("a"), Array("b", "c")).toVector, Vector("a", "b", "c"))
+    assertEquals(np.concatenate[Double]().length, 0)
+    assertEquals(np.concatenate(Array.empty[Long], Array.empty[Long]).length, 0)
+
+  /** Where `v` goes in the ascending `a` by counting, NumPy's order (NaN last, the zeros equal). */
+  private def plainInsertion(a: Array[Double], v: Double, side: String): Int =
+    if v.isNaN then (if side == "right" then a.length else a.count(e => !e.isNaN))
+    else if side == "right" then a.count(_ <= v)
+    else a.count(_ < v)
+
+  test("searchsorted in step agrees with counting, NaN, zeros, ties and every remainder included"):
+    val rng     = NumPyRNG(26L)
+    val drawn   = Array.fill(997)(math.rint(rng.randn() * 8.0) / 4.0) ++ Array(0.0, -0.0, Double.PositiveInfinity, Double.NegativeInfinity)
+    val ordered = np.sort(drawn)
+    val tailed  = ordered ++ Array(Double.NaN, Double.NaN)
+    val probes  = drawn.take(5) ++ Array(Double.NaN) ++ drawn.slice(5, 300) ++ Array(-0.0, 0.0, 1e300, -1e300, -Double.NaN) ++ drawn.slice(300, 340)
+    for a <- Seq(ordered, tailed, Array.empty[Double], Array(1.0), Array(Double.NaN), Array(-0.0, 0.0, 0.0), ordered.take(17)); side <- Seq("left", "right") do
+      for n <- (0 to 20) :+ probes.length do
+        val v = probes.take(n)
+        assertEquals(np.searchsorted(a, v, side).toVector, v.toVector.map(plainInsertion(a, _, side)), s"$side ${a.length} $n")
+      assertEquals(probes.toVector.map(np.searchsorted(a, _, side)), probes.toVector.map(plainInsertion(a, _, side)), s"one $side ${a.length}")
+    val long = Array.tabulate(20000)(i => if i % 4099 == 7 then Double.NaN else drawn(i % drawn.length) + 0.125)
+    for side <- Seq("left", "right") do
+      assertEquals(np.searchsorted(tailed, long, side).toVector, long.toVector.map(plainInsertion(tailed, _, side)), s"long $side")
+
+  /** The positions that sort `keys` by the last key, ties by the one before it, then by position: written plainly. */
+  private def plainLexsort(keys: Array[Double]*): Vector[Int] =
+    def cmp(i: Int, j: Int): Int =
+      keys.reverseIterator.map(k => java.lang.Double.compare(k(i) + 0.0, k(j) + 0.0)).find(_ != 0).getOrElse(Integer.compare(i, j))
+    keys.headOption.fold(Vector.empty[Int])(k => k.indices.toVector.sortWith((i, j) => cmp(i, j) < 0))
+
+  test("a short array's positions sort as the plain stable sort does, crowded keys included"):
+    val rng     = NumPyRNG(27L)
+    val normal  = Array.fill(1000)(rng.randn())
+    val tied    = normal.map(v => math.floor(v * 10.0))
+    val crowded = Array.fill(3000)(1.0e9 + rng.randn() * 1.0e-3) ++ Array(-1.0e300, 1.0e300)
+    val few     = Array.fill(5000)(math.rint(rng.randn()))
+    val marked  = normal.take(500) ++ Array(Double.NaN, 0.0, -0.0, Double.PositiveInfinity, -Double.NaN, -0.0, Double.NegativeInfinity)
+    val same    = Array.fill(100)(2.5)
+    for x <- Seq(normal, tied, crowded, few, marked, same, normal.take(2), normal.take(3), normal.take(47), normal.map(-_).sorted, Array.fill(8191)(rng.randn()), Array.fill(8192)(rng.randn())) do
+      assertEquals(np.argsort(x).toVector, plainLexsort(x), s"argsort ${x.length}")
+      assertEquals(np.argsort_desc(x).toVector, plainLexsort(x.map(v => -v)), s"argsort_desc ${x.length}")
+    assertEquals(np.lexsort(normal, tied).toVector, plainLexsort(normal, tied))
+    assertEquals(np.lexsort(crowded.take(1000), tied).toVector, plainLexsort(crowded.take(1000), tied))
+    assertEquals(np.lexsort(normal, few.take(1000), tied).toVector, plainLexsort(normal, few.take(1000), tied))
+    assertEquals(np.lexsort(marked, marked.reverse).toVector, plainLexsort(marked, marked.reverse))
 
   private def reference(name: String) = s"${sys.props.getOrElse("user.dir", ".")}/test-data/numpy-array-parity/$name".asPath
 

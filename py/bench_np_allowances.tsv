@@ -20,3 +20,4 @@ np.count_nonzero/1m	Scala	3.4	NumPy's is byte SIMD; the JVM has none outside the
 np.abs/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
 np.square/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
 np.maximum/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
+np.concatenate/1k	Scala	2.3	a call that returns a new array of 2000 doubles is the JVM handing out the array (a bare allocation costs more than NumPy's whole call; 0.65x NumPy with a small young generation)

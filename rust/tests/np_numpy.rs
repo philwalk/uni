@@ -799,7 +799,7 @@ fn a_long_slice_sorts_and_searches_as_the_plain_definitions_do() {
 #[test]
 fn bits_pack_and_unpack_as_the_plain_definitions_do() {
     let mut rng = uni::NumPyRng::new(25);
-    for n in [0, 1, 7, 8, 9, 1003, 300_001] {
+    for n in [0, 1, 7, 8, 9, 31, 32, 33, 63, 64, 65, 1003, 300_001] {
         for order in ["big", "little"] {
             let flags: Vec<bool> = (0..n).map(|_| rng.next_f64() < 0.4).collect();
             let place = |i: usize| if order == "big" { 7 - i } else { i };
@@ -830,6 +830,118 @@ fn bits_pack_and_unpack_as_the_plain_definitions_do() {
         .map(|w| u8::try_from(w.count_ones()).expect("at most 64"))
         .collect();
     assert_eq!(np::bitwise_count(&words), counts);
+}
+
+/// Where `v` goes in the ascending `a` by counting, NumPy's order (NaN last, the zeros equal).
+fn plain_insertion(a: &[f64], v: f64, side: &str) -> usize {
+    if v.is_nan() {
+        if side == "right" {
+            a.len()
+        } else {
+            a.iter().filter(|e| !e.is_nan()).count()
+        }
+    } else if side == "right" {
+        a.iter().filter(|&&e| e <= v).count()
+    } else {
+        a.iter().filter(|&&e| e < v).count()
+    }
+}
+
+#[test]
+fn searchsorted_in_step_agrees_with_counting() {
+    let mut rng = uni::NumPyRng::new(26);
+    let mut drawn: Vec<f64> = (0..997)
+        .map(|_| (rng.randn() * 8.0).round_ties_even() / 4.0)
+        .collect();
+    drawn.extend([0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY]);
+    let ordered = np::sort(&drawn);
+    let tailed = [&ordered[..], &[f64::NAN, f64::NAN]].concat();
+    let probes = [
+        &drawn[..5],
+        &[f64::NAN],
+        &drawn[5..300],
+        &[-0.0, 0.0, 1e300, -1e300, -f64::NAN],
+        &drawn[300..340],
+    ]
+    .concat();
+    let shapes: [&[f64]; 7] = [
+        &ordered,
+        &tailed,
+        &[],
+        &[1.0],
+        &[f64::NAN],
+        &[-0.0, 0.0, 0.0],
+        &ordered[..17],
+    ];
+    for a in shapes {
+        for side in ["left", "right"] {
+            for n in (0..=40).chain([probes.len()]) {
+                let plain: Vec<usize> = probes[..n]
+                    .iter()
+                    .map(|&v| plain_insertion(a, v, side))
+                    .collect();
+                assert_eq!(np::searchsorted(a, &probes[..n], side), plain, "{side} {n}");
+            }
+            for &v in &probes {
+                assert_eq!(np::searchsorted(a, v, side), plain_insertion(a, v, side));
+            }
+        }
+    }
+    let long: Vec<f64> = (0..20_000)
+        .map(|i| {
+            if i % 4099 == 7 {
+                f64::NAN
+            } else {
+                drawn[i % drawn.len()] + 0.125
+            }
+        })
+        .collect();
+    for side in ["left", "right"] {
+        let plain: Vec<usize> = long
+            .iter()
+            .map(|&v| plain_insertion(&tailed, v, side))
+            .collect();
+        assert_eq!(np::searchsorted(&tailed, &long, side), plain, "long {side}");
+    }
+}
+
+/// The positions that sort by the last key, ties by the one before it, then by position.
+fn plain_lexsort(keys: &[&[f64]]) -> Vec<usize> {
+    let n = keys.first().map_or(0, |k| k.len());
+    let plain = |v: f64| if v.is_nan() { f64::NAN } else { v + 0.0 };
+    let mut at: Vec<usize> = (0..n).collect();
+    at.sort_by(|&i, &j| {
+        keys.iter()
+            .rev()
+            .map(|k| plain(k[i]).total_cmp(&plain(k[j])))
+            .find(|o| o.is_ne())
+            .unwrap_or_else(|| i.cmp(&j))
+    });
+    at
+}
+
+#[test]
+fn lexsort_of_any_count_of_keys_is_the_plain_stable_sort() {
+    let mut rng = uni::NumPyRng::new(27);
+    let normal: Vec<f64> = (0..1000).map(|_| rng.randn()).collect();
+    let tied: Vec<f64> = normal.iter().map(|v| (v * 10.0).floor()).collect();
+    let few: Vec<f64> = (0..1000).map(|_| rng.randn().round()).collect();
+    let mut marked = tied.clone();
+    marked[3] = f64::NAN;
+    marked[5] = -f64::NAN;
+    marked[7] = -0.0;
+    let keys: [&[f64]; 5] = [&normal, &tied, &few, &marked, &few];
+    for count in 0..=keys.len() {
+        assert_eq!(
+            np::lexsort(&keys[..count]),
+            plain_lexsort(&keys[..count]),
+            "{count} keys"
+        );
+    }
+    assert_eq!(
+        np::lexsort(&[&few[..], &marked]),
+        plain_lexsort(&[&few, &marked])
+    );
 }
 
 fn reference(name: &str) -> PathBuf {

@@ -37,49 +37,62 @@ object np:
   private def tieKey(v: Double): Long = if v.isNaN then Long.MaxValue else sortKey(v + 0.0)
 
   /**
-   * `start`, a permutation of the positions of `keys`, reordered so that its positions' keys ascend, equal
-   * keys in the order `start` has them: a radix sort by byte, which may reuse `start`.
+   * `pos` reordered so that their keys ascend, `ks(i)` the key of `pos(i)`, equal keys in the order `pos` has them: a radix
+   * sort by byte, each key moved with its position. Both arrays may be reused.
    */
-  private def sortedByKey(keys: Array[Long], start: Array[Int]): Array[Int] =
-    val n = start.length
-    if n < 2 then start
-    else
-      val counts = new Array[Int](8 * 256)
-      var i      = 0
-      while i < n do
-        val key = keys(i) ^ Long.MinValue
-        var d   = 0
-        while d < 8 do
-          counts(d * 256 + ((key >>> (8 * d)) & 0xff).toInt) += 1
-          d += 1
-        i += 1
-      var src = start
-      var dst = new Array[Int](n)
+  private def radixSorted(ks: Array[Long], pos: Array[Int]): Array[Int] =
+    val n      = pos.length
+    val counts = new Array[Int](8 * 256)
+    var i      = 0
+    while i < n do
+      val key = ks(i) ^ Long.MinValue
       var d   = 0
       while d < 8 do
-        val base  = d * 256
-        var b     = 0
-        var total = 0
-        var one   = false
-        while b < 256 do
-          val count = counts(base + b)
-          one ||= count == n
-          counts(base + b) = total
-          total += count
-          b += 1
-        if !one then
-          i = 0
-          while i < n do
-            val at   = src(i)
-            val slot = base + (((keys(at) ^ Long.MinValue) >>> (8 * d)) & 0xff).toInt
-            dst(counts(slot)) = at
-            counts(slot) += 1
-            i += 1
-          val swapped = src
-          src = dst
-          dst = swapped
+        counts(d * 256 + ((key >>> (8 * d)) & 0xff).toInt) += 1
         d += 1
-      src
+      i += 1
+    var keys     = ks
+    var places   = pos
+    var toKeys   = new Array[Long](n)
+    var toPlaces = new Array[Int](n)
+    var d        = 0
+    while d < 8 do
+      val base  = d * 256
+      var b     = 0
+      var total = 0
+      var one   = false
+      while b < 256 do
+        val count = counts(base + b)
+        one ||= count == n
+        counts(base + b) = total
+        total += count
+        b += 1
+      if !one then
+        scatter(keys, places, toKeys, toPlaces, counts, base, 8 * d)
+        val sortedKeys   = toKeys
+        val sortedPlaces = toPlaces
+        toKeys = keys
+        toPlaces = places
+        keys = sortedKeys
+        places = sortedPlaces
+      d += 1
+    places
+
+  /**
+   * One pass of a radix sort: each key of `ks` and its position in `pos` moved to the next slot `counts` holds for the
+   * key's byte at `shift`, the bytes' slots counted from `base`. [[settled]] and [[radixSorted]] share it, so that the JIT
+   * compiles it on short arrays for long ones.
+   */
+  private def scatter(ks: Array[Long], pos: Array[Int], toKs: Array[Long], toPos: Array[Int], counts: Array[Int], base: Int, shift: Int): Unit =
+    var i = 0
+    while i < ks.length do
+      val key  = ks(i)
+      val slot = base + (((key ^ Long.MinValue) >>> shift) & 0xff).toInt
+      val at   = counts(slot)
+      toKs(at) = key
+      toPos(at) = pos(i)
+      counts(slot) = at + 1
+      i += 1
 
   /** As [[doubles]], of the keys the positions sort by. */
   private inline def longs(n: Int)(inline at: Int => Long): Array[Long] =
@@ -90,7 +103,72 @@ object np:
       i += 1
     out
 
-  private def positionsByKey(keys: Array[Long]): Array[Int] = sortedByKey(keys, Array.range(0, keys.length))
+  /** The length below which [[ordered]] sorts by [[settled]]. */
+  private val SettleBelow = 1 << 13
+
+  /**
+   * `pos` reordered so that their keys ascend, `ks(i)` the key of `pos(i)`, equal keys in the order `pos` has them: placed
+   * by the sixteen leading bits in which the keys differ, then settled by insertion. Keys crowded into few of those places
+   * take [[radixSorted]]. Both arrays may be reused.
+   */
+  private def settled(ks: Array[Long], pos: Array[Int]): Array[Int] =
+    val n      = pos.length
+    var varied = 0L
+    var i      = 0
+    while i < n do
+      varied |= ks(i) ^ ks(0)
+      i += 1
+    if varied == 0L then pos
+    else
+      val shift = math.max(0, 48 - java.lang.Long.numberOfLeadingZeros(varied))
+      inline def placeOf(key: Long): Int = ((key ^ Long.MinValue) >>> shift).toInt
+      val counts = new Array[Int](512)
+      i = 0
+      while i < n do
+        val place = placeOf(ks(i))
+        counts(place & 0xff) += 1
+        counts(256 + ((place >>> 8) & 0xff)) += 1
+        i += 1
+      var b    = 0
+      var low  = 0
+      var high = 0
+      while b < 256 do
+        val l = counts(b)
+        val h = counts(256 + b)
+        counts(b) = low
+        counts(256 + b) = high
+        low += l
+        high += h
+        b += 1
+      val byLow  = new Array[Long](n)
+      val posLow = new Array[Int](n)
+      scatter(ks, pos, byLow, posLow, counts, 0, shift)
+      scatter(byLow, posLow, ks, pos, counts, 256, shift + 8)
+      val budget = 8L * n
+      var moved  = 0L
+      i = 1
+      while i < n && moved <= budget do
+        val key = ks(i)
+        if ks(i - 1) > key then
+          val at = pos(i)
+          var j  = i - 1
+          while j >= 0 && ks(j) > key do
+            ks(j + 1) = ks(j)
+            pos(j + 1) = pos(j)
+            j -= 1
+          ks(j + 1) = key
+          pos(j + 1) = at
+          moved += i - 1 - j
+        i += 1
+      if i == n then pos else radixSorted(ks, pos)
+
+  /** `start`'s positions reordered so that their keys ascend, equal keys in the order `start` has them; may reuse `start`. */
+  private inline def ordered(start: Array[Int])(inline key: Int => Long): Array[Int] =
+    val n = start.length
+    if n < 2 then start
+    else
+      val ks = longs(n)(i => key(start(i)))
+      if n < SettleBelow then settled(ks, start) else radixSorted(ks, start)
 
   /** `at` of each position `0 until n`, in a loop on primitives. */
   private inline def doubles(n: Int)(inline at: Int => Double): Array[Double] =
@@ -169,16 +247,6 @@ object np:
   /** As [[doublesAcross]], of flags. */
   private inline def flagsAcross(n: Int)(inline at: Int => Boolean): Array[Boolean] =
     val out = new Array[Boolean](n)
-    inBlocks(n): (from, until) =>
-      var i = from
-      while i < until do
-        out(i) = at(i)
-        i += 1
-    out
-
-  /** As [[doublesAcross]], of integers. */
-  private inline def intsAcross(n: Int)(inline at: Int => Int): Array[Int] =
-    val out = new Array[Int](n)
     inBlocks(n): (from, until) =>
       var i = from
       while i < until do
@@ -375,7 +443,18 @@ object np:
   def flatnonzero(x: Array[Boolean]): Array[Int] = nonzero(x)
 
   /** `np.concatenate([a, b, ...])`. */
-  def concatenate[T: ClassTag](parts: Array[T]*): Array[T] = Array.concat(parts*)
+  def concatenate[T: ClassTag](parts: Array[T]*): Array[T] =
+    var total = 0
+    val sizes = parts.iterator
+    while sizes.hasNext do total += sizes.next().length
+    val out  = new Array[T](total)
+    val each = parts.iterator
+    var at   = 0
+    while each.hasNext do
+      val part = each.next()
+      System.arraycopy(part, 0, out, at, part.length)
+      at += part.length
+    out
 
   /** `np.roll(x, shift)`: the elements moved `shift` places toward the end, wrapping round. */
   def roll[T: ClassTag](x: Array[T], shift: Int): Array[T] =
@@ -424,7 +503,7 @@ object np:
   def clip(x: Array[Double], lo: Double, hi: Double): Array[Double] = doublesAcross(x.length)(i => clipped(x(i), lo, hi))
 
   /** `np.argsort(x, kind="stable")`: the positions that sort `x`, equal values in order of appearance. */
-  def argsort(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => tieKey(x(i))))
+  def argsort(x: Array[Double]): Array[Int] = ordered(Array.range(0, x.length))(i => tieKey(x(i)))
 
   /** As [[sortKey]] with every NaN the last key: the order of `java.lang.Double.compare`. */
   private def totalKey(v: Double): Long = if v.isNaN then Long.MaxValue else sortKey(v)
@@ -433,10 +512,10 @@ object np:
    * The positions that sort `x` in the order of `java.lang.Double.compare` (`-0.0` before `0.0`, NaN last), equal
    * values in order of appearance: [[argsort]] but for the two zeros, which NumPy holds equal.
    */
-  private[data] def argsortTotal(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => totalKey(x(i))))
+  private[data] def argsortTotal(x: Array[Double]): Array[Int] = ordered(Array.range(0, x.length))(i => totalKey(x(i)))
 
   /** `np.argsort(-x, kind="stable")`: the positions from the largest value down, NaN last. */
-  def argsort_desc(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => tieKey(-x(i))))
+  def argsort_desc(x: Array[Double]): Array[Int] = ordered(Array.range(0, x.length))(i => tieKey(-x(i)))
 
   /** `np.sort(x)`: `-0.0` before `0.0`, NaN last. */
   def sort(x: Array[Double]): Array[Double] =
@@ -539,7 +618,7 @@ object np:
   def lexsort(keys: Array[Double]*): Array[Int] =
     val n = keys.headOption.fold(0)(_.length)
     require(keys.forall(_.length == n), "lexsort needs keys of one length")
-    keys.foldLeft(Array.range(0, n))((placed, key) => sortedByKey(longs(n)(i => tieKey(key(i))), placed))
+    keys.foldLeft(Array.range(0, n))((placed, key) => ordered(placed)(i => tieKey(key(i))))
 
   /** The first position of `a` at which `holds` fails; `holds` is true on a prefix of `a`. */
   private def partitionPoint(a: Array[Double], n: Int)(holds: Double => Boolean): Int =
@@ -563,17 +642,101 @@ object np:
   /** `np.searchsorted(a, v)`: before equal values. */
   def searchsorted(a: Array[Double], v: Double): Int = searchsorted(a, v, "left")
 
-  /** `np.searchsorted(a, v, side)` of each value. */
+  /**
+   * The first position of `a` at which `holds(e, v)` fails, `holds` true on a prefix of `a`: the Rust twin's halvings
+   * (`partition_point`'s), whose count `a`'s length fixes, so that several values can take them in step. On an ascending
+   * `a` the same position as [[partitionPoint]]'s.
+   */
+  private inline def halved(a: Array[Double], v: Double)(inline holds: (Double, Double) => Boolean): Int =
+    if a.length == 0 then 0
+    else
+      var base = 0
+      var size = a.length
+      while size > 1 do
+        val half = size >>> 1
+        base = if holds(a(base + half), v) then base + half else base
+        size -= half
+      if holds(a(base), v) then base + 1 else base
+
+  /** [[searchsorted]] of one value by [[halved]]: of a value that is not NaN, NumPy's order is the plain comparison, a NaN in `a` after it. */
+  private def insertionPoint(a: Array[Double], v: Double, right: Boolean): Int =
+    if v != v then if right then a.length else halved(a, v)((e, _) => e == e)
+    else if right then halved(a, v)(_ <= _)
+    else halved(a, v)(_ < _)
+
+  /**
+   * `np.searchsorted(a, v, side)` of each value. A short `v` is placed by [[insertionPoints]], whose halvings are the Rust
+   * twin's: on an `a` that is not ascending, outside NumPy's contract, its positions are the twin's and may differ from
+   * those of the one-value form.
+   */
   def searchsorted(a: Array[Double], v: Array[Double], side: String): Array[Int] =
     require(side == "left" || side == "right", s"""side must be "left" or "right", got "$side"""")
     val out = new Array[Int](v.length)
-    if v.length < ParallelFrom then
-      var i = 0
-      while i < v.length do
-        out(i) = searchsorted(a, v(i), side)
-        i += 1
-    else java.util.Arrays.parallelSetAll(out, i => searchsorted(a, v(i), side))
+    if v.length >= ParallelFrom then java.util.Arrays.parallelSetAll(out, i => searchsorted(a, v(i), side))
+    else if a.length > 0 then
+      if side == "right" then pointsRight(a, v, out) else pointsLeft(a, v, out)
     out
+
+  private def pointsLeft(a: Array[Double], v: Array[Double], out: Array[Int]): Unit = insertionPoints(a, v, out, right = false)(_ < _)
+
+  private def pointsRight(a: Array[Double], v: Array[Double], out: Array[Int]): Unit = insertionPoints(a, v, out, right = true)(_ <= _)
+
+  /**
+   * [[insertionPoint]] of each of `v` into `out`, `a` not empty, `holds` the comparison of a value that is not NaN: eight
+   * values at a time, their halvings in step, so that the loads of one overlap those of the others.
+   */
+  private inline def insertionPoints(a: Array[Double], v: Array[Double], out: Array[Int], right: Boolean)(
+      inline holds: (Double, Double) => Boolean
+  ): Unit =
+    var i = 0
+    while i < v.length do
+      val whole = i + 8 <= v.length
+      var nan   = !whole
+      var k     = i
+      while whole && k < i + 8 do
+        nan |= v(k) != v(k)
+        k += 1
+      if nan then
+        out(i) = insertionPoint(a, v(i), right)
+        i += 1
+      else
+        val x0   = v(i)
+        val x1   = v(i + 1)
+        val x2   = v(i + 2)
+        val x3   = v(i + 3)
+        val x4   = v(i + 4)
+        val x5   = v(i + 5)
+        val x6   = v(i + 6)
+        val x7   = v(i + 7)
+        var b0   = 0
+        var b1   = 0
+        var b2   = 0
+        var b3   = 0
+        var b4   = 0
+        var b5   = 0
+        var b6   = 0
+        var b7   = 0
+        var size = a.length
+        while size > 1 do
+          val half = size >>> 1
+          b0 = if holds(a(b0 + half), x0) then b0 + half else b0
+          b1 = if holds(a(b1 + half), x1) then b1 + half else b1
+          b2 = if holds(a(b2 + half), x2) then b2 + half else b2
+          b3 = if holds(a(b3 + half), x3) then b3 + half else b3
+          b4 = if holds(a(b4 + half), x4) then b4 + half else b4
+          b5 = if holds(a(b5 + half), x5) then b5 + half else b5
+          b6 = if holds(a(b6 + half), x6) then b6 + half else b6
+          b7 = if holds(a(b7 + half), x7) then b7 + half else b7
+          size -= half
+        out(i) = if holds(a(b0), x0) then b0 + 1 else b0
+        out(i + 1) = if holds(a(b1), x1) then b1 + 1 else b1
+        out(i + 2) = if holds(a(b2), x2) then b2 + 1 else b2
+        out(i + 3) = if holds(a(b3), x3) then b3 + 1 else b3
+        out(i + 4) = if holds(a(b4), x4) then b4 + 1 else b4
+        out(i + 5) = if holds(a(b5), x5) then b5 + 1 else b5
+        out(i + 6) = if holds(a(b6), x6) then b6 + 1 else b6
+        out(i + 7) = if holds(a(b7), x7) then b7 + 1 else b7
+        i += 8
 
   /** `np.searchsorted(a, v)` of each value: before equal values. */
   def searchsorted(a: Array[Double], v: Array[Double]): Array[Int] = searchsorted(a, v, "left")
@@ -1339,8 +1502,32 @@ object np:
   /** `np.unpackbits(bytes, count=count)`: the first `count` flags, padded with `false`. */
   def unpackbits(bytes: Array[Byte], count: Int): Array[Boolean] = unpackbits(bytes).take(count).padTo(count, false)
 
-  /** `np.bitwise_count(x)`: the number of set bits in each element. */
-  def bitwise_count(x: Array[Long]): Array[Int] = intsAcross(x.length)(i => java.lang.Long.bitCount(x(i)))
+  /**
+   * `np.bitwise_count(x)`: the number of set bits in each element, a byte each as NumPy's `uint8`.
+   *
+   * The counts go through an `Int` buffer: JDK 23's JIT miscompiles a loop that stores `bitCount(...).toByte`
+   * directly (wrong bytes, or a crash of the JVM), and compiles a count into `Int`s and a narrowing copy correctly.
+   */
+  def bitwise_count(x: Array[Long]): Array[Byte] =
+    val out = new Array[Byte](x.length)
+    inBlocks(x.length): (from, until) =>
+      val counts = new Array[Int](math.min(BitCountChunk, until - from))
+      var at     = from
+      while at < until do
+        val n = math.min(BitCountChunk, until - at)
+        var i = 0
+        while i < n do
+          counts(i) = java.lang.Long.bitCount(x(at + i))
+          i += 1
+        i = 0
+        while i < n do
+          out(at + i) = counts(i).toByte
+          i += 1
+        at += n
+    out
+
+  /** The elements [[bitwise_count]] counts at a time into its `Int` buffer. */
+  private val BitCountChunk = 64
 
   /**
    * `np.take_along_axis(m, indices, axis)`: the elements `indices` names along `axis`, one for each

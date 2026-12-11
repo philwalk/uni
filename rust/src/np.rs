@@ -34,6 +34,7 @@
     reason = "`astype`'s one macro for every pair of number types"
 )]
 
+mod bits;
 mod io;
 mod out;
 
@@ -41,6 +42,15 @@ use std::cmp::Ordering;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+pub use bits::BitOrder;
+pub use bits::Bits;
+pub use bits::bitwise_count;
+pub use bits::packbits;
+pub use bits::packbits_order;
+pub use bits::unpackbits;
+pub use bits::unpackbits_n;
+pub use bits::unpackbits_order;
+pub use bits::unpackbits_rows;
 pub use io::NpArray;
 pub use io::load;
 pub use io::save;
@@ -81,6 +91,12 @@ pub trait Elements {
     /// As [`Self::map_pure`] for an `f` of a few instructions (a comparison, a square root): only
     /// a much longer slice is worth the cores.
     fn map_cheap<U: Send>(self, f: impl Fn(f64) -> U + Sync + Send) -> Self::Mapped<U>;
+    /// As [`Self::map_pure`] for an `f` that maps a run of elements at once, `f(run, out)`: the
+    /// same slice length across cores, in pieces of the same least length.
+    fn map_runs<U: Send + Copy + Default>(
+        self,
+        f: impl Fn(&[f64], &mut [U]) + Sync + Send,
+    ) -> Self::Mapped<U>;
 }
 
 /// The slice length from which [`Elements::map_pure`] maps across cores.
@@ -174,6 +190,11 @@ impl Elements for f64 {
     fn map_cheap<U: Send>(self, f: impl Fn(f64) -> U + Sync + Send) -> U {
         f(self)
     }
+    fn map_runs<U: Send + Copy + Default>(self, f: impl Fn(&[f64], &mut [U]) + Sync + Send) -> U {
+        let mut out = [U::default()];
+        f(&[self], &mut out);
+        out[0]
+    }
 }
 
 impl Elements for &[f64] {
@@ -194,6 +215,20 @@ impl Elements for &[f64] {
     fn map_cheap<U: Send>(self, f: impl Fn(f64) -> U + Sync + Send) -> Vec<U> {
         cheap(self, f)
     }
+    fn map_runs<U: Send + Copy + Default>(
+        self,
+        f: impl Fn(&[f64], &mut [U]) + Sync + Send,
+    ) -> Vec<U> {
+        let mut out = vec![U::default(); self.len()];
+        if self.len() < PARALLEL_FROM {
+            f(self, &mut out);
+        } else {
+            out.par_chunks_mut(PARALLEL_CHUNK)
+                .zip(self.par_chunks(PARALLEL_CHUNK))
+                .for_each(|(out, run)| f(run, out));
+        }
+        out
+    }
 }
 
 impl Elements for &Vec<f64> {
@@ -207,6 +242,12 @@ impl Elements for &Vec<f64> {
     fn map_cheap<U: Send>(self, f: impl Fn(f64) -> U + Sync + Send) -> Vec<U> {
         self.as_slice().map_cheap(f)
     }
+    fn map_runs<U: Send + Copy + Default>(
+        self,
+        f: impl Fn(&[f64], &mut [U]) + Sync + Send,
+    ) -> Vec<U> {
+        self.as_slice().map_runs(f)
+    }
 }
 
 impl<const N: usize> Elements for &[f64; N] {
@@ -219,6 +260,12 @@ impl<const N: usize> Elements for &[f64; N] {
     }
     fn map_cheap<U: Send>(self, f: impl Fn(f64) -> U + Sync + Send) -> Vec<U> {
         self.as_slice().map_cheap(f)
+    }
+    fn map_runs<U: Send + Copy + Default>(
+        self,
+        f: impl Fn(&[f64], &mut [U]) + Sync + Send,
+    ) -> Vec<U> {
+        self.as_slice().map_runs(f)
     }
 }
 
@@ -293,42 +340,6 @@ impl From<&str> for Side {
             Self::Left
         } else {
             Self::Right
-        }
-    }
-}
-
-/// Which bit of a byte the first flag takes in [`packbits_order`] and [`unpackbits_order`]:
-/// NumPy's `bitorder`. `"big"` and `"little"` convert.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BitOrder {
-    /// The high bit first.
-    Big,
-    /// The low bit first.
-    Little,
-}
-
-impl BitOrder {
-    /// The bit of its byte that flag `i` of eight takes.
-    const fn place(self, i: usize) -> usize {
-        match self {
-            Self::Big => 7 - i,
-            Self::Little => i,
-        }
-    }
-}
-
-impl From<&str> for BitOrder {
-    /// # Panics
-    /// On any text but `big` or `little`.
-    fn from(bitorder: &str) -> Self {
-        assert!(
-            bitorder == "big" || bitorder == "little",
-            "bitorder must be \"big\" or \"little\", got {bitorder:?}"
-        );
-        if bitorder == "big" {
-            Self::Big
-        } else {
-            Self::Little
         }
     }
 }
@@ -527,15 +538,17 @@ pub fn lexsort(keys: &[&[f64]]) -> Vec<usize> {
         keys.iter().all(|k| k.len() == n),
         "lexsort needs keys of one length"
     );
-    keys.iter()
-        .fold((0..n).collect::<Vec<usize>>(), |placed, key| {
-            let mut keyed: Vec<(i64, usize, usize)> = placed
+    // A sort for each two keys: by the later, ties by the earlier, then by the place so far.
+    keys.chunks(2)
+        .fold((0..n).collect::<Vec<usize>>(), |placed, pair| {
+            let (major, minor) = (pair[pair.len() - 1], pair.get(1).map(|_| pair[0]));
+            let mut keyed: Vec<(i64, i64, usize)> = placed
                 .iter()
                 .enumerate()
-                .map(|(rank, &i)| (tie_key(key[i]), rank, i))
+                .map(|(rank, &i)| (tie_key(major[i]), minor.map_or(0, |k| tie_key(k[i])), rank))
                 .collect();
             sort_keys(&mut keyed);
-            keyed.into_iter().map(|(_, _, i)| i).collect()
+            keyed.into_iter().map(|(_, _, rank)| placed[rank]).collect()
         })
 }
 
@@ -543,10 +556,58 @@ pub fn lexsort(keys: &[&[f64]]) -> Vec<usize> {
 /// for `"left"`, after them for `"right"`. `v` is one value or a slice of them.
 pub fn searchsorted<V: Elements>(a: &[f64], v: V, side: impl Into<Side>) -> V::Mapped<usize> {
     let side = side.into();
-    v.map_pure(|v| match side {
-        Side::Left => a.partition_point(|&e| order(e, v).is_lt()),
-        Side::Right => a.partition_point(|&e| order(e, v).is_le()),
+    v.map_runs(|run, out| {
+        let mut runs = run.chunks_exact(LANES);
+        let mut outs = out.chunks_exact_mut(LANES);
+        for (v, out) in (&mut runs).zip(&mut outs) {
+            out.copy_from_slice(&insertion_points::<LANES>(a, v, side));
+        }
+        for (v, out) in runs.remainder().iter().zip(outs.into_remainder()) {
+            [*out] = insertion_points(a, std::slice::from_ref(v), side);
+        }
     })
+}
+
+/// How many values [`searchsorted`] places at once: their halvings in step, so that the loads
+/// of one overlap those of the others.
+const LANES: usize = 16;
+
+/// [`searchsorted`] of `L` values.
+fn insertion_points<const L: usize>(a: &[f64], v: &[f64], side: Side) -> [usize; L] {
+    let v: [f64; L] = std::array::from_fn(|j| v[j]);
+    // Of a value that is not NaN, NumPy's order is the plain comparison: a NaN in `a` comes after.
+    match (side, v.iter().any(|v| v.is_nan())) {
+        (Side::Left, false) => halvings(a, &v, |e, v| e < v),
+        (Side::Right, false) => halvings(a, &v, |e, v| e <= v),
+        (Side::Left, true) => halvings(a, &v, |e, v| order(e, v).is_lt()),
+        (Side::Right, true) => halvings(a, &v, |e, v| order(e, v).is_le()),
+    }
+}
+
+/// `a.partition_point(|&e| holds(e, v))` of each of `L` values `v`: the same halvings of `a`,
+/// taken in step.
+fn halvings<const L: usize>(
+    a: &[f64],
+    v: &[f64; L],
+    holds: impl Fn(f64, f64) -> bool,
+) -> [usize; L] {
+    let mut base = [0; L];
+    if a.is_empty() {
+        return base;
+    }
+    let mut size = a.len();
+    while size > 1 {
+        let half = size / 2;
+        for (at, &v) in base.iter_mut().zip(v) {
+            let mid = *at + half;
+            *at = if holds(a[mid], v) { mid } else { *at };
+        }
+        size -= half;
+    }
+    for (at, &v) in base.iter_mut().zip(v) {
+        *at += usize::from(holds(a[*at], v));
+    }
+    base
 }
 
 /// [`searchsorted`] over any ordered type (dates, positions, text): where `v` would go in the
@@ -1432,111 +1493,6 @@ pub fn bisect_with(
         }
     }
     None
-}
-
-/// `np.packbits(bits)`: eight flags a byte, the first in the high bit, the last byte padded with
-/// zeros.
-pub fn packbits(bits: &[bool]) -> Vec<u8> {
-    packbits_order(bits, BitOrder::Big)
-}
-
-/// `np.packbits(bits, bitorder=bitorder)`: eight flags a byte, the first in the high bit
-/// (`"big"`) or the low bit (`"little"`), the last byte padded with zeros.
-pub fn packbits_order(bits: &[bool], bitorder: impl Into<BitOrder>) -> Vec<u8> {
-    // A multiplier that gathers the low bit of each of a word's eight bytes into its top byte,
-    // the first byte's in the top bit (`Big`) or in the eighth from the top (`Little`).
-    let gather: u64 = match bitorder.into() {
-        BitOrder::Big => 0x8040_2010_0804_0201,
-        BitOrder::Little => 0x0102_0408_1020_4080,
-    };
-    let pack = |places: [u8; 8]| (u64::from_le_bytes(places).wrapping_mul(gather) >> 56) as u8;
-    let whole = bits.chunks_exact(8);
-    let tail = whole.remainder();
-    let mut out = Vec::with_capacity(bits.len().div_ceil(8));
-    out.extend(whole.map(|chunk| pack(std::array::from_fn(|i| u8::from(chunk[i])))));
-    if !tail.is_empty() {
-        out.push(pack(std::array::from_fn(|i| {
-            u8::from(tail.get(i).copied().unwrap_or(false))
-        })));
-    }
-    out
-}
-
-/// The eight flags of every byte, in `bitorder`.
-const fn flag_table(bitorder: BitOrder) -> [[bool; 8]; 256] {
-    let mut table = [[false; 8]; 256];
-    let mut byte = 0;
-    while byte < 256 {
-        let mut i = 0;
-        while i < 8 {
-            table[byte][i] = (byte >> bitorder.place(i)) & 1 != 0;
-            i += 1;
-        }
-        byte += 1;
-    }
-    table
-}
-
-static FLAGS_BIG: [[bool; 8]; 256] = flag_table(BitOrder::Big);
-static FLAGS_LITTLE: [[bool; 8]; 256] = flag_table(BitOrder::Little);
-
-/// `np.unpackbits(bytes)`: eight flags from each byte, high bit first.
-pub fn unpackbits(bytes: &[u8]) -> Vec<bool> {
-    unpackbits_order(bytes, BitOrder::Big)
-}
-
-/// `np.unpackbits(bytes, bitorder=bitorder)`: eight flags from each byte, high bit first
-/// (`"big"`) or low bit first (`"little"`). Low bit first on [`view_u8`] of 64-bit words gives
-/// flag `k` from bit `k % 64` of word `k / 64`.
-pub fn unpackbits_order(bytes: &[u8], bitorder: impl Into<BitOrder>) -> Vec<bool> {
-    let table = match bitorder.into() {
-        BitOrder::Big => &FLAGS_BIG,
-        BitOrder::Little => &FLAGS_LITTLE,
-    };
-    let flags: Vec<[bool; 8]> = bytes.iter().map(|&byte| table[usize::from(byte)]).collect();
-    flags.into_flattened()
-}
-
-/// `np.unpackbits(bytes, count=count)`: the first `count` flags, padded with `false`.
-pub fn unpackbits_n(bytes: &[u8], count: usize) -> Vec<bool> {
-    let mut bits = unpackbits(bytes);
-    bits.resize(count, false);
-    bits
-}
-
-/// `np.unpackbits(m, axis=1, bitorder=bitorder)`: the flags of each row of a byte matrix, one
-/// row of flags for each row of bytes.
-pub fn unpackbits_rows<R: AsRef<[u8]>>(
-    rows: &[R],
-    bitorder: impl Into<BitOrder>,
-) -> Vec<Vec<bool>> {
-    let bitorder = bitorder.into();
-    rows.iter()
-        .map(|row| unpackbits_order(row.as_ref(), bitorder))
-        .collect()
-}
-
-/// An integer whose set bits [`bitwise_count`] counts.
-pub trait Bits: Copy + Sync {
-    /// The number of set bits.
-    fn ones(self) -> u8;
-}
-
-macro_rules! bits {
-    ($($t:ty),*) => {$(
-        impl Bits for $t {
-            #[expect(clippy::cast_possible_truncation, reason = "at most 128 bits are set")]
-            fn ones(self) -> u8 {
-                self.count_ones() as u8
-            }
-        }
-    )*};
-}
-bits!(u8, u16, u32, u64, u128, usize);
-
-/// `np.bitwise_count(x)`: the number of set bits in each element, a byte as NumPy's `uint8`.
-pub fn bitwise_count<T: Bits>(x: &[T]) -> Vec<u8> {
-    cheap(x, Bits::ones)
 }
 
 /// `np.inf`.
