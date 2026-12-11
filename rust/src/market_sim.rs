@@ -43,7 +43,7 @@
 //!   reproduces the Scala meaning.
 //! - **Sorting is total-order.** Scala's `.sorted` on `Double` uses `TotalOrdering`, which
 //!   `f64::total_cmp` matches; `partial_cmp` would not.
-//! - **Plain `.sum` is a left fold**, not `MatD`'s chunked `sumD`. Where the Scala says
+//! - **Plain `.sum` is a left fold**, not `MatD`'s pairwise `sum`. Where the Scala says
 //!   `.sum` on a collection rather than on a `MatD`, this uses `iter().sum()` to match.
 
 #![allow(
@@ -60,10 +60,10 @@ use std::sync::Arc;
 use rayon::prelude::*;
 
 use crate::NumPyRng;
+use crate::np::sum_by;
 use crate::udata::MatD;
 use crate::udata::java_format_f;
 use crate::udata::mat::java_double_compare;
-use crate::udata::mat::sum_d_serial_by;
 use crate::utime::UniDateTime;
 
 /// Which release this binary is, from `Cargo.toml` at compile time. Never a literal: a copied
@@ -13166,15 +13166,15 @@ fn autocorrs_abs(r: &[f64], lags: &[usize]) -> Vec<f64> {
     // `MatD`'s arithmetic without its temporaries (see `pearson`): Scala writes the products as
     // z(0 until n-lag, 0) * z(lag until n, 0), exactly row slices of an n x 1 column
     let n = r.len();
-    let m = sum_d_serial_by(n, |i| r[i].abs()) / n as f64;
+    let m = sum_by(n, |i| r[i].abs()) / n as f64;
     let z: Vec<f64> = r.iter().map(|x| x.abs() - m).collect();
-    let den = sum_d_serial_by(n, |i| z[i] * z[i]);
+    let den = sum_by(n, |i| z[i] * z[i]);
     lags.iter()
         .map(|&lag| {
             if den <= 0.0 || n <= lag {
                 f64::NAN
             } else {
-                sum_d_serial_by(n - lag, |i| z[i] * z[i + lag]) / den
+                sum_by(n - lag, |i| z[i] * z[i + lag]) / den
             }
         })
         .collect()
@@ -13301,7 +13301,7 @@ fn outside_declines(r: &[f64]) -> Vec<f64> {
 }
 
 /// cov(a,b) / (sigma_a * sigma_b), in unnormalised sums — written as the formula. `MatD`'s
-/// arithmetic (`MatD::sum`'s accumulators, the centred values squared as `power(2)` squares
+/// arithmetic (`MatD::sum`'s pairwise order, the centred values squared as `power(2)` squares
 /// them) without its temporaries or its parallel sums: this runs inside the per-path loops,
 /// which are already across cores, five sums a call.
 fn pearson(a: &[f64], b: &[f64]) -> f64 {
@@ -13309,13 +13309,13 @@ fn pearson(a: &[f64], b: &[f64]) -> f64 {
         return f64::NAN;
     }
     let (na, nb) = (a.len(), b.len());
-    let ma = sum_d_serial_by(na, |i| a[i]) / na as f64;
-    let mb = sum_d_serial_by(nb, |i| b[i]) / nb as f64;
-    let saa = sum_d_serial_by(na, |i| {
+    let ma = sum_by(na, |i| a[i]) / na as f64;
+    let mb = sum_by(nb, |i| b[i]) / nb as f64;
+    let saa = sum_by(na, |i| {
         let z = a[i] - ma;
         z * z
     });
-    let sbb = sum_d_serial_by(nb, |i| {
+    let sbb = sum_by(nb, |i| {
         let z = b[i] - mb;
         z * z
     });
@@ -13323,7 +13323,7 @@ fn pearson(a: &[f64], b: &[f64]) -> f64 {
     if den <= 0.0 {
         f64::NAN
     } else {
-        sum_d_serial_by(na, |i| (a[i] - ma) * (b[i] - mb)) / den
+        sum_by(na, |i| (a[i] - ma) * (b[i] - mb)) / den
     }
 }
 
@@ -49874,13 +49874,13 @@ mod record_band_tests {
                 16.798312848172113,
                 17.02219625010289,
                 -0.12963037209238956,
-                11.437126469063255,
-                -0.022101390142453572,
-                -0.012940593813227222,
+                11.437126469063257,
+                -0.022101390142453565,
+                -0.01294059381322722,
                 0.7407002578651204,
                 29.603735914033912,
                 50.766666666666666,
-                0.025507720490428657,
+                0.025507720490428647,
                 16.8,
                 -15.548714909190897,
                 -2.6641426084559097,
@@ -49929,14 +49929,14 @@ mod record_band_tests {
             vec![
                 16.78655352771039,
                 16.877627553056403,
-                -0.16675076546846718,
+                -0.16675076546846723,
                 11.388024993784173,
-                -0.02498629581122743,
-                -0.01046514345997916,
+                -0.024986295811227445,
+                -0.010465143459979167,
                 0.7513339475330946,
                 29.880494878185225,
                 50.63333333333333,
-                0.027222579780510212,
+                0.02722257978051021,
                 16.8,
                 -26.478692229354827,
                 -3.036702249727999,

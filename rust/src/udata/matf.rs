@@ -263,12 +263,14 @@ impl MatF {
     pub fn sumSequential(&self) -> f32 {
         self.sum()
     }
-    /// `sum / size` (`0.0` for an empty matrix).
+    /// Scala's `sumParallel`, which for `Float` is [`MatF::sum`]'s fold.
+    #[must_use]
+    pub fn sumParallel(&self) -> f32 {
+        self.sum()
+    }
+    /// `sum / size` (NaN for an empty matrix).
     #[must_use]
     pub fn mean(&self) -> f32 {
-        if self.isEmpty() {
-            return 0.0;
-        }
         #[expect(clippy::cast_precision_loss, reason = "a size, as Scala's fromInt")]
         let n = self.size() as f32;
         self.sum() / n

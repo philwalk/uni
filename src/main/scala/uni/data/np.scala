@@ -426,6 +426,15 @@ object np:
   /** `np.argsort(x, kind="stable")`: the positions that sort `x`, equal values in order of appearance. */
   def argsort(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => tieKey(x(i))))
 
+  /** As [[sortKey]] with every NaN the last key: the order of `java.lang.Double.compare`. */
+  private def totalKey(v: Double): Long = if v.isNaN then Long.MaxValue else sortKey(v)
+
+  /**
+   * The positions that sort `x` in the order of `java.lang.Double.compare` (`-0.0` before `0.0`, NaN last), equal
+   * values in order of appearance: [[argsort]] but for the two zeros, which NumPy holds equal.
+   */
+  private[data] def argsortTotal(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => totalKey(x(i))))
+
   /** `np.argsort(-x, kind="stable")`: the positions from the largest value down, NaN last. */
   def argsort_desc(x: Array[Double]): Array[Int] = positionsByKey(longs(x.length)(i => tieKey(-x(i))))
 
@@ -619,27 +628,79 @@ object np:
       s
 
   /** NumPy's pairwise split of `from until until` down to blocks of at most 128, each summed by `block`. */
-  private def pairwiseSplit(from: Int, until: Int)(block: (Int, Int) => Double): Double =
+  private[data] def pairwiseSplit(from: Int, until: Int)(block: (Int, Int) => Double): Double =
     val n = until - from
     if n <= 128 then block(from, until)
     else
       val half = n / 2 - (n / 2) % 8
-      if n < ParallelFromCheap then pairwiseSplit(from, from + half)(block) + pairwiseSplit(from + half, until)(block)
-      else
-        val low: java.util.concurrent.Callable[Double] = () => pairwiseSplit(from, from + half)(block)
-        val forked = java.util.concurrent.ForkJoinTask.adapt(low).fork()
-        val high   = pairwiseSplit(from + half, until)(block)
-        forked.join() + high
+      pairwiseSplit(from, from + half)(block) + pairwiseSplit(from + half, until)(block)
 
   /** NumPy's pairwise sum of the values `at(from) until at(until)`. */
   private inline def pairwiseBy(from: Int, until: Int)(inline at: Int => Double): Double =
     pairwiseSplit(from, until)((lo, hi) => pairwiseBlock(lo, hi)(at))
 
+  /** NumPy's sum of the block of at most 128 values `a(from) until a(until)`. */
+  private[data] def sumBlock(a: Array[Double], from: Int, until: Int): Double =
+    if simd then NpSimd.sumBlock(a, from, until) else pairwiseBlock(from, until)(i => a(i))
+
   /** NumPy's pairwise sum of `a(from) until a(until)`. */
-  private def pairwise(a: Array[Double], from: Int, until: Int): Double = pairwiseBy(from, until)(i => a(i))
+  private def pairwise(a: Array[Double], from: Int, until: Int): Double =
+    if simd then NpSimd.pairwise(a, from, until) else pairwiseLoop(a, from, until)
+
+  /** [[pairwise]] on the plain loop, whatever the JVM offers. */
+  private[data] def pairwiseLoop(a: Array[Double], from: Int, until: Int): Double = pairwiseBy(from, until)(i => a(i))
 
   /** `np.sum(x)`, in NumPy's pairwise order. */
   def sum(x: Array[Double]): Double = 0.0 + pairwise(x, 0, x.length)
+
+  /** [[sum]] of `a(from) until a(until)`, read in place. */
+  private[data] def sumRange(a: Array[Double], from: Int, until: Int): Double = 0.0 + pairwise(a, from, until)
+
+  /** [[var]] of `a(from) until a(until)`, read in place. */
+  private[data] def varRange(a: Array[Double], from: Int, until: Int): Double =
+    val n      = until - from
+    val centre = sumRange(a, from, until) / n
+    val squares = pairwiseBy(from, until): i =>
+      val d = a(i) - centre
+      d * d
+    (0.0 + squares) / n
+
+  /** The elements NumPy's iterator buffers at a time (`np.getbufsize()`'s default). */
+  private val ReduceBuffer = 8192
+
+  /** The elements NumPy's iterator hands a reduction at a time when the strips of `nInner` do not join into one run. */
+  private[data] def reducePiece(n: Int, nInner: Int): Int =
+    if nInner > ReduceBuffer / 2 then nInner
+    else if n <= ReduceBuffer then math.max(n, 1)
+    else nInner * (ReduceBuffer / nInner)
+
+  /**
+   * `np.sum` of `n` values in strips of `nInner` that do not join into one run of an array, `fill(from, into, count)`
+   * copying `count` of them from the one numbered `from` to the front of `into`: added as NumPy's iterator hands
+   * them over, whole strips in pieces of up to its buffer, or one strip at a time when a strip is over half the
+   * buffer, each piece added pairwise, the pieces in order.
+   */
+  private[data] def sumPieces(n: Int, nInner: Int)(fill: (Int, Array[Double], Int) => Unit): Double =
+    val piece  = reducePiece(n, nInner)
+    val buffer = new Array[Double](math.min(piece, n))
+    var total  = 0.0
+    var from   = 0
+    while from < n do
+      val count = math.min(piece, n - from)
+      fill(from, buffer, count)
+      total += pairwise(buffer, 0, count)
+      from += count
+    total
+
+  /** `np.var` of the same values: the squared deviations from that mean, of one copy of them all, in one pairwise sum. */
+  private[data] def varPieces(n: Int, nInner: Int)(fill: (Int, Array[Double], Int) => Unit): Double =
+    val centre = sumPieces(n, nInner)(fill) / n
+    val all    = new Array[Double](n)
+    if n > 0 then fill(0, all, n)
+    val squares = pairwiseBy(0, n): i =>
+      val d = all(i) - centre
+      d * d
+    (0.0 + squares) / n
 
   /** `np.mean(x)`. NaN for an empty array. */
   def mean(x: Array[Double]): Double = sum(x) / x.length

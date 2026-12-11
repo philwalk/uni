@@ -43,6 +43,12 @@ impl MatD {
     pub fn sum_sequential(&self) -> f64 {
         self.sumSequential()
     }
+
+    /// Alias for [`Self::sumParallel`].
+    #[must_use]
+    pub fn sum_parallel(&self) -> f64 {
+        self.sumParallel()
+    }
 }
 
 /// snake_case aliases of the camelCase methods, for a reader coming from NumPy or pandas.

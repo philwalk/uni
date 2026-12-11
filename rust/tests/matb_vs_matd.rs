@@ -2,7 +2,7 @@
 //! `MatBigVsDoubleSuite`, same operations, same tolerances, same seed.
 //!
 //! The two types run different code — the sequential exact-decimal folds versus the
-//! chunked `sumD`, the f64 fast paths and IEEE arithmetic — for one set of semantics.
+//! pairwise `sum`, the f64 fast paths and IEEE arithmetic — for one set of semantics.
 //! The fixtures pin each type against ITSELF (its Scala reference); this pins them against
 //! EACH OTHER: on the same inputs every benchmarked operation must agree to Double's own
 //! precision, positions must land on the same cell, and NaN — `f64::NAN` there, `BigNaN`
@@ -316,12 +316,12 @@ fn nan_travels_identically() {
 
 #[test]
 fn known_deliberate_differences() {
-    // Big has no signed zero: abs keeps -0.0's VALUE (0) but not its bit; MatD keeps the bit.
+    // Big has no signed zero: neg keeps -0.0's VALUE (0) but not its bit; abs is 0.0 in both.
     let z = MatD::create(vec![-0.0, 0.0], 1, 2);
     assert_eq!(MatB::fromMatD(&z).abs().toMatD().toArray(), vec![0.0, 0.0]);
-    assert_eq!(z.abs().toArray()[0].to_bits(), (-0.0f64).to_bits());
-    // mean of an empty matrix is zero for both.
-    assert_eq!(MatD::zeros(0, 3).mean(), 0.0);
+    assert_eq!(z.abs().toArray()[0].to_bits(), 0);
+    // mean of an empty matrix: NaN for f64, as NumPy's; zero for Big.
+    assert!(MatD::zeros(0, 3).mean().is_nan());
     assert!(MatB::zeros(0, 3).mean().compare(&Big::zero()) == 0);
     // Double masks are IEEE (NaN != NaN); Big equality recognises the sentinel.
     assert_eq!(

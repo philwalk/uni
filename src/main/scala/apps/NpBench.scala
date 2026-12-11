@@ -5,7 +5,8 @@ import uni.data.*
 
 /**
  * The `np` benchmark and its standard: every function of `uni.data.np` that has a NumPy, SciPy or
- * pandas equivalent is at least as fast as that equivalent, in Scala and in Rust.
+ * pandas equivalent is at least as fast as that equivalent, in Scala and in Rust, and so are `Mat`'s
+ * `sum` and `std` on a matrix, its transpose and its row- and column-range slices (the `mat.` rows).
  *
  * {{{
  *   ./runNpBench.sh -check              # builds the Rust half, measures all three, exits 1 on a slow row
@@ -15,7 +16,8 @@ import uni.data.*
  * The three halves (`py/bench_np.py`, `rust/src/bin/bench_np.rs`, this object) time the same calls
  * on the same inputs and are joined on the row label. Each function is timed at two sizes: `/1k`
  * (the minimum over `Batches` batches of `Calls` calls, divided by `Calls`) and `/1m` (the minimum
- * over `Iters` single calls). Sizes and counts must match across the halves.
+ * over `Iters` single calls). The `mat.` rows reduce a 30x33 matrix at `/1k` and a 1000x1000 one at
+ * `/1m`, holding the first elements of the flat rows' input. Sizes and counts must match across the halves.
  *
  * A row fails when uni's time exceeds NumPy's by more than the tolerance, which covers timing
  * noise. `py/bench_np_allowances.tsv` lists the rows a contract holds to a looser bound,
@@ -43,8 +45,16 @@ object NpBench:
     "linspace", "astype", "expanding_median", "rolling_median",
   )
 
+  /** The `Mat` reductions benchmarked, in display order: on the matrix, its transpose (`T`), its rows from 1 on
+   *  (`rows1`) and its columns from 1 on (`cols1`). */
+  val matNames: Vector[String] = Vector("sum", "T.sum", "rows1.sum", "cols1.sum", "std", "T.std", "cols1.std")
+
   /** Row labels in display order: every function at the small size, then at the large. */
-  val labels: Vector[String] = for tag <- Vector("1k", "1m"); name <- names yield s"np.$name/$tag"
+  val labels: Vector[String] =
+    for tag <- Vector("1k", "1m"); name <- names.map(n => s"np.$n") ++ matNames.map(n => s"mat.$n") yield s"$name/$tag"
+
+  /** Rows and columns of the matrix the `mat.` rows reduce at each size. */
+  def matShape(n: Int): (Int, Int) = if n == Small then (30, 33) else (1000, 1000)
 
   /** Minimum wall time of one call, in ms, after the warm-up rounds, at least `WarmupMs` of calls and, at the small
    *  size, `WarmupCalls` of them: the JIT optimizes a method by how often it has run. */
@@ -61,7 +71,8 @@ object NpBench:
     warm(0, 0.0)
     Iterator.fill(if small then Batches else Iters)(round()).min
 
-  /** The operations of one size, on inputs drawn and derived as the other two halves do. */
+  /** The operations of one size, on inputs drawn and derived as the other two halves do, each keyed by its label
+   *  without the size. */
   private def operations(n: Int): Vector[(String, () => Any)] =
     val rng     = NumPyRNG.defaultRng(42)
     val x       = rng.randn(n)
@@ -129,16 +140,34 @@ object NpBench:
       "astype"               -> (() => np.astype[Float](x)),
       "expanding_median"     -> (() => np.expanding_median(x, 1)),
       "rolling_median"       -> (() => np.rolling_median(x, window, window / 2)),
-    )
+    ).map((name, op) => s"np.$name" -> op) ++ matOperations(x, n)
+
+  /** The `Mat` reductions of one size, on a matrix holding the first elements of `x` and on views of it, each view
+   *  built once, outside the timed call. */
+  private def matOperations(x: Array[Double], n: Int): Vector[(String, () => Any)] =
+    val (r, c) = matShape(n)
+    val m      = Mat.create(x.take(r * c), r, c)
+    val t      = m.T
+    val rows1  = m.slice(1 until r, 0 until c)
+    val cols1  = m.slice(0 until r, 1 until c)
+    Vector[(String, () => Any)](
+      "sum"       -> (() => m.sum),
+      "T.sum"     -> (() => t.sum),
+      "rows1.sum" -> (() => rows1.sum),
+      "cols1.sum" -> (() => cols1.sum),
+      "std"       -> (() => m.std),
+      "T.std"     -> (() => t.std),
+      "cols1.std" -> (() => cols1.std),
+    ).map((name, op) => s"mat.$name" -> op)
 
   /** The rows whose label contains `only`, measured in this JVM, each printed as it finishes. */
   def scalaRows(only: String): Vector[(String, Double)] =
     for
       (n, tag)   <- Vector(Small -> "1k", Large -> "1m")
       (name, op) <- operations(n)
-      if s"np.$name/$tag".contains(only)
+      if s"$name/$tag".contains(only)
     yield
-      val label = s"np.$name/$tag"
+      val label = s"$name/$tag"
       val ms    = minMs(n == Small)(op)
       println(f"  [Scala] $label%-28s $ms%12.6f ms/call")
       label -> ms

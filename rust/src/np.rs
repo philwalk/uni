@@ -5,7 +5,7 @@
 //! few that NumPy takes from the platform's libm or BLAS: `log` `log1p` `exp` `expm1` are
 //! fdlibm's ([`crate::fdlibm`], within an ulp of NumPy's and the same on every platform), and
 //! `corrcoef` `spearmanr` are [`MatD::corrcoef`]'s. Sums follow NumPy's pairwise order, so `sum`
-//! `mean` `var` `std` `nansum` `nanmean` are NumPy's bits and need not be [`MatD::sum`]'s.
+//! `mean` `var` `std` `nansum` `nanmean` are NumPy's bits and need not be [`MatD::sumParallel`]'s.
 //!
 //! Order is NumPy's: NaN sorts last, `-0.0` equals `0.0` (and comes first of the two out of
 //! `sort`), and positions are stable (`np.sort`'s
@@ -558,63 +558,204 @@ pub fn searchsorted_ord<T: Ord>(a: &[T], v: &T, side: impl Into<Side>) -> usize 
     }
 }
 
-/// NumPy's pairwise sum of the `n` values `at(from)..at(from + n)`.
-fn pairwise_by(from: usize, n: usize, at: &impl Fn(usize) -> f64) -> f64 {
+/// NumPy's sum of a block of at most 128 values `at(from)..at(until)`: eight running totals.
+fn block_by(from: usize, until: usize, at: &impl Fn(usize) -> f64) -> f64 {
+    let n = until - from;
     if n < 8 {
-        return (from..from + n).fold(0.0, |s, i| s + at(i));
+        return (from..until).fold(0.0, |s, i| s + at(i));
     }
-    if n <= 128 {
-        let mut r: [f64; 8] = std::array::from_fn(|j| at(from + j));
-        let whole = n - n % 8;
-        let mut i = 8;
-        while i < whole {
-            for (j, acc) in r.iter_mut().enumerate() {
-                *acc += at(from + i + j);
-            }
-            i += 8;
+    let mut r: [f64; 8] = std::array::from_fn(|j| at(from + j));
+    let whole = from + n - n % 8;
+    let mut i = from + 8;
+    while i < whole {
+        for (j, acc) in r.iter_mut().enumerate() {
+            *acc += at(i + j);
         }
-        let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        return (from + whole..from + n).fold(head, |s, i| s + at(i));
+        i += 8;
+    }
+    let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+    (whole..until).fold(head, |s, i| s + at(i))
+}
+
+/// NumPy's pairwise split of `from..until` down to blocks of at most 128, each summed by `block`.
+pub(crate) fn pairwise_split(
+    from: usize,
+    until: usize,
+    block: &impl Fn(usize, usize) -> f64,
+) -> f64 {
+    let n = until - from;
+    if n <= 128 {
+        return block(from, until);
     }
     let half = n / 2;
     let half = half - half % 8;
-    pairwise_by(from, half, at) + pairwise_by(from + half, n - half, at)
+    pairwise_split(from, from + half, block) + pairwise_split(from + half, until, block)
 }
 
-/// NumPy's pairwise sum of a block: [`pairwise_by`] on a slice, the halves of a long one on two
-/// cores.
-fn pairwise(a: &[f64]) -> f64 {
-    let n = a.len();
-    if n < 8 {
+/// NumPy's pairwise sum of the values `at(from)..at(until)`.
+fn pairwise_by(from: usize, until: usize, at: &impl Fn(usize) -> f64) -> f64 {
+    pairwise_split(from, until, &|lo, hi| block_by(lo, hi, at))
+}
+
+/// NumPy's sum of a block of at most 128 values: eight running totals, combined as
+/// `((r0 + r1) + (r2 + r3)) + ((r4 + r5) + (r6 + r7))`, then the rest one at a time.
+fn block_scalar(a: &[f64]) -> f64 {
+    if a.len() < 8 {
         return a.iter().fold(0.0, |s, &v| s + v);
     }
-    if n <= 128 {
-        let (first, rest) = a.split_at(8);
-        let mut r = [0.0; 8];
-        r.copy_from_slice(first);
-        let blocks = rest.chunks_exact(8);
-        let tail = blocks.remainder();
-        for block in blocks {
-            for (acc, &v) in r.iter_mut().zip(block) {
-                *acc += v;
-            }
+    let (first, rest) = a.split_at(8);
+    let mut r = [0.0; 8];
+    r.copy_from_slice(first);
+    let blocks = rest.chunks_exact(8);
+    let tail = blocks.remainder();
+    for block in blocks {
+        for (acc, &v) in r.iter_mut().zip(block) {
+            *acc += v;
         }
-        let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        return tail.iter().fold(head, |s, &v| s + v);
     }
-    let half = n / 2;
-    let (low, high) = a.split_at(half - half % 8);
-    if n < PARALLEL_FROM_CHEAP {
-        pairwise(low) + pairwise(high)
-    } else {
-        let (low, high) = rayon::join(|| pairwise(low), || pairwise(high));
-        low + high
+    let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+    tail.iter().fold(head, |s, &v| s + v)
+}
+
+/// [`block_scalar`] with the eight running totals as the lanes of two 256-bit vectors, `r0..r3`
+/// and `r4..r7`: the same additions in the same order, so the same bits.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn block_avx2(a: &[f64]) -> f64 {
+    use std::arch::x86_64::_mm256_add_pd;
+    use std::arch::x86_64::_mm256_setr_pd;
+    if a.len() < 8 {
+        return a.iter().fold(0.0, |s, &v| s + v);
     }
+    let (first, rest) = a.split_at(8);
+    let mut low = _mm256_setr_pd(first[0], first[1], first[2], first[3]);
+    let mut high = _mm256_setr_pd(first[4], first[5], first[6], first[7]);
+    let blocks = rest.chunks_exact(8);
+    let tail = blocks.remainder();
+    for b in blocks {
+        low = _mm256_add_pd(low, _mm256_setr_pd(b[0], b[1], b[2], b[3]));
+        high = _mm256_add_pd(high, _mm256_setr_pd(b[4], b[5], b[6], b[7]));
+    }
+    let (r, q) = (lanes(low), lanes(high));
+    let head = ((r[0] + r[1]) + (r[2] + r[3])) + ((q[0] + q[1]) + (q[2] + q[3]));
+    tail.iter().fold(head, |s, &v| s + v)
+}
+
+/// The four lanes of `v`, lowest first.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn lanes(v: std::arch::x86_64::__m256d) -> [f64; 4] {
+    use std::arch::x86_64::_mm_cvtsd_f64;
+    use std::arch::x86_64::_mm_unpackhi_pd;
+    use std::arch::x86_64::_mm256_castpd256_pd128;
+    use std::arch::x86_64::_mm256_extractf128_pd;
+    let (low, high) = (_mm256_castpd256_pd128(v), _mm256_extractf128_pd::<1>(v));
+    [
+        _mm_cvtsd_f64(low),
+        _mm_cvtsd_f64(_mm_unpackhi_pd(low, low)),
+        _mm_cvtsd_f64(high),
+        _mm_cvtsd_f64(_mm_unpackhi_pd(high, high)),
+    ]
+}
+
+/// Whether the processor runs [`block_avx2`]; `is_x86_feature_detected!` asks it once and keeps
+/// the answer. The kernel is chosen at run time, so a build for baseline x86-64 still takes it.
+#[cfg(target_arch = "x86_64")]
+fn has_avx2() -> bool {
+    std::arch::is_x86_feature_detected!("avx2")
+}
+
+/// NumPy's pairwise sum of a slice, each block by `block`. The split and its additions are this
+/// one code whichever kernel sums the blocks, so where two block sums meet, a NaN meeting a NaN
+/// of the other sign gives the same one on either kernel.
+fn pairwise_with(a: &[f64], block: impl Fn(&[f64]) -> f64) -> f64 {
+    pairwise_split(0, a.len(), &|lo, hi| block(&a[lo..hi]))
+}
+
+/// NumPy's pairwise sum of a slice: one block as [`block_scalar`] sums it, a longer slice its
+/// blocks on AVX2 where the processor has it; the same bits either way.
+fn pairwise(a: &[f64]) -> f64 {
+    if a.len() <= 128 {
+        return block_scalar(a);
+    }
+    #[cfg(target_arch = "x86_64")]
+    if has_avx2() {
+        return pairwise_with(a, |block| {
+            // SAFETY: the processor has AVX2
+            unsafe { block_avx2(block) }
+        });
+    }
+    pairwise_with(a, block_scalar)
+}
+
+/// NumPy's sum of a block of at most 128 values, on AVX2 where the processor has it.
+pub(crate) fn sum_block(a: &[f64]) -> f64 {
+    #[cfg(target_arch = "x86_64")]
+    if has_avx2() {
+        // SAFETY: the processor has AVX2
+        return unsafe { block_avx2(a) };
+    }
+    block_scalar(a)
 }
 
 /// `np.sum(x)`, in NumPy's pairwise order.
 pub fn sum(x: &[f64]) -> f64 {
     0.0 + pairwise(x)
+}
+
+/// The elements NumPy's iterator buffers at a time (`np.getbufsize()`'s default).
+const REDUCE_BUFFER: usize = 8192;
+
+/// The elements NumPy's iterator hands a reduction at a time when the strips of `n_inner` do not
+/// join into one run.
+pub(crate) fn reduce_piece(n: usize, n_inner: usize) -> usize {
+    if n_inner > REDUCE_BUFFER / 2 {
+        n_inner
+    } else if n <= REDUCE_BUFFER {
+        n.max(1)
+    } else {
+        n_inner * (REDUCE_BUFFER / n_inner)
+    }
+}
+
+/// `np.sum` of `n` values in strips of `n_inner` that do not join into one run of an array,
+/// `fill(from, into)` copying the values numbered from `from` into all of `into`: added as
+/// NumPy's iterator hands them over, whole strips in pieces of up to its buffer, or one strip at
+/// a time when a strip is over half the buffer, each piece pairwise, the pieces in order.
+pub(crate) fn sum_pieces(n: usize, n_inner: usize, fill: impl Fn(usize, &mut [f64])) -> f64 {
+    let piece = reduce_piece(n, n_inner);
+    let mut buffer = vec![0.0; piece.min(n)];
+    let mut total = 0.0;
+    let mut from = 0;
+    while from < n {
+        let into = &mut buffer[..piece.min(n - from)];
+        fill(from, into);
+        total += pairwise(into);
+        from += into.len();
+    }
+    total
+}
+
+/// `np.var` of the same values: the squared deviations from that mean, of one copy of them all,
+/// in one pairwise sum.
+pub(crate) fn var_pieces(n: usize, n_inner: usize, fill: impl Fn(usize, &mut [f64])) -> f64 {
+    let centre = sum_pieces(n, n_inner, &fill) / n as f64;
+    let mut all = vec![0.0; n];
+    if n > 0 {
+        fill(0, &mut all);
+    }
+    let squares = pairwise_by(0, n, &|i| {
+        let d = all[i] - centre;
+        d * d
+    });
+    (0.0 + squares) / n as f64
+}
+
+/// [`sum`] of the values `f(0)..f(n - 1)`, bit for bit, without storing them and on one core: for
+/// a caller already running across cores, and for a sum of a function of the elements.
+#[cfg(any(feature = "market-sim", test))]
+pub(crate) fn sum_by(n: usize, f: impl Fn(usize) -> f64) -> f64 {
+    0.0 + pairwise_by(0, n, &f)
 }
 
 /// `np.mean(x)`. NaN for an empty slice.
@@ -2184,4 +2325,64 @@ pub fn drawdown_from(steps: impl IntoIterator<Item = f64>, start: f64, limit: f6
         walk.push(step);
     }
     walk.summary()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The AVX2 block kernel gives the scalar kernel's bits, alone and under the pairwise split,
+    /// on random blocks of every length to 300 whose magnitudes differ enough that any change of
+    /// order would show, some holding an infinity or a NaN. Where a NaN meets a NaN of the other
+    /// sign, Rust leaves the sign of the result open, so there only the NaN is compared.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn the_avx2_kernel_is_the_scalar_one_to_the_bit() {
+        if !has_avx2() {
+            return;
+        }
+        let same = |wide: f64, scalar: f64, mixed: bool| {
+            if mixed {
+                wide.is_nan() && scalar.is_nan()
+            } else {
+                wide.to_bits() == scalar.to_bits()
+            }
+        };
+        let mut rng = crate::NumPyRng::new(20_261_211);
+        let specials = [f64::NAN, -f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+        for n in 0..=300 {
+            for trial in 0..20 {
+                let mut a: Vec<f64> = (0..n)
+                    .map(|_| match rng.integers(0, 16) {
+                        0 => -0.0,
+                        scale => rng.randn() * 10f64.powi(scale as i32 - 8),
+                    })
+                    .collect();
+                let pair = match trial {
+                    12..=15 => Some((trial - 12, trial - 12)),
+                    16 => Some((2, 3)),
+                    17.. => Some((0, 1)),
+                    _ => None,
+                };
+                let mixed = trial >= 17 && n >= 2;
+                if let Some((p, q)) = pair.filter(|_| n >= 2) {
+                    let at = |rng: &mut crate::NumPyRng| rng.integers(0, n as i64) as usize;
+                    let (i, j) = (at(&mut rng), at(&mut rng));
+                    (a[i], a[j]) = (specials[p], specials[q]);
+                }
+                let scalar = pairwise_with(&a, block_scalar);
+                assert!(same(pairwise(&a), scalar, mixed), "{n} values");
+                let wide = pairwise_with(&a, |block| {
+                    // SAFETY: the processor has AVX2
+                    unsafe { block_avx2(block) }
+                });
+                assert!(same(wide, scalar, mixed), "{n} values");
+                if n <= 128 {
+                    // SAFETY: the processor has AVX2
+                    let block = unsafe { block_avx2(&a) };
+                    assert!(same(block, block_scalar(&a), mixed), "a block of {n}");
+                }
+            }
+        }
+    }
 }

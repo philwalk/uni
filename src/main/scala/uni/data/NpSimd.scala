@@ -1,6 +1,6 @@
 package uni.data
 
-import jdk.incubator.vector.{ByteVector, LongVector, VectorMask}
+import jdk.incubator.vector.{ByteVector, DoubleVector, LongVector, VectorMask}
 
 /**
  * [[np]]'s flag kernels on the JVM's Vector API, each the same flags and bytes as the loop it stands in for.
@@ -15,6 +15,39 @@ import jdk.incubator.vector.{ByteVector, LongVector, VectorMask}
  * alone and ten times slower once vectors of another element type had been used.
  */
 private[data] object NpSimd:
+
+  /** NumPy's pairwise sum of `a(from) until a(until)`: the split down to blocks of at most 128, each by [[sumBlock]]. */
+  def pairwise(a: Array[Double], from: Int, until: Int): Double =
+    val n = until - from
+    if n <= 128 then sumBlock(a, from, until)
+    else
+      val half = n / 2 - (n / 2) % 8
+      pairwise(a, from, from + half) + pairwise(a, from + half, until)
+
+  /** NumPy's sum of a block of at most 128 values: its eight running sums as the lanes of two vectors of four. */
+  def sumBlock(a: Array[Double], from: Int, until: Int): Double =
+    val n = until - from
+    if n < 8 then
+      var s = 0.0
+      var i = from
+      while i < until do
+        s += a(i)
+        i += 1
+      s
+    else
+      var low   = DoubleVector.fromArray(DoubleVector.SPECIES_256, a, from)
+      var high  = DoubleVector.fromArray(DoubleVector.SPECIES_256, a, from + 4)
+      val whole = from + n - n % 8
+      var i     = from + 8
+      while i < whole do
+        low = low.add(DoubleVector.fromArray(DoubleVector.SPECIES_256, a, i))
+        high = high.add(DoubleVector.fromArray(DoubleVector.SPECIES_256, a, i + 4))
+        i += 8
+      var s = ((low.lane(0) + low.lane(1)) + (low.lane(2) + low.lane(3))) + ((high.lane(0) + high.lane(1)) + (high.lane(2) + high.lane(3)))
+      while i < until do
+        s += a(i)
+        i += 1
+      s
 
   /** How many of `mask`'s flags in `from until until` are set. */
   def count(mask: Array[Boolean], from: Int, until: Int): Int =

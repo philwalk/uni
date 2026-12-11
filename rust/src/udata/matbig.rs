@@ -275,6 +275,12 @@ impl MatB {
         self.sum()
     }
 
+    /// Scala's `sumParallel`, which for `Big` is [`MatB::sum`]'s fold.
+    #[must_use]
+    pub fn sumParallel(&self) -> Big {
+        self.sum()
+    }
+
     /// `sum / size` (`Big(0)` for an empty matrix).
     #[must_use]
     pub fn mean(&self) -> Big {

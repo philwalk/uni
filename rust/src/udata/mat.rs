@@ -16,37 +16,29 @@
 //! layout decides which summation algorithm runs:
 //!
 //! ```text
-//! m.sum        // contiguous, offset 0 -> sumD: 8-way unrolled, chunked  (see sum_d)
-//! m.T.sum      // a transposed VIEW    -> plain sequential fold
+//! m.sumParallel    // contiguous, offset 0 -> sumD: 8-way unrolled, chunked  (see sum_d)
+//! m.T.sumParallel  // a transposed VIEW    -> the same tree over the strided sequence
 //! ```
 //!
 //! Those two land on different last ulps for the same numbers, because `sumD` — the
 //! chunked, 8-way unrolled sum — is only ever reached with a **contiguous array whose
-//! length is exactly `rows * cols`**. `Mat.scala` calls it from four places (`sum`,
-//! `mean`, `std`, `variance`) and every one of them is guarded that way. A strided view
-//! is summed **sequentially** instead — not by a degraded fallback, but through the same
-//! inline stride equation `tdata(offset + r * rs + c * cs)` that `apply(r, c)` uses
-//! everywhere else. The difference between the two is association ORDER, not quality:
-//! chunked-and-unrolled versus left-to-right. Materialising views in the port would
-//! silently pick the chunked order where Scala picks the sequential one.
+//! length is exactly `rows * cols`**, and `Mat.scala` guards its one caller,
+//! `sumParallel`, that way. A strided view is read through the same inline stride
+//! equation `tdata(offset + r * rs + c * cs)` that `apply(r, c)` uses everywhere else.
+//! Materialising views in the port would silently pick the contiguous order where Scala
+//! picks the strided one. `sum`, `mean`, `std` and `variance` are `np`'s on the elements
+//! in memory order, so a matrix and its transpose agree.
 //!
 //! Most of the family spells that guard as the shared `fastD` predicate — contiguous,
 //! offset 0, backing array is exactly this matrix's data — which [`MatD::fast_d`]
-//! mirrors. `sum` is the exception and writes the test out itself, in three branches
-//! rather than two: `sumD`; a stride-indexed loop over the raw array when the view is
-//! contiguous at offset 0 but shares a longer parent buffer; and the general
-//! `Numeric`-dispatched loop, which reads through that same stride equation. The
-//! middle branch holds `offset == 0`, so
-//! `data(i * rs + j * cs)` is exactly `at(i, j)` — which is why [`MatD::sum`] collapses
-//! the two loops into one without changing a single bit. Note also that
-//! `min`/`max`/`argmin`/`argmax`/`cummax`/`cummin` have no fast path at all on either
-//! side: one stride-aware scan, whatever the layout.
+//! mirrors. `min`/`max`/`argmin`/`argmax`/`cummax`/`cummin` give one stride-aware
+//! scan's answer, whatever the layout.
 //!
 //! The same reasoning explains the odd-looking [`MatD::is_weird_layout`] check: Scala's
 //! `Internal.create` *materialises* a fragmented view into a contiguous copy, which
 //! flips that view back onto the fast path. Whether a given `slice` is fragmented
 //! depends on the parent's aspect ratio, so the same logical slice of a 3×5 and of a 5×3
-//! sums by two different algorithms. That is reproduced here rather than tidied up.
+//! takes two different `sumParallel` orders. That is reproduced here rather than tidied up.
 //!
 //! Buffers are shared through an `Arc<Vec<f64>>` so a view stays O(1), as it is in Scala.
 //! Nothing mutates a matrix in place yet; when the `update` family lands it will need an
@@ -56,10 +48,12 @@
 //! # Bit-exactness is the point
 //!
 //! Every reduction reproduces Scala's floating-point *association order*, not merely its
-//! mathematical value. Scala's `sumD` is not a naive fold, and a Rust `iter().sum()`
-//! lands on a different last ulp, which would silently break any byte-identical demo
-//! pair built on it. Three details carry that:
+//! mathematical value. Neither NumPy's pairwise sum nor Scala's `sumD` is a naive fold, and
+//! a Rust `iter().sum()` lands on a different last ulp, which would silently break any
+//! byte-identical demo pair built on it. Three details carry that:
 //!
+//! - [`MatD::sum`], `mean`, `std` and `variance` are [`crate::np`]'s `sum` and `var` on the
+//!   elements in memory order: NumPy's pairwise order.
 //! - [`sum_range`] accumulates into 8 unrolled accumulators and combines them as
 //!   `((s0+s1)+(s2+s3))+((s4+s5)+(s6+s7))`, then adds the tail elementwise.
 //! - [`sum_d`] splits arrays of at least [`PARALLEL_THRESHOLD`] into
@@ -68,12 +62,10 @@
 //!   count is a pure function of length — Scala pinned `MaxSumChunks` to a constant for
 //!   exactly this reason, so the answer does not depend on core count, container CPU
 //!   limits or `-XX:ActiveProcessorCount`. Both constants must stay in lockstep with
-//!   `Mat.scala`; changing either moves the low-order bits of every large sum.
-//! - [`MatD::abs`] tests `x < 0.0` rather than calling `f64::abs`, because Scala's
-//!   `abs` is `if x < zero then -x else x` — which leaves `-0.0` as `-0.0`, where
-//!   `f64::abs(-0.0)` returns `+0.0`.
+//!   `Mat.scala`; changing either moves the low-order bits of every large
+//!   [`MatD::sumParallel`].
 //!
-//! [`MatD::power`] likewise multiplies repeatedly from `1.0` rather than calling
+//! [`MatD::power`] multiplies repeatedly from `1.0` rather than calling
 //! `powi`, mirroring the Scala loop exactly.
 
 #![allow(
@@ -97,6 +89,7 @@ use std::sync::Arc;
 use rayon::prelude::*;
 
 use crate::NumPyRng;
+use crate::np;
 
 /// Fork/join overhead dominates below this size; sum sequentially. Mirrors
 /// `Mat.ParallelThreshold`.
@@ -176,54 +169,6 @@ fn sum_range(a: &[f64], from: usize, until: usize) -> f64 {
     while i < until {
         s += a[i];
         i += 1;
-    }
-    s
-}
-
-/// [`sum_d`]'s exact arithmetic over the elements `f(0)..f(n - 1)`, serially and without storing
-/// them: the same chunks, the same 8-way accumulators and combine tree, the partials folded in
-/// index order. For a caller already running across cores, which would pay `sum_d`'s parallel
-/// split on every call, and for a sum of a function of the elements, which would otherwise need
-/// them written out first.
-#[cfg(any(feature = "market-sim", test))]
-pub(crate) fn sum_d_serial_by(n: usize, f: impl Fn(usize) -> f64) -> f64 {
-    let range = |from: usize, until: usize| -> f64 {
-        let (mut s0, mut s1, mut s2, mut s3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let (mut s4, mut s5, mut s6, mut s7) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let mut i = from;
-        let limit = until.saturating_sub(7);
-        while i < limit {
-            s0 += f(i);
-            s1 += f(i + 1);
-            s2 += f(i + 2);
-            s3 += f(i + 3);
-            s4 += f(i + 4);
-            s5 += f(i + 5);
-            s6 += f(i + 6);
-            s7 += f(i + 7);
-            i += 8;
-        }
-        let mut s = ((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7));
-        while i < until {
-            s += f(i);
-            i += 1;
-        }
-        s
-    };
-    if n < PARALLEL_THRESHOLD {
-        return range(0, n);
-    }
-    let chunks = MAX_SUM_CHUNKS.min((n / PARALLEL_THRESHOLD).max(1));
-    let step = n.div_ceil(chunks);
-    let mut s = 0.0f64;
-    for c in 0..chunks {
-        let from = c * step;
-        let until = (from + step).min(n);
-        s += if from < until {
-            range(from, until)
-        } else {
-            0.0
-        };
     }
     s
 }
@@ -1121,12 +1066,10 @@ fn normalize_range(r: &Range<i64>, extent: usize) -> (i64, i64) {
 // ── Elementwise operations ──────────────────────────────────────────────────────
 
 impl MatD {
-    /// Elementwise absolute value — Scala's `abs`.
-    ///
-    /// Tests `x < 0.0` rather than calling `f64::abs`, so `-0.0` survives as `-0.0`
-    /// exactly as it does in Scala. `f64::abs(-0.0)` would return `+0.0`.
+    /// Elementwise absolute value — Scala's `abs`, `math.abs` on each element: `-0.0` becomes
+    /// `+0.0`, as in NumPy.
     pub fn abs(&self) -> Self {
-        self.map_elems(|x| if x < 0.0 { -x } else { x })
+        self.map_elems(f64::abs)
     }
 
     /// Elementwise integer power — Scala's `power(n: Int)`.
@@ -1216,7 +1159,7 @@ impl MatD {
         // The JVM hands out array storage from an already-zeroed heap region and writes
         // by index with no per-element bookkeeping; Rust pays either a memset or a
         // capacity check. Closing the rest needs `spare_capacity_mut` + `set_len`, and
-        // this crate keeps `unsafe` for FFI only.
+        // this crate keeps `unsafe` for FFI and CPU-feature calls.
         let n = self.size();
         let mut out: Vec<f64> = Vec::with_capacity(n);
         if self.fast_d() {
@@ -1324,24 +1267,121 @@ impl MatD {
 
 // ── Whole-matrix reductions ─────────────────────────────────────────────────────
 
+/// A view's values `a[off + r * outer + c * inner]` in memory order, `c` innermost over strips
+/// of `n_inner`: the one walker of a view's strides.
+struct Strips<'a> {
+    a: &'a [f64],
+    off: usize,
+    outer: usize,
+    inner: usize,
+    n_inner: usize,
+}
+
+impl Strips<'_> {
+    /// The values from number `from` copied into `into` — Scala's `gatherD`.
+    fn gather(&self, from: usize, into: &mut [f64]) {
+        let mut c = from % self.n_inner;
+        let mut base = self.off + from / self.n_inner * self.outer;
+        if self.inner == 1 {
+            let mut k = 0;
+            while k < into.len() {
+                let piece = (self.n_inner - c).min(into.len() - k);
+                into[k..k + piece].copy_from_slice(&self.a[base + c..base + c + piece]);
+                (k, c, base) = (k + piece, 0, base + self.outer);
+            }
+        } else {
+            for slot in into {
+                *slot = self.a[base + c * self.inner];
+                c += 1;
+                if c == self.n_inner {
+                    (c, base) = (0, base + self.outer);
+                }
+            }
+        }
+    }
+
+    /// `np.sum` of the first `n` values of contiguous strips, read in place in the pieces of
+    /// [`np::sum_pieces`] — Scala's `sumStripsD`.
+    fn sum_strips(&self, n: usize) -> f64 {
+        let piece = np::reduce_piece(n, self.n_inner);
+        let mut total = 0.0;
+        for start in (0..n).step_by(piece) {
+            total += np::pairwise_split(0, piece.min(n - start), &|lo, hi| {
+                let (first, len) = (start + lo, hi - lo);
+                let c = first % self.n_inner;
+                let at = self.off + first / self.n_inner * self.outer + c;
+                if c + len <= self.n_inner {
+                    np::sum_block(&self.a[at..at + len])
+                } else {
+                    let mut edge = [0.0; 128];
+                    self.gather(first, &mut edge[..len]);
+                    np::sum_block(&edge[..len])
+                }
+            });
+        }
+        total
+    }
+}
+
 impl MatD {
-    /// Sum of every element — Scala's `sum`.
-    ///
-    /// On a contiguous matrix at offset 0 whose buffer is exactly `rows * cols` long,
-    /// this is `sumD`: 8 unrolled accumulators, chunked above [`PARALLEL_THRESHOLD`].
-    /// Anything else is a plain sequential row-major fold — a **different** association
-    /// order and a different last ulp. Which one a matrix gets is a property of its
-    /// layout, so `m.sum()` and `m.T().sum()` are not required to agree, in either
-    /// language.
-    ///
-    /// Scala writes this as three branches, not two, and does not route it through
-    /// `fastD`: `sumD`; a stride-indexed loop over the raw array for a contiguous view
-    /// at offset 0 that shares a longer parent buffer; and the general
-    /// `Numeric`-dispatched loop, which reads through that same stride equation rather
-    /// than degrading to anything else. The middle branch holds `offset == 0`, which makes
-    /// `data(i * rs + j * cs)` identical to `at(i, j)` — so the two loops are the same
-    /// arithmetic in the same order, and collapsing them here changes no bit.
+    /// NumPy's sum — Scala's `sum`: the elements in memory order, added in NumPy's pairwise
+    /// order, so a matrix and its transpose give the same sum. Bit for bit NumPy's on a
+    /// matrix, a transpose, a row or column range and any view of up to 8192 elements; NumPy
+    /// adds a larger view that skips elements in pieces of its buffer.
+    /// [`MatD::sumParallel`] is the faster chunked sum and [`MatD::sumSequential`] the plain
+    /// loop in row order; the three can differ in the last places.
     pub fn sum(&self) -> f64 {
+        self.numpy_reduce(false)
+    }
+
+    /// `np::sum` (or `np::var`, with `variance`) in memory order, the order NumPy's reductions
+    /// read a matrix in: the axis with the smaller stride innermost, so a matrix and its
+    /// transpose give the same result — Scala's `numpyReduceD`. A layout whose elements are one
+    /// run of the buffer goes to the slice kernels.
+    fn numpy_reduce(&self, variance: bool) -> f64 {
+        // A length-1 axis is dropped: a vector is one strip, whatever its stride.
+        let (outer, inner, n_outer, n_inner) = if self.rows == 1 {
+            (0, self.cs, 1, self.cols)
+        } else if self.cols == 1 {
+            (0, self.rs, 1, self.rows)
+        } else if self.cs <= self.rs {
+            (self.rs, self.cs, self.rows, self.cols)
+        } else {
+            (self.cs, self.rs, self.cols, self.rows)
+        };
+        let n = n_outer * n_inner;
+        let one_run = (n_inner == 1 || inner == 1) && (n_outer == 1 || outer == n_inner);
+        if one_run {
+            let run = &self.data[self.offset..self.offset + n];
+            return if variance { np::var(run) } else { np::sum(run) };
+        }
+        let strips = Strips {
+            a: &self.data,
+            off: self.offset,
+            outer,
+            inner,
+            n_inner,
+        };
+        let fill = |from: usize, into: &mut [f64]| strips.gather(from, into);
+        if variance {
+            np::var_pieces(n, n_inner, fill)
+        } else if inner == 1 {
+            strips.sum_strips(n)
+        } else {
+            np::sum_pieces(n, n_inner, fill)
+        }
+    }
+
+    /// The sum added in eight interleaved totals and, for a large matrix, in chunks across
+    /// cores — Scala's `sumParallel`: the fastest of the three sums, the same on every machine.
+    ///
+    /// On a contiguous matrix at offset 0 whose buffer is exactly `rows * cols` long, this is
+    /// `sumD`: 8 unrolled accumulators, chunked above [`PARALLEL_THRESHOLD`]. Any other layout
+    /// takes the same tree over its row-major sequence (`strided_sum`), so
+    /// `m.sumParallel()` and `m.T().sumParallel()` are not required to agree, in either
+    /// language.
+    #[must_use]
+    pub fn sumParallel(&self) -> f64 {
         if self.fast_d() {
             sum_d(&self.data)
         } else {
@@ -1426,8 +1466,8 @@ impl MatD {
 
     /// The sum as one running total over the elements in row order, from `0.0`, whatever the
     /// layout: what a plain loop over the same elements gives — Scala's `sumSequential`.
-    /// [`MatD::sum`] adds in eight interleaved totals and in chunks across cores, and
-    /// [`crate::np::sum`] in NumPy's pairwise order; the three can differ in the last places.
+    /// [`MatD::sum`] adds in NumPy's pairwise order and [`MatD::sumParallel`] in eight
+    /// interleaved totals, in chunks across cores; the three can differ in the last places.
     #[must_use]
     pub fn sumSequential(&self) -> f64 {
         if self.fast_d() {
@@ -1442,32 +1482,17 @@ impl MatD {
         total
     }
 
-    /// Arithmetic mean — Scala's `mean`: the matrix sum over the element count, one
-    /// division. Inherits [`MatD::sum`]'s layout-dependent association order.
+    /// Arithmetic mean — Scala's `mean`: [`MatD::sum`] over the element count, one division.
     ///
-    /// Returns `0.0` for an empty matrix, matching Scala's `frac.zero` branch.
+    /// NaN for an empty matrix, as NumPy's.
     pub fn mean(&self) -> f64 {
-        if self.isEmpty() {
-            return 0.0;
-        }
         self.sum() / self.size() as f64
     }
 
-    /// Population variance (NumPy's `ddof=0`) — Scala's `variance`.
-    ///
-    /// The mean is taken by [`MatD::sum`] (so it follows the layout), and the squared
-    /// deviations by a plain fold in both branches.
+    /// Population variance (NumPy's `ddof=0`) — Scala's `variance`: [`crate::np::var`] of the
+    /// elements in memory order, bit for bit, whatever the layout.
     pub fn variance(&self) -> f64 {
-        let n = self.size() as f64;
-        let mu = self.sum() / n;
-        let mut sum_sq = 0.0f64;
-        for i in 0..self.rows {
-            for j in 0..self.cols {
-                let d = self.at(i, j) - mu;
-                sum_sq += d * d;
-            }
-        }
-        sum_sq / n
+        self.numpy_reduce(true)
     }
 
     /// Population standard deviation — Scala's `std`, i.e. `sqrt(variance)`.
@@ -1728,24 +1753,36 @@ mod tests {
             .collect()
     }
 
-    /// The serial sum by element function is `sum_d` to the bit, below the parallel threshold, at
-    /// it, at every chunk count and on the remainders.
+    /// The sum by element function is `np::sum` to the bit, in one block and split; and it is
+    /// `MatD::sum`, whatever the layout.
     #[test]
-    fn the_serial_sum_by_function_is_sum_d() {
-        for n in [
-            0usize, 1, 7, 8, 9, 100, 4095, 4096, 4097, 9000, 25_200, 70_001, 300_000,
-        ] {
+    fn the_sum_by_function_is_np_sum() {
+        for n in [0usize, 1, 7, 8, 9, 100, 128, 129, 4097, 70_001, 300_000] {
             let a = probe(n);
-            let serial = sum_d_serial_by(n, |i| a[i]);
-            assert_eq!(serial.to_bits(), sum_d(&a).to_bits(), "{n} elements");
+            let want = np::sum(&a);
+            assert_eq!(np::sum_by(n, |i| a[i]).to_bits(), want.to_bits(), "{n}");
+            assert_eq!(MatD::apply(&a).sum().to_bits(), want.to_bits(), "{n}");
             let sq: Vec<f64> = a.iter().map(|x| x * x).collect();
-            let by = sum_d_serial_by(n, |i| a[i] * a[i]);
-            assert_eq!(by.to_bits(), sum_d(&sq).to_bits(), "{n} squares");
+            let by = np::sum_by(n, |i| a[i] * a[i]);
+            assert_eq!(by.to_bits(), np::sum(&sq).to_bits(), "{n} squares");
         }
+        let m = MatD::create(probe(8192), 64, 128);
+        assert_eq!(
+            m.T().sum().to_bits(),
+            m.sum().to_bits(),
+            "a transpose sums as its matrix"
+        );
+        let part = m.slice(1..64, 1..128);
+        assert_eq!(part.sum().to_bits(), np::sum(&part.flatten()).to_bits());
+        assert_eq!(
+            part.T().sum().to_bits(),
+            part.sum().to_bits(),
+            "a view's transpose too"
+        );
     }
 
     #[test]
-    fn sum_matches_the_unrolled_tree_below_threshold() {
+    fn sum_parallel_matches_the_unrolled_tree_below_threshold() {
         let a = probe(100);
         // Independent restatement of the combine tree, not a copy of sum_range.
         let mut acc = [0.0f64; 8];
@@ -1762,7 +1799,7 @@ mod tests {
             want += a[i];
             i += 1;
         }
-        assert_eq!(MatD::apply(&a).sum().to_bits(), want.to_bits());
+        assert_eq!(MatD::apply(&a).sumParallel().to_bits(), want.to_bits());
     }
 
     #[test]
@@ -1795,12 +1832,13 @@ mod tests {
     }
 
     #[test]
-    fn abs_preserves_negative_zero_like_scala() {
+    fn abs_is_math_abs_like_scala() {
         let m = MatD::apply(&[-0.0, -1.5, 2.5]);
         let got = m.abs().toArray();
-        assert!(
-            got[0].is_sign_negative(),
-            "-0.0 must survive as -0.0, not become +0.0"
+        assert_eq!(
+            got[0].to_bits(),
+            0,
+            "-0.0 becomes +0.0, as math.abs and NumPy"
         );
         assert_eq!(got[1], 1.5);
         assert_eq!(got[2], 2.5);
@@ -1852,8 +1890,8 @@ mod tests {
     fn mean_is_sum_over_count() {
         let a = probe(10_000);
         let m = MatD::apply(&a);
-        assert_eq!(m.mean().to_bits(), (sum_d(&a) / 10_000.0).to_bits());
-        assert_eq!(MatD::zeros(0, 0).mean(), 0.0);
+        assert_eq!(m.mean().to_bits(), (np::sum(&a) / 10_000.0).to_bits());
+        assert!(MatD::zeros(0, 0).mean().is_nan());
     }
 
     #[test]
@@ -1878,8 +1916,8 @@ mod tests {
         let m = MatD::create(a, 64, 128);
         assert!(m.fast_d() && !m.transpose().fast_d());
         assert_ne!(
-            m.sum().to_bits(),
-            m.transpose().sum().to_bits(),
+            m.sumParallel().to_bits(),
+            m.transpose().sumParallel().to_bits(),
             "chunked sumD and the strided fold happened to agree; the fixture needs a \
              corpus that distinguishes them"
         );

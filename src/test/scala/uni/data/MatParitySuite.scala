@@ -229,9 +229,9 @@ class MatParitySuite extends munit.FunSuite:
     // that materialized every view, so assert that they do not.
     val m = uni.apps.MatParityGen.mat2d(uni.apps.MatParityGen.corpus(120000), 300, 400)
     assertNotEquals(
-      bits(m.sum),
-      bits(m.T.sum),
-      "a transposed view sums identically here; the tsum rows pin nothing",
+      bits(m.sumParallel),
+      bits(m.T.sumParallel),
+      "a transposed view sums identically here; the tparsum rows pin nothing",
     )
     // The reverse of what this asserted before 0.17.0, deliberately. `m.std(0)` and
     // `m.T.std(1)` reduce the SAME lanes — row k of the transpose is column k of the

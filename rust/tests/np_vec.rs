@@ -1,7 +1,8 @@
 //! NumPy's functions as methods of `MatD`, `CVecD` and `RVecD` (`uni::udata::npvecops`), NumPy's
-//! `out=` forms in `uni::np`, and `sumSequential`: each against the plain function or loop it
-//! stands for, bit for bit. The Scala twins are `NpVecSuite`, `NpSuite`'s "a result written into
-//! the caller's array" and `MatFastOrderSuite`'s "the sequential sum".
+//! `out=` forms in `uni::np`, `sumSequential`, and a view's sum and variance in NumPy's buffered
+//! pieces: each against the plain function or loop it stands for, bit for bit. The Scala twins
+//! are `NpVecSuite`, `NpSuite`'s "a result written into the caller's array" and
+//! `MatFastOrderSuite`'s "the sequential sum".
 
 #![allow(
     clippy::cast_precision_loss,
@@ -262,6 +263,52 @@ fn a_matrix_keeps_its_shape_and_a_view_reads_as_its_own_elements() {
     let before = (bits(&m.toArray()), bits(&turned.toArray()));
     let _derived = (m.square(), m.log1p(), m.expm1(), turned.square());
     assert_eq!((bits(&m.toArray()), bits(&turned.toArray())), before);
+}
+
+/// The values NumPy's iterator hands a reduction at a time over `n` values in strips of `strip`
+/// that do not join: whole strips up to its buffer of 8192, or one strip over half of it.
+fn numpy_piece(n: usize, strip: usize) -> usize {
+    if strip > 4096 {
+        strip
+    } else if n <= 8192 {
+        n
+    } else {
+        strip * (8192 / strip)
+    }
+}
+
+#[test]
+fn a_views_sum_and_variance_are_nps_over_numpys_pieces_of_its_elements() {
+    let mut rng = NumPyRng::new(20_261_211);
+    let mut draw =
+        |n: usize| -> Vec<f64> { (0..n).map(|i| rng.randn() * (i % 7) as f64).collect() };
+    let row = draw(150);
+    let spread: Vec<f64> = row.iter().flat_map(|&v| [v; 100]).collect();
+    let mut views = vec![(MatD::create(row, 1, 150).broadcastTo(100, 150), spread, 100)];
+    for (r, c) in [(300, 37), (9000, 3), (200, 150), (70, 69)] {
+        let m = MatD::create(draw(r * c), r, c);
+        let part = m.slice(1..r as i64, 1..c as i64);
+        views.push((part.clone(), part.toArray(), c - 1));
+        let column = m.slice(0..r as i64, 1..2);
+        views.push((column.clone(), column.toArray(), r));
+    }
+    for (view, order, strip) in views {
+        let n = order.len();
+        assert!(!view.isContiguous(), "{n} in strips of {strip} is a view");
+        let pieces = order.chunks(numpy_piece(n, strip).max(1));
+        let sum = pieces.fold(0.0, |total, piece| total + np::sum(piece));
+        let centre = sum / n as f64;
+        let squares: Vec<f64> = order.iter().map(|x| (x - centre) * (x - centre)).collect();
+        let var = np::sum(&squares) / n as f64;
+        for v in [view.clone(), view.T()] {
+            assert_eq!(one(v.sum()), one(sum), "sum of {n} in strips of {strip}");
+            assert_eq!(
+                one(v.variance()),
+                one(var),
+                "var of {n} in strips of {strip}"
+            );
+        }
+    }
 }
 
 #[test]

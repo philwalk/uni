@@ -8011,9 +8011,8 @@ object MarketSim:
 
   /** mean(z^4) / mean(z^2)^2 for z = r - mean(r) -- written as the formula it implements. */
   def kurtosis(r: Array[Double]): Double =
-    // ON MatD, NOT A LOOP, here and in `pearson` and `autocorrsAbs`.  MatD folds a contiguous array
-    // in eight lanes and up to sixteen parallel chunks, and its `abs` keeps -0.0 where `math.abs`
-    // does not, so a loop that looks equivalent moves the last bit and the twins stop agreeing.
+    // ON MatD, NOT A LOOP, here and in `pearson` and `autocorrsAbs`.  MatD sums in NumPy's pairwise
+    // order, so a loop that looks equivalent moves the last bit and the twins stop agreeing.
     // Only the duplicate work went: `MatD(r)` copies `r`, and this used to make that copy twice.
     val m  = MatD(r)
     val z  = m - m.mean

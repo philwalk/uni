@@ -1,7 +1,8 @@
 #!/usr/bin/env -S python3
 """
 NumPy half of the `np` benchmark rows: the NumPy / SciPy / pandas call that each function of
-`uni.data.np` (Scala) and `uni::np` (Rust) stands for, timed on the same inputs.
+`uni.data.np` (Scala) and `uni::np` (Rust) stands for, timed on the same inputs, and the `mat.`
+rows: `Mat`'s sum and std on a matrix, its transpose and its row- and column-range slices.
 
 Counterpart to `uni.apps.NpBench` and `rust/src/bin/bench_np.rs`; `uni.apps.NpBench` joins the
 three on the row label and reports every row where uni is slower than this column.
@@ -11,7 +12,8 @@ three on the row label and reports every row where uni is slower than this colum
 
 Each function is timed at two sizes: `/1k` (1,000 elements, the minimum over BATCHES batches of
 CALLS calls, divided by CALLS) and `/1m` (1,000,000 elements, the minimum over ITERS single
-calls). Inputs, sizes and counts must match the other two halves.
+calls). The `mat.` rows reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`, holding the
+first elements of `x`. Inputs, sizes and counts must match the other two halves.
 
 Deps: numpy, scipy; pandas for the expanding and rolling rows (skipped without it).
 """
@@ -51,7 +53,8 @@ def bench(label, fn, small):
 
 
 def rows(n):
-    """The rows for one size, on inputs the other two halves draw the same way."""
+    """The rows for one size, on inputs the other two halves draw the same way, each keyed by its
+    label without the size."""
     rng = np.random.default_rng(42)
     x = rng.standard_normal(n)
     y = rng.standard_normal(n)
@@ -121,7 +124,29 @@ def rows(n):
         window = min(480, n)
         out["expanding_median"] = lambda: series.expanding(1).median().to_numpy()
         out["rolling_median"] = lambda: series.rolling(window, min_periods=window // 2).median().to_numpy()
-    return out
+    return {f"np.{name}": fn for name, fn in out.items()} | mat_rows(x, n)
+
+
+def mat_shape(n):
+    """Rows and columns of the matrix the `mat.` rows reduce at each size."""
+    return (30, 33) if n == SMALL else (1000, 1000)
+
+
+def mat_rows(x, n):
+    """`Mat`'s reductions as NumPy computes them on a matrix holding the first elements of `x` and
+    on views of it, each view built once, outside the timed call."""
+    r, c = mat_shape(n)
+    a = x[: r * c].reshape(r, c)
+    t, rows1, cols1 = a.T, a[1:], a[:, 1:]
+    return {
+        "mat.sum": lambda: a.sum(),
+        "mat.T.sum": lambda: t.sum(),
+        "mat.rows1.sum": lambda: rows1.sum(),
+        "mat.cols1.sum": lambda: cols1.sum(),
+        "mat.std": lambda: a.std(),
+        "mat.T.std": lambda: t.std(),
+        "mat.cols1.std": lambda: cols1.std(),
+    }
 
 
 def max_drawdown(steps):
@@ -136,5 +161,5 @@ if __name__ == "__main__":
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     for n, tag in ((SMALL, "1k"), (LARGE, "1m")):
         for name, fn in rows(n).items():
-            if only in f"np.{name}/{tag}":
-                bench(f"np.{name}/{tag}", fn, n == SMALL)
+            if only in f"{name}/{tag}":
+                bench(f"{name}/{tag}", fn, n == SMALL)

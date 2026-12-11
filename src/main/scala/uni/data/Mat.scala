@@ -412,6 +412,79 @@ object Mat {
    *  row/col view (e.g. `Xn(t, ::)`) no longer falls back to the boxed binOp path. */
   private[data] inline def fastDL[T](@annotation.unused m: Mat[T])(using ct: ClassTag[T]): Boolean =
     ct.runtimeClass == classOf[Double]
+
+  /**
+   * `count` values numbered from `from` in the sequence `a(off + r * outer + c * inner)`, `c` innermost over `nInner`,
+   * copied to the front of `into`: whole row pieces at once when a row is contiguous, else by a cursor, so no index
+   * is divided.
+   */
+  private def gatherD(a: Array[Double], off: Int, outer: Int, inner: Int, nInner: Int, from: Int, into: Array[Double], count: Int): Unit =
+    var c    = from % nInner
+    var base = off + (from / nInner) * outer
+    var k    = 0
+    if inner == 1 then
+      while k < count do
+        val piece = math.min(nInner - c, count - k)
+        System.arraycopy(a, base + c, into, k, piece)
+        k += piece
+        c = 0
+        base += outer
+    else
+      while k < count do
+        into(k) = a(base + c * inner)
+        k += 1
+        c += 1
+        if c == nInner then
+          c = 0
+          base += outer
+
+  /**
+   * `np.sum` of `n` values in contiguous strips of `nInner`, `outer` apart from `off`, that do not join into one run:
+   * [[np.sumPieces]]' pieces and order with no piece copied, a block of the pairwise sum read where it lies and
+   * only one that crosses strips copied out.
+   */
+  private def sumStripsD(a: Array[Double], off: Int, outer: Int, nInner: Int, n: Int): Double =
+    val piece = np.reducePiece(n, nInner)
+    val edge  = new Array[Double](128)
+    var total = 0.0
+    var from  = 0
+    while from < n do
+      val start = from
+      val count = math.min(piece, n - from)
+      total += np.pairwiseSplit(0, count): (lo, hi) =>
+        val first = start + lo
+        val c     = first % nInner
+        val at    = off + (first / nInner) * outer + c
+        if c + (hi - lo) <= nInner then np.sumBlock(a, at, at + hi - lo)
+        else
+          gatherD(a, off, outer, 1, nInner, first, edge, hi - lo)
+          np.sumBlock(edge, 0, hi - lo)
+      from += count
+    total
+
+  /**
+   * `np.sum` (or `np.var`, with `variance`) of a `Mat[Double]` as NumPy's iterator reads an array laid out this
+   * way, read in place through the strides: a length-1 axis is dropped, the axis with the smaller stride is
+   * innermost (so a matrix and its transpose give the same result), and a layout whose elements are one run of the
+   * backing array goes to the array kernels. Valid when `fastDL(m)` holds.
+   */
+  private def numpyReduceD[T: ClassTag](m: Mat[T], variance: Boolean): Double =
+    val a        = m.tdata.asInstanceOf[Array[Double]]
+    val single   = m.rows == 1 || m.cols == 1
+    val rowsLast = if single then m.rows == 1 else math.abs(m.cs) <= math.abs(m.rs)
+    val outer    = if single then 0 else if rowsLast then m.rs else m.cs
+    val inner    = if rowsLast then m.cs else m.rs
+    val nOuter   = if single then 1 else if rowsLast then m.rows else m.cols
+    val nInner   = if rowsLast then m.cols else m.rows
+    val n        = nOuter * nInner
+    val oneRun   = (nInner == 1 || inner == 1) && (nOuter == 1 || outer == nInner)
+    if oneRun then
+      if variance then np.varRange(a, m.offset, m.offset + n) else np.sumRange(a, m.offset, m.offset + n)
+    else
+      val fill = (from: Int, into: Array[Double], count: Int) => gatherD(a, m.offset, outer, inner, nInner, from, into, count)
+      if variance then np.varPieces(n, nInner)(fill)
+      else if inner == 1 then sumStripsD(a, m.offset, outer, nInner, n)
+      else np.sumPieces(n, nInner)(fill)
   private inline def fastD2L[T](m: Mat[T], other: Mat[T])(using ct: ClassTag[T]): Boolean =
     fastDL(m) && other.isContiguous && other.offset == 0
 
@@ -894,29 +967,10 @@ object Mat {
   /** `Ordering.Double.TotalOrdering.gt`, unboxed. */
   private inline def gtD(x: Double, y: Double): Boolean = java.lang.Double.compare(x, y) > 0
 
-  /** Population variance of a Mat[Double] of ANY layout, unboxed — the shared body of
-   *  `variance` and `std`.
-   *
-   *  The mean is taken from `sum`, so it inherits that method's per-layout association
-   *  order (chunked `sumD` when contiguous at offset 0, a sequential row-major fold
-   *  otherwise). The squared deviations are a plain row-major fold in every case, which
-   *  is what both of the previous branches did. Only valid when `fastDL(m)` holds. */
+  /** Population variance of a Mat[Double] of any layout, the shared body of `variance` and `std`: `np.var` of the
+   *  elements in memory order. Only valid when `fastDL(m)` holds. */
   private def varianceD[T](m: Mat[T])(using Numeric[T], ClassTag[T]): Double =
-    val a   = m.tdata.asInstanceOf[Array[Double]]
-    val n   = m.rows * m.cols
-    val mu  = m.sum.asInstanceOf[Double] / n
-    val off = m.offset; val rs = m.rs; val cs = m.cs
-    var sumSq = 0.0
-    var i = 0
-    while i < m.rows do
-      val base = off + i * rs
-      var j = 0
-      while j < m.cols do
-        val d = a(base + j * cs) - mu
-        sumSq += d * d
-        j += 1
-      i += 1
-    sumSq / n
+    numpyReduceD(m, variance = true)
 
   /** Unboxed running extremum along `axis` for a Mat[Double] of any layout — the shared
    *  body of `cummax`/`cummin`, which differ only in the comparison.
@@ -2218,7 +2272,13 @@ object Mat {
       if (m.rows == 0 || m.cols == 0) throw new UnsupportedOperationException("empty matrix")
       // Unboxed scan for Mat[Double] of ANY layout. Same row-major order, same strict
       // comparison, same Double.compare semantics -- only the boxing is gone.
-      if fastDOrd(m, ord) then return scanValueD(m, ltD).asInstanceOf[T]
+      if fastDOrd(m, ord) then
+        // np's fold where it gives this ordering's answer: not for a NaN (largest here, so never the least) and
+        // not for a zero (-0.0 is below 0.0 here)
+        if fastD(m) then
+          val least = np.min(m.tdata.asInstanceOf[Array[Double]])
+          if least == least && least != 0.0 then return least.asInstanceOf[T]
+        return scanValueD(m, ltD).asInstanceOf[T]
       var minValue = m(0, 0)
       var r = 0
       while (r < m.rows) {
@@ -2235,7 +2295,12 @@ object Mat {
 
     def max(using ord: Ordering[T]): T = {
       if (m.rows == 0 || m.cols == 0) throw new UnsupportedOperationException("empty matrix")
-      if fastDOrd(m, ord) then return scanValueD(m, gtD).asInstanceOf[T]
+      if fastDOrd(m, ord) then
+        // np's fold where it gives this ordering's answer: the first NaN if there is one, and not for a zero
+        if fastD(m) then
+          val greatest = np.max(m.tdata.asInstanceOf[Array[Double]])
+          if greatest != 0.0 then return greatest.asInstanceOf[T]
+        return scanValueD(m, gtD).asInstanceOf[T]
       var maxValue = m(0, 0)
       var r = 0
       while (r < m.rows) {
@@ -2250,7 +2315,30 @@ object Mat {
       maxValue
     }
 
+    /**
+     * NumPy's sum: the elements in memory order, added in NumPy's pairwise order, so a matrix and its transpose give
+     * the same sum. Bit for bit NumPy's on a matrix, a transpose, a row or column range and any view of up to 8192
+     * elements; NumPy adds a larger view that skips elements in pieces of its buffer. [[sumParallel]] is the faster
+     * chunked sum and [[sumSequential]] the plain loop in row order; the three can differ in the last places.
+     */
     def sum(using num: Numeric[T]): T =
+      if fastDL(m) then numpyReduceD(m, variance = false).asInstanceOf[T]
+      else
+        var total = num.zero
+        var i = 0
+        while i < m.rows do
+          var j = 0
+          while j < m.cols do
+            total = num.plus(total, m(i, j))
+            j += 1
+          i += 1
+        total
+
+    /**
+     * The sum added in eight interleaved totals and, for a large matrix, in chunks across cores: the fastest of the
+     * three sums, the same on every machine, and what `sum` returned before 0.26.1.
+     */
+    def sumParallel(using num: Numeric[T]): T =
       if fastDL(m) then
         // Any Mat[Double], whatever its layout. Two orders live here and the choice
         // between them is load-bearing:
@@ -2282,9 +2370,8 @@ object Mat {
 
     /**
      * The sum as a plain loop over the elements in row order, one running total: what `array.sum` or a `for` loop
-     * over the same elements gives, whatever the layout. [[sum]] adds a contiguous matrix in eight interleaved
-     * totals and in chunks across cores, and [[np.sum]] in NumPy's pairwise order; the three can differ in the last
-     * places.
+     * over the same elements gives, whatever the layout. [[sum]] adds in NumPy's pairwise order and [[sumParallel]]
+     * in eight interleaved totals, in chunks across cores; the three can differ in the last places.
      */
     def sumSequential(using num: Numeric[T]): T =
       if fastDL(m) then
@@ -3502,14 +3589,14 @@ object Mat {
         Mat.create(result, m.rows, 1)
     }
 
+    /** The mean of all elements. Of an empty matrix: NaN for `Double` and `Float`, as NumPy's, and zero otherwise. */
     def mean(using frac: Fractional[T]): T =
-      if m.rows == 0 || m.cols == 0 then frac.zero
-      else if fastDL(m) then
-        // For Double this is exactly `sum / n` whatever the layout, so delegating to
-        // `sum` inherits its unboxed strided read without moving a bit: the contiguous
-        // case divides sumD's result (as it always did) and every other layout divides
-        // the same sequential row-major fold the boxed branch below produced.
+      if fastDL(m) then
         (m.sum.asInstanceOf[Double] / (m.rows * m.cols)).asInstanceOf[T]
+      else if m.rows == 0 || m.cols == 0 then
+        frac.zero match
+          case _: Float => Float.NaN.asInstanceOf[T]
+          case zero     => zero
       else
         var total = frac.zero
         var r = 0
@@ -3591,9 +3678,7 @@ object Mat {
     }
 
     def abs(using frac: Fractional[T]): Mat[T] =
-      // `if x < zero then -x else x`, not `math.abs`: that maps -0.0 to +0.0 where this
-      // leaves it alone, and the parity fixture pins the difference.
-      if fastDL(m) then mapD(m, x => if x < 0.0 then -x else x).asInstanceOf[Mat[T]]
+      if fastDL(m) then mapD(m, x => math.abs(x)).asInstanceOf[Mat[T]]
       else m.map((x: T) => if frac.lt(x, frac.zero) then frac.negate(x) else x)
 
     def sqrt(using elem: MatElem[T]): Mat[T] =
@@ -4740,8 +4825,6 @@ object Mat {
     /** NumPy: np.std(m) - population standard deviation of all elements */
     def std(using frac: Fractional[T], elem: MatElem[T]): T =
       if fastDL(m) then
-        // sqrt of the shared unboxed variance. `elem.sqrtT` is `math.sqrt` for Double,
-        // so this is the same arithmetic the boxed branch below performs.
         math.sqrt(varianceD(m)).asInstanceOf[T]
       else
         // Stride-aware accumulation: folding m.tdata would read the parent array of a view
@@ -4825,11 +4908,6 @@ object Mat {
     /** NumPy: np.var(m) - variance */
     def variance(using frac: Fractional[T]): T =
       if fastDL(m) then
-        // Any Double layout. The mean comes from `sum`, so it follows that method's
-        // per-layout association order; the squared deviations are a plain row-major
-        // fold in every case, exactly as both old branches did. Bit-identical to what
-        // the boxed path produced for views, and to the old fast path for contiguous
-        // data (where the stride equation degenerates to linear indexing).
         varianceD(m).asInstanceOf[T]
       else
         // Stride-aware accumulation: folding m.tdata would read the parent array of a view

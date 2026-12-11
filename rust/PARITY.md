@@ -22,7 +22,7 @@ that forwards to the camelCase method beside it (`value_counts` to `valueCounts`
 | `NumPyRNG` | `numpy_rng` | bit-identical `uniform`/`randn`/`next_*`; the NumPy-named draws `integers` (+`_n`), `normal` (+`_n`), `randn_n`, `shuffle`, `permutation`, `choice`, `coin`, `index`, `next_u32`, `spawn` and `with_key` (`withKey`), with the aliases `default_rng`, `random` (+`_n`) and `standard_normal` (+`_n`), pinned in both twins to NumPy's own output, `test-data/numpy-rng-parity/numpy-reference.txt` |
 | `uni.data.np` | `np`, `fdlibm` | NumPy's names on arrays / slices (`where` / `where_`, `searchsorted`, `roll`, `nan_to_num`, `add_reduceat`, `rankdata`, `interp`, `expanding_median`, `bisect`, `packbits`, `astype`, `compress`, `stack`, `fsum`, `quantiles`, `combinations`, `tobytes`, `save`/`savez`/`load` of uncompressed `.npy`/`.npz`, `nnls` to 1e-9, …): bit-identical across the twins and to NumPy / SciPy on `test-data/numpy-array-parity/numpy-reference.txt` (`py/gen_numpy_array_reference.py`); sums in NumPy's pairwise order; `log` `log1p` `exp` `expm1` are fdlibm's, `StrictMath` to the bit (`test-data/fdlibm-parity`), an ulp from NumPy's; `corrcoef` `spearmanr` through `Mat.corrcoef`. NumPy's `out=` (`np.abs(x, out)` and the same form of `square` `sqrt` `sign` `exp` `log` `log1p` `expm1` `clip` `maximum` `minimum`) is `abs_into(&x, &mut out)` …, and `abs_inplace(&mut x)` … for `out=x`, since a slice borrowed as an operand cannot also be the `&mut out` (`clip_inplace` `maximum_inplace` `minimum_inplace` as before). Scala's `np.maximum(a, b, b)` has no exact Rust spelling: `maximum_inplace(&mut b, &a)` swaps the operands, and the tie between the two zeros and the NaN kept go to the other operand. Rust only: the snake_case aliases on `MatD`, `MatD::take_along_axis` (Scala: `np.take_along_axis`) |
 | `uni.data.NpVecOps` (27 names) | `udata::npvecops` | the 27 names as methods of `MatD`, `CVecD` and `RVecD`, each `np`'s function on the elements in row order (a buffer that holds exactly them read in place, a view copied once), the result in the receiver's type and shape: `log1p` `expm1` `square` `nansum` `nanmean` `nanmax` `nanmin` `fsum` `fmean` `count_nonzero` `median_abs_deviation(scale)` `spearmanr` `interp` on any shape, `rankdata`/`rankdata_by` `rolling_median` `rolling_mad` `expanding_median` `expanding_mad` on a vector (another shape panics where Scala's `require` throws); on `CVecD`/`RVecD` alone `searchsorted(x, side)` (generic as `np::searchsorted` is: one value gives a `usize`, a slice a `Vec<usize>`), `nonzero` `argsort_desc` (positions as exact integers, as `argsort`'s), `take`/`delete` (indices the same way) and `compress(&MatBool)`, of `f64` elements, and `nan_to_num(nan, posinf, neginf)` `maximum_accumulate()` `minimum_accumulate()` in the vector's own type. On a matrix those three are `MatD`'s own: `nan_to_num(nan, posinf, neginf)` (`nanToNum`'s alias, the same bits) and `maximum_accumulate(axis)` / `minimum_accumulate(axis)`; the vector methods shadow them, so the axis forms are not reachable on a `CVecD`/`RVecD` through `Deref` (`v.asMat().maximum_accumulate(axis)` reaches them). No zero-argument `nan_to_num`: NumPy's defaults are `(0.0, f64::MAX, f64::MIN)`. `np`'s overloads for a matrix or vector (`np.rankdata(v)`, `np.take(v, indices)`, …) are spelled as the methods in Rust (`v.rankdata()`, `v.take(&indices)`); `np::` takes slices. `take`/`compress`/`delete` hold `f64` only: Rust has no `CVec<T>` |
-| `Mat[Double]` core — Tier 3 phases (a) + (b) | `udata::mat::MatD`, `udata::mataxis`, `udata::vecexts::{CVecD, RVecD}` | **the strided view model** (`transpose`/`T`, `slice`, `broadcastTo`, and the fragmented-layout materialisation `Internal.create` performs), broadcasting `+ - * /`, `Neg`, the `apply*` gather family, `reshape` `ravel` `matCopy` `copy` `item` `flatten`; reductions `sum` `mean` `min` `max` `argmin` `argmax` `std` `variance` `norm`, and `sumSequential` (one running total from `0.0` in row order, any layout; on `MatF` and `MatB` their `sum`'s fold); axis family `sumAxis` `meanAxis` `minAxis` `maxAxis` `stdAxis` `cumsumAxis` `cummax` `cummin` + `rowSums`/`colSums`/`rowMeans`/`colMeans`; elementwise `abs` `power` `exp` `log` `sqrt` `clip` `cumsum`. **Bit-identical except `exp`/`log`** (see below): `sumD`'s 8-way unrolled combine tree and its pinned 16-chunk decomposition are reproduced exactly, `abs` keeps `-0.0` where `f64::abs` would not, `power` is repeated multiplication rather than `powi`, `cumsum` returns `1×n` whatever the input shape — and, critically, **which summation algorithm a matrix gets is a function of its layout in both languages alike** (see the view-model note below). Phase (c) — `MatMut` writes, `MatBool` masks, fancy indexing, `MatMathOps` (`sin`…`tanh`, `floor`/`ceil`/`trunc`, `log10`/`log2`, `sigmoid`/`relu`/`leakyRelu`/`elu`/`gelu`, `softmax`/`logSoftmax`, `dropout`) — and phase (e)'s `matmul` (`hstack`/`vstack` with it) are in (see below). Phase (e)'s linear algebra is in too — `udata::linalg` (`diagonal` `trace` `normOrd` `determinant` `inverse` `solve` `qrDecomposition` `outer` `cross` `kron` `tril` `triu` `fillna` `cov` `corrcoef`, all bit-identical ports of the Scala loops; `svd` `lstsq`/`leastSquares` `matrixRank` `pinv` `cholesky` as the crate's own Jacobi SVD / Cholesky, pinned to the JVM's LAPACK on a 2^-20 grid) and `udata::eig` (`eig`/`eigenvalues`: EISPACK `orthes`+`hqr2` as JAMA spells it, spectra pinned sorted on the same grid; eigenvectors are a basis, `A·v = λ·v` the only contract). The utility remainder is `udata::matutil`: `maximum`/`minimum` (+`Scalar`; `Ordering[Double]`, i.e. `java_double_compare`, so `minimum(NaN, 1) = 1` as in Scala, not NumPy), `sign` `round` `powerF` `hadamard` `allclose` `containsNaN` `exists` `wherePred` `nanToNum` `ndim` `toContiguous` `zipMap`, `mapRows` `mapCols` `filterRows` `applyAlongAxis` (closures over 1×n / n×1 views), the named broadcast helpers `addToEachRow`… `divEachCol`, `scale`, `repeat`/`repeatAxis`/`tile`, `vsplit`/`hsplit`/`split` (+`N`), `csvText`/`saveCSV`/`writeCsv` (Java `Double.toString` cells). Deliberately not ported: the print configuration (`show`, `precision`, `edgeItems`, `suppressScientific`, `snapshot`, `threshold`, `maxRows`/`maxCols`) — `Debug` prints; `iterator`/`foreach`/`eachRow`/`eachCol`/`typeName`/`shapes`/`isWeirdLayout` — Rust idiom or aliases. Phase (d) is `udata::pandas` — `idxmin idxmax sort argsort nlargest nsmallest between unique nunique valueCounts diff diffAxis shift pct_change percentile median (+Axis) describe rolling(window).{mean sum min max std} histogram histogramEdges`, every ordering under `java_double_compare` and every sort stable, so bits agree — and `udata::signal` — `polyval convolve correlate` (bit-identical), `polyfit` (through `lstsq`, 2^-20 grid). **`Mat` is generic in Rust too now** — `Mat<T>` carries the descriptor, views, slicing, transpose, stacking and gathers; `MatD = Mat<f64>` keeps every numeric method as before (the fixture did not move a bit across the split), and `MatB = Mat<Big>` (`udata::matbig`) adds the exact-decimal numerics and `MatF = Mat<f32>` (`udata::matf`) the single-precision ones — see "Mat[Float]" and "Mat[Big]" below |
+| `Mat[Double]` core — Tier 3 phases (a) + (b) | `udata::mat::MatD`, `udata::mataxis`, `udata::vecexts::{CVecD, RVecD}` | **the strided view model** (`transpose`/`T`, `slice`, `broadcastTo`, and the fragmented-layout materialisation `Internal.create` performs), broadcasting `+ - * /`, `Neg`, the `apply*` gather family, `reshape` `ravel` `matCopy` `copy` `item` `flatten`; reductions `sum` `mean` `min` `max` `argmin` `argmax` `std` `variance` `norm`, `sumParallel`, and `sumSequential` (one running total from `0.0` in row order, any layout; on `MatF` and `MatB` both are their `sum`'s fold); axis family `sumAxis` `meanAxis` `minAxis` `maxAxis` `stdAxis` `cumsumAxis` `cummax` `cummin` + `rowSums`/`colSums`/`rowMeans`/`colMeans`; elementwise `abs` `power` `exp` `log` `sqrt` `clip` `cumsum`. **Bit-identical except `exp`/`log`** (see below): `sum` `mean` `std` `variance` are `np`'s on the elements in memory order (NumPy's pairwise order; a matrix and its transpose agree), `sumParallel` reproduces `sumD`'s 8-way unrolled combine tree and its pinned 16-chunk decomposition exactly, `abs` is `math.abs` (`-0.0` → `+0.0`), `power` is repeated multiplication rather than `powi`, `cumsum` returns `1×n` whatever the input shape — and, critically, **which `sumParallel` algorithm a matrix gets is a function of its layout in both languages alike** (see the view-model note below). Phase (c) — `MatMut` writes, `MatBool` masks, fancy indexing, `MatMathOps` (`sin`…`tanh`, `floor`/`ceil`/`trunc`, `log10`/`log2`, `sigmoid`/`relu`/`leakyRelu`/`elu`/`gelu`, `softmax`/`logSoftmax`, `dropout`) — and phase (e)'s `matmul` (`hstack`/`vstack` with it) are in (see below). Phase (e)'s linear algebra is in too — `udata::linalg` (`diagonal` `trace` `normOrd` `determinant` `inverse` `solve` `qrDecomposition` `outer` `cross` `kron` `tril` `triu` `fillna` `cov` `corrcoef`, all bit-identical ports of the Scala loops; `svd` `lstsq`/`leastSquares` `matrixRank` `pinv` `cholesky` as the crate's own Jacobi SVD / Cholesky, pinned to the JVM's LAPACK on a 2^-20 grid) and `udata::eig` (`eig`/`eigenvalues`: EISPACK `orthes`+`hqr2` as JAMA spells it, spectra pinned sorted on the same grid; eigenvectors are a basis, `A·v = λ·v` the only contract). The utility remainder is `udata::matutil`: `maximum`/`minimum` (+`Scalar`; `Ordering[Double]`, i.e. `java_double_compare`, so `minimum(NaN, 1) = 1` as in Scala, not NumPy), `sign` `round` `powerF` `hadamard` `allclose` `containsNaN` `exists` `wherePred` `nanToNum` `ndim` `toContiguous` `zipMap`, `mapRows` `mapCols` `filterRows` `applyAlongAxis` (closures over 1×n / n×1 views), the named broadcast helpers `addToEachRow`… `divEachCol`, `scale`, `repeat`/`repeatAxis`/`tile`, `vsplit`/`hsplit`/`split` (+`N`), `csvText`/`saveCSV`/`writeCsv` (Java `Double.toString` cells). Deliberately not ported: the print configuration (`show`, `precision`, `edgeItems`, `suppressScientific`, `snapshot`, `threshold`, `maxRows`/`maxCols`) — `Debug` prints; `iterator`/`foreach`/`eachRow`/`eachCol`/`typeName`/`shapes`/`isWeirdLayout` — Rust idiom or aliases. Phase (d) is `udata::pandas` — `idxmin idxmax sort argsort nlargest nsmallest between unique nunique valueCounts diff diffAxis shift pct_change percentile median (+Axis) describe rolling(window).{mean sum min max std} histogram histogramEdges`, every ordering under `java_double_compare` and every sort stable, so bits agree — and `udata::signal` — `polyval convolve correlate` (bit-identical), `polyfit` (through `lstsq`, 2^-20 grid). **`Mat` is generic in Rust too now** — `Mat<T>` carries the descriptor, views, slicing, transpose, stacking and gathers; `MatD = Mat<f64>` keeps every numeric method as before (the fixture did not move a bit across the split), and `MatB = Mat<Big>` (`udata::matbig`) adds the exact-decimal numerics and `MatF = Mat<f32>` (`udata::matf`) the single-precision ones — see "Mat[Float]" and "Mat[Big]" below |
 | `MatResult` `groupBy` / `merge` | `upath::matresult` on `CsvTable<f64>` | group keys by `doubleToLongBits` in first-appearance order, aggregates through `MatD` (`sum mean min max std`), joins emit left rows in order then per-row right matches; `_x`/`_y` suffixes and NaN gaps as Scala. Aggregated columns come out in header order on both sides |
 | `uni.plot` (`plot scatter hist bar heatmap boxPlot pairs`, `PlotStyle`) | `uplot` (`MatD::{plot,scatter,hist,bar,heatmap,boxPlot,pairs}` + `*Svg`, `PlotStyle`, option structs) | **byte-identical SVG**: both sides draw the chart themselves — axes, 1/2/5 ticks, bins, quartiles, layout — from constants and `floor(x·100+0.5)` coordinates, no charting library, no font metrics, no `pow`, and its own bit-identical `log10` for the log axis (no libm call at all); 98 `pl.` fixture rows (14 charts × 7 shapes) digest the SVG text. `saveTo` writes `<name>.svg`/`.html`; showing writes a temp page and starts the platform opener, printing the path when it cannot (or `UNI_PLOT_NO_OPEN`). Scala's named parameters are option structs (`PlotOpts` …) here |
 | `uni.Proc` (`run` ×2, `proc`/`ProcBuilder`, `ProcResult`, `execLines`, `bashExe` `pythonExe` `unameExe` `uname` `isWsl` `osType` `hostname` `where` `whereInPath`, the `!!`/`orElse`/`orFail` extensions, `failFast`) | `uproc` (`run`, `runLines`, `runStream`, `proc`/`ProcBuilder`, `ProcResult`, `execLines`, `StatusExt`, the tool family) | the routing table (`route_cmd(cmd, is_windows)`, both platforms unit-tested), status −1 + message for a program that cannot start, `timeout` → −1, `orLog` for `!!`, `orFail` → `Result<_, i32>` in place of `failFast`; `where` → `whereExe` (keyword) returning `Option`; the streaming callbacks run on the caller's thread via a channel |
@@ -224,13 +224,13 @@ The sidecar's shape is itself under contract: `EMIT_SCHEMA`/`EMIT_SIDECAR_KEYS` 
 (`emit_sidecar_tests`, `EmitSidecarSuite`), so a key added to one twin's sidecar fails the
 build rather than the byte-diff.
 
-`mat-parity` is small by row count and unusually load-bearing: 13 sizes × 10 reductions,
+`mat-parity` is small by row count and unusually load-bearing: 13 sizes × 12 reductions,
 compared as raw IEEE-754 bit patterns rather than decimal text, over a corpus of
 alternating 1e6/1e-6 magnitudes drawn from `NumPyRNG` (not from `math.sin`, which the JVM
 and Rust may round differently in the last ulp). The sizes straddle the 8-way unroll
 boundary and *both* chunking thresholds — 4096, where summation goes parallel, and 65536,
 where the `MaxSumChunks` cap starts binding. Both test suites additionally assert that a
-naive left fold **disagrees** with `sumD` on that corpus, so a fixture that stopped
+naive left fold **disagrees** with `sum` on that corpus, so a fixture that stopped
 discriminating would fail loudly rather than pass vacuously.
 
 ## Porting checklist: where Scala and Rust quietly disagree
@@ -301,13 +301,22 @@ false. Clippy suggests the rewrite; refuse it wherever NaN can reach the test.
 **9. A view is not a copy, and the difference is arithmetic.** This is the one that would
 have been easiest to "simplify" away, and the most expensive. `sumD` — the chunked, 8-way
 unrolled sum — is only ever reached with a **contiguous array whose length is exactly
-`rows * cols`**: four call sites (`sum`, `mean`, `std`, `variance`), each guarded that
-way. `transpose`/`slice`/`broadcastTo` return zero-copy strided views that fail the guard
-and are summed by the SAME algorithm over a different sequence. As of 0.17.0 one rule
-covers every layout: **8 unrolled accumulators over the logical row-major sequence,
-`min(MaxSumChunks, rows/8)` row blocks above 65536 elements, partials combined in block
-order.** What differs between a matrix and its transpose is the sequence, not the
-algorithm — so `m.sum` ≠ `m.T.sum` in the last ulp, and both are chunked.
+`rows * cols`**: one call site, `sumParallel`, guarded that way. `transpose`/`slice`/
+`broadcastTo` return zero-copy strided views that fail the guard and are summed by the
+SAME algorithm over a different sequence. As of 0.17.0 one rule covers every layout:
+**8 unrolled accumulators over the logical row-major sequence, `min(MaxSumChunks, rows/8)`
+row blocks above 65536 elements, partials combined in block order.** What differs between
+a matrix and its transpose is the sequence, not the algorithm — so `m.sumParallel` ≠
+`m.T.sumParallel` in the last ulp, and both are chunked. `sum`, `mean`, `std` and
+`variance` are NumPy's as of 0.26.1: `np.sum` and `np.var` of the elements in memory order
+(the axis with the smaller stride innermost, so a matrix and its transpose agree), the
+backing array read in place when it holds exactly that sequence; any other view is summed in
+NumPy's buffered pieces (8192 values, or one strip when a strip is over 4096), read in place
+when its strips are contiguous, and its variance taken over one copy. The view's strides are
+walked in `mat.rs` alone (`Strips`, Scala's `Mat.gatherD`); `np` takes slices or a fill
+callback.
+`test-data/numpy-mat-parity/` (`py/gen_numpy_mat_reference.py`) holds NumPy's own results
+and both twins read it (`MatNumpySuite`, `tests/mat_numpy.rs`).
 
 Before 0.17.0 a strided view was one sequential accumulator, which made `m.T.sum` 3.3x
 slower than NumPy with no way to improve it that did not move the last ulp. Both
@@ -319,20 +328,13 @@ between one block and many: `ParallelThreshold` (4096) for the contiguous `sumD`
 `StridedSumParallelThreshold` (65536) for the strided form. Change either and the answer
 moves.
 
-Most of the family spells the guard as the shared `fastD` predicate, but not all of it,
-and the exceptions are worth knowing before porting: `sum` writes the test out inline in
-*three* branches (`sumD`; a stride-indexed loop over the raw array when the view is
-contiguous at offset 0 but shares a longer parent buffer; the general `Numeric` loop),
-and `min`/`max`/`argmin`/`argmax`/`cummax`/`cummin` have no fast path at all. The two
-loops inside `sum`'s Double case are the same arithmetic in the same order — the middle
-branch holds `offset == 0`, so its stride equation *is* `at(i, j)` — which is why the
-Rust port collapses them without changing a bit. Verify that kind of collapse; do not
-assume it. Three consequences,
-all reproduced in `mat.rs` rather than tidied up:
+The family spells the guard as the shared `fastD` predicate, and
+`min`/`max`/`argmin`/`argmax`/`cummax`/`cummin` give one stride-aware scan's answer
+whatever the layout. Three consequences, all reproduced in `mat.rs` rather than tidied up:
 
 - Materialising every derived matrix into a fresh contiguous copy — the obvious Rust
-  simplification — silently picks the *chunked* order where Scala picks the sequential
-  one.
+  simplification — silently picks `sumParallel`'s contiguous order where Scala picks the
+  strided one.
 - `Internal.create` materialises a *fragmented* view back into a copy, and its test
   compares the major stride against the row count. Dropping a column therefore copies on
   a wide matrix and stays a view on a tall one: the same logical slice, two different
@@ -657,7 +659,8 @@ kernel took the same microkernel (8-wide panels, since LLVM vectorises the lane 
 was already vectorising the old loop, so the JVM's 4× is not repeatable there. What
 remains between it and `matrixmultiply` single-threaded (14 vs 4.3 ms) is ISA: the crate
 targets baseline x86-64 while `matrixmultiply` dispatches AVX2 at runtime, and closing
-that needs `#[target_feature]` behind an `unsafe` call, which this crate reserves for FFI.
+that needs `#[target_feature]` behind an `unsafe` call, which this crate allows beyond FFI
+only for a kernel chosen at run time that gives its scalar loop's bits (`np`'s sum blocks).
 
 **Mat[Float]: single precision, bit-for-bit.** `MatF = Mat<f32>` (`udata::matf`) mirrors
 the Scala `Mat[Float]` paths: the generic sequential folds in `f32`, `Float.compare` for
@@ -729,15 +732,24 @@ a fallback is the next step if the remaining gap ever matters.
 negative *start* as an offset from the end (`-2 until 0`). Only the start is adjusted
 there, and the length stays the range's own; that asymmetry is mirrored, not corrected.
 
-**Reductions must be bit-exact, not merely correct.** `Mat.sumD` is not a naive fold:
+**Reductions must be bit-exact, not merely correct.** `sum`, `mean`, `std` and
+`variance` are `np::sum` and `np::var` on the elements in memory order, in NumPy's pairwise
+order (halves, split at a multiple of 8, down to blocks of at most 128 elements, each
+added in eight running totals). On an x86-64 processor with AVX2, detected at run time with
+no `target-cpu` flag, a block's eight totals are two 256-bit vectors (Scala: `NpSimd.sumBlock`,
+when the JVM has the Vector API): the same additions in the same order, so the same bits; the
+split and
+the additions between blocks are one scalar code for both kernels. Only the sign of a NaN
+made where a NaN meets a NaN of the other sign inside a block is left open, as Rust leaves
+it. `sumParallel`'s `Mat.sumD` is not a naive fold either:
 `sumRange` accumulates into 8 unrolled accumulators combined as
-`((s0+s1)+(s2+s3))+((s4+s5)+(s6+s7))`, and above `ParallelThreshold` (4096) the array
-is split into `min(MaxSumChunks, n/4096)` chunks (`MaxSumChunks` = 16, pinned to a
-constant precisely so the result is machine-independent), each summed by `sumRange`,
-partials combined sequentially. A Rust `iter().sum()` lands on a different last ulp.
-`mean`/`std`/`variance` all build on it, so `sumD` is the single thing to get exactly
-right. Its fixture must straddle **both** thresholds — sizes below 4096, between 4096
-and 65536, and above 65536 — since each region exercises a different chunk count.
+`((s0+s1)+(s2+s3))+((s4+s5)+(s6+s7))`, and above `ParallelThreshold` (4096) the array is
+split into `min(MaxSumChunks, n/4096)` chunks (`MaxSumChunks` = 16, pinned to a constant
+precisely so the result is machine-independent), each summed by `sumRange`, partials
+combined sequentially. A Rust
+`iter().sum()` lands on a different last ulp from either. The fixture must straddle
+**both** `sumD` thresholds — sizes below 4096, between 4096 and 65536, and above
+65536 — since each region exercises a different chunk count.
 
 `Mat[Big]` and a generic `Mat<T>` stay deferred — no consumer yet, and little is lost
 by waiting: `pub type MatD = Mat<f64>` generalises later without moving call sites,

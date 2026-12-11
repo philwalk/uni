@@ -58,13 +58,29 @@ members, weights and every earlier row's verdict unchanged (a member's `score` i
 (pool 0.041), `WIDE` on the two whole-window rows and a member `FAIL` on two; `0.26.1-nasdaq` passes all four.
 Both twins (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
 
+**`Mat`'s `sum`, `mean`, `variance`, `std` and `abs` are NumPy's** (both twins). On a `Mat[Double]`, `m.sum`,
+`m.mean`, `m.variance` and `m.std` give NumPy's own result bit for bit on every layout `Mat` holds (a matrix, a
+transpose, a row range, a column range, of any size), one thread, checked against NumPy 2.5.5's output in
+`test-data/numpy-mat-parity/` by both twins; a matrix and its transpose give the same sum. A slice `Mat` copies out
+gives NumPy's result on the copy. `mean` of an empty `Double` or `Float` matrix is NaN, not zero. `m.abs` is
+`math.abs`: `-0.0` becomes `0.0`. Results move in the last places against 0.26.0, by at most 4 ulps for a sum.
+When positive and negative NaNs meet in a sum the result is NaN of either sign. The sum `Mat` had is
+`m.sumParallel` (eight interleaved totals, chunks across cores) and `m.sumSequential` is one running total in row
+order. `min`, `max` and the order statistics keep `Double.compare`'s order (NaN largest, `-0.0` below `0.0`), and
+`exp` and `log` the platform's; the axis forms are unchanged. The pairwise sum runs on vector instructions: AVX2
+chosen at run time in Rust, `jdk.incubator.vector` in Scala when the JVM has the module (below). On a 1000 x 1000
+matrix `sum` takes 0.12 ms in Scala and 0.15 in Rust (NumPy 0.14), a column range 0.15 in both (NumPy 0.26) and
+`std` 0.30 and 0.33 (NumPy 2.7); `runNpBench.sh -check` holds these layouts to NumPy's time (`mat.` rows).
+`m.argsort` and `m.sort` no longer scan for `-0.0` or a sign-set NaN before taking the fast sort (Scala); NaNs of
+different bits sort last in no stated order.
+
 **`np` on matrices and vectors, and unboxed element moves** (the methods both twins, the moves Scala). NumPy's functions are methods of a
 `Mat[Double]`, `CVec` or `RVec` and `np`'s names take them as they take arrays: `v.rankdata`, `np.rankdata(v)`,
 `v.searchsorted(x)`, `v.take(indices)`, `v.compress(mask)`, `v.rolling_median(21, 5)`, `m.nan_to_num`, `m.nansum`
 (`NpVecOps`; 27 names). Each is `np`'s own function on the elements in row order, so the bits are `np`'s; the
 result has the receiver's type and shape (`CVec` to `CVec`, `RVec` to `RVec`), positions come back as
 `CVec[Int]` / `RVec[Int]`, and a contiguous receiver is read in place without a copy. Functions that order or
-accumulate need a vector; the names `Mat` already defines (`sum`, `sort`, `exp`, ...) are unchanged.
+accumulate need a vector; the names `Mat` already defines (`sort`, `exp`, `min`, ...) keep their own answers.
 In Rust the names are methods of `MatD`, `CVecD` and `RVecD` (`udata::npvecops`), optional arguments spelled
 as `np::` spells them (`v.rankdata_by("min")`, `v.median_abs_deviation(1.0)`, `v.searchsorted(x, "left")` with
 `x` one value or a slice, `v.nan_to_num(nan, posinf, neginf)`) and positions as exact integers in a `CVecD` /
@@ -81,7 +97,7 @@ made. In Rust that is `np::abs_into(&x, &mut out)` and the same `_into` form of 
 `np::abs_inplace(&mut x)` and the same of `square` to `expm1`, beside `clip_inplace`, `maximum_inplace` and
 `minimum_inplace`. On 1000 doubles the returning
 `np.abs` takes 0.5 microseconds, 0.4 of them the JVM handing out the result array, and the `out` form 0.09.
-`np.count_nonzero`, `packbits` and `unpackbits` run on `jdk.incubator.vector` when the JVM is started with
+`np.count_nonzero`, `packbits`, `unpackbits` and the pairwise sum of `np.sum` and `mean` run on `jdk.incubator.vector` when the JVM is started with
 `--add-modules=jdk.incubator.vector` (`np.simd` says whether; `-Duni.np.simd=false` turns it off) and on the plain
 loops otherwise, the same flags and bytes either way: on a million flags `count_nonzero` takes 0.0055 ms in place
 of 0.032 (NumPy 0.013) and `packbits` 0.020 in place of 0.041 (NumPy 0.014). A JVM without the module never loads
@@ -111,7 +127,7 @@ bit-identical across the twins and to NumPy 2.5.5 / SciPy 1.18.1 on 1019 referen
   `take` `delete` `diff` `clip` `sort` `argsort` `argsort_desc` `unique` `lexsort` `searchsorted`.
 - Reductions and scans: `sum` `mean` `var` `std` (with `ddof`) `nansum` `nanmean` `max` `min` `argmax` `argmin`
   `median` `percentile` `cumsum` `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`.
-  Sums are in NumPy's pairwise order, so they are NumPy's bits and can differ from `Mat.sum`'s in the last one.
+  Sums are in NumPy's pairwise order, so they are NumPy's bits, as `Mat.sum`'s are.
 - Statistics: `rankdata` (SciPy's five methods) `corrcoef(a, b)` `spearmanr` `median_abs_deviation` `interp`
   `nan_to_num`, the incremental `expanding_median` / `expanding_mad`, and `rolling_median` / `rolling_mad` over a
   trailing window that includes the element.

@@ -1,10 +1,13 @@
 //! Rust half of the `np` benchmark rows: every function of `uni::np` that has a NumPy, SciPy or
-//! pandas equivalent, timed on the inputs `py/bench_np.py` and `uni.apps.NpBench` draw.
+//! pandas equivalent, timed on the inputs `py/bench_np.py` and `uni.apps.NpBench` draw, and the
+//! `mat.` rows: `MatD`'s sum and std on a matrix, its transpose and its row- and column-range
+//! slices.
 //!
 //! `uni.apps.NpBench` joins the three on the row label and reports every row where this column
 //! is slower than NumPy's. An argument limits the run to the rows whose label contains it. Each function is timed at two sizes: `/1k` (the minimum over
 //! `BATCHES` batches of `CALLS` calls, divided by `CALLS`) and `/1m` (the minimum over `ITERS`
-//! single calls). Sizes and counts must match the other two halves.
+//! single calls). The `mat.` rows reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`,
+//! holding the first elements of `x`. Sizes and counts must match the other two halves.
 
 #![allow(
     clippy::print_stdout,
@@ -16,6 +19,7 @@ use std::time::Instant;
 
 use uni::NumPyRng;
 use uni::np;
+use uni::udata::MatD;
 
 const SMALL: usize = 1_000;
 const LARGE: usize = 1_000_000;
@@ -76,6 +80,41 @@ fn min_ms(small: bool, mut op: impl FnMut() -> f64) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
+/// Times one row and prints it, unless its label lacks `only`.
+fn timed(label: &str, small: bool, only: &str, op: &mut dyn FnMut() -> f64) {
+    if label.contains(only) {
+        let ms = min_ms(small, op);
+        println!("  [Rust] {label:<28} {ms:12.6} ms/call");
+    }
+}
+
+/// Rows and columns of the matrix the `mat.` rows reduce at each size.
+const fn mat_shape(n: usize) -> (usize, usize) {
+    if n == SMALL { (30, 33) } else { (1000, 1000) }
+}
+
+/// The `mat.` rows of one size, on a matrix holding the first elements of `x` and on views of
+/// it, each view built once, outside the timed call.
+fn mat_rows(n: usize, tag: &str, only: &str, x: &[f64]) {
+    let small = n == SMALL;
+    let (r, c) = mat_shape(n);
+    let m = MatD::create(x[..r * c].to_vec(), r, c);
+    let (ri, ci) = (r as i64, c as i64);
+    let t = m.T();
+    let rows1 = m.slice(1..ri, 0..ci);
+    let cols1 = m.slice(0..ri, 1..ci);
+    let row = |name: &str, op: &mut dyn FnMut() -> f64| {
+        timed(&format!("mat.{name}/{tag}"), small, only, op);
+    };
+    row("sum", &mut || m.sum());
+    row("T.sum", &mut || t.sum());
+    row("rows1.sum", &mut || rows1.sum());
+    row("cols1.sum", &mut || cols1.sum());
+    row("std", &mut || m.std());
+    row("T.std", &mut || t.std());
+    row("cols1.std", &mut || cols1.std());
+}
+
 fn first(values: &[f64]) -> f64 {
     values.first().copied().unwrap_or(0.0)
 }
@@ -95,11 +134,7 @@ fn rows(n: usize, tag: &str, only: &str) {
     let (x, y, pos, tied, mask) = (&d.x[..], &d.y[..], &d.pos[..], &d.tied[..], &d.mask[..]);
     let window = 480.min(n);
     let row = |name: &str, op: &mut dyn FnMut() -> f64| {
-        let label = format!("np.{name}/{tag}");
-        if label.contains(only) {
-            let ms = min_ms(small, op);
-            println!("  [Rust] {label:<28} {ms:12.6} ms/call");
-        }
+        timed(&format!("np.{name}/{tag}"), small, only, op);
     };
     row("sort", &mut || first(&np::sort(x)));
     row("argsort", &mut || first_place(&np::argsort(x)));
@@ -177,6 +212,7 @@ fn rows(n: usize, tag: &str, only: &str) {
             .copied()
             .unwrap_or(0.0)
     });
+    mat_rows(n, tag, only, x);
 }
 
 fn main() {

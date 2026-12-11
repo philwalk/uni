@@ -555,6 +555,24 @@ class NpSuite extends FunSuite:
         assertEquals(np.unpackbits(np.packbits(flags, order), order).take(n).toVector, flags.toVector, s"round trip $n $order")
       assertEquals(np.count_nonzero(flags), flags.count(identity), s"count_nonzero $n")
 
+  test("the Vector API pairwise sum gives the loop's bits at every length"):
+    assume(np.simd, "the JVM runs without jdk.incubator.vector")
+    val rng    = new java.util.Random(13)
+    val values = Array.fill(70000)((rng.nextDouble() - 0.5) * math.pow(10.0, rng.nextInt(30) - 15))
+    val edges  = Array(0.0, -0.0, Double.PositiveInfinity, Double.NaN, Double.MinPositiveValue, Double.MaxValue, -Double.MaxValue)
+    val mixed  = values.take(4000).zipWithIndex.map((v, i) => if i % 37 == 0 then edges(i / 37 % edges.length) else v)
+    def same(a: Array[Double], from: Int, until: Int): Unit =
+      assertEquals(
+        java.lang.Double.doubleToRawLongBits(NpSimd.pairwise(a, from, until)),
+        java.lang.Double.doubleToRawLongBits(np.pairwiseLoop(a, from, until)),
+        s"$from until $until"
+      )
+    for n <- 0 to 300; from <- Seq(0, 1, 5) do
+      same(values, from, from + n)
+      same(mixed, from, from + n)
+    for n <- Seq(1023, 1024, 1025, 4096, 8191, 8192, 8193, 65536, 69999) do same(values, 1, 1 + n)
+    same(Array.fill(40)(-0.0), 0, 40)
+
   test("a result written into the caller's array is the returned one's bits"):
     val x   = Array(-2.5, Double.NaN, 0.0, -0.0, 3.0, Double.PositiveInfinity, 1e-300, -7.0, 0.5)
     val y   = Array(1.0, 2.0, Double.NaN, 0.0, -3.0, 4.0, -1e-300, -7.0, 0.25)

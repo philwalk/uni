@@ -853,7 +853,7 @@ The Rust twin is `uni::np`, same names.
 
 - **To the bit:** every result is NumPy's own, checked against
   `test-data/numpy-array-parity/numpy-reference.txt`, and the two twins agree to the bit.
-- **Sums are NumPy's**, in its pairwise order, so `np.sum` need not equal `MatD`'s `sum` in the last bit.
+- **Sums are NumPy's**, in its pairwise order, as `MatD`'s `sum` is; `m.sumParallel` and `m.sumSequential` can differ in the last bit.
 - **`log` `log1p` `exp` `expm1` are fdlibm's**: identical in Rust and Scala (`StrictMath`) and on every
   platform, within an ulp of NumPy's, which takes them from the platform.
 - **`corrcoef` and `spearmanr`** are `MatD`'s `corrcoef`, a few ulps from NumPy's BLAS result.
@@ -869,9 +869,12 @@ arrays: `v.rankdata`, `np.rankdata(v)`, `v.searchsorted(x)`, `v.take(indices)`, 
 (`v.rankdata()`, `v.searchsorted(x, "left")`); `np::` takes slices.
 
 - **Which answer:** `np.f(m)` and these methods are NumPy's answer, the same in both twins and on every platform. A
-  method `Mat` has always had (`m.sum`, `m.exp`, `m.sort()`, `m.min`) keeps its own: sums in `Mat`'s order, `exp` and
-  `log` the platform's, order by `Double.compare` (NaN largest, `-0.0` below `0.0`). `m.sumSequential` is a plain
-  loop's sum, one running total in row order.
+  `m.sum`, `m.mean`, `m.variance`, `m.std` and `m.abs` are NumPy's too, on every layout (a transpose, a row or
+  column range), and `mean` of an empty matrix is NaN. The other methods `Mat` has always had
+  (`m.exp`, `m.sort()`, `m.min`) keep their own: `exp` and `log` the platform's, order by `Double.compare` (NaN
+  largest, `-0.0` below `0.0`). `m.sumSequential` is a plain loop's sum, one running total in row order, and
+  `m.sumParallel` the fastest on a large matrix, eight interleaved totals in chunks across cores; the three sums
+  can differ in the last places.
 - **Type and shape:** a `CVec` gives a `CVec`, an `RVec` an `RVec`, a matrix keeps its shape. Positions come back as
   `CVec[Int]` / `RVec[Int]` (in Rust, whole numbers in a `CVecD` / `RVecD`).
 - **A vector is needed** by the functions that order or accumulate (`rankdata`, `maximum_accumulate`, the rolling and
@@ -888,9 +891,16 @@ doubles spends four fifths of its time being given the array, so a loop over sma
 
 ### The Vector API (Scala)
 
-`np.count_nonzero`, `packbits` and `unpackbits` run on `jdk.incubator.vector` when the JVM is started with
+`np.count_nonzero`, `packbits`, `unpackbits` and the pairwise sum behind `np.sum` and `mean` (the same two on a
+`Mat[Double]`, and the mean inside `var` and `std`) run on `jdk.incubator.vector` when the JVM is started with
 `--add-modules=jdk.incubator.vector`, and on plain loops otherwise, with the same results. `np.simd` says which;
 `-Duni.np.simd=false` turns it off.
+
+```
+scala-cli run script.sc --java-opt --add-modules=jdk.incubator.vector
+```
+
+With the module a sum of a million doubles takes 0.11 ms (NumPy 0.14); without it, 0.15 ms.
 
 ---
 

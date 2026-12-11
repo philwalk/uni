@@ -151,7 +151,7 @@ The Scala twin is `uni.data.np`, same names.
 
 - **To the bit:** every result is NumPy's own, checked against
   `test-data/numpy-array-parity/numpy-reference.txt`, and the two twins agree to the bit.
-- **Sums are NumPy's**, in its pairwise order, so `np::sum` need not equal `MatD`'s `sum` in the last bit.
+- **Sums are NumPy's**, in its pairwise order, so `np::sum` need not equal `MatD`'s `sumParallel` in the last bit.
 - **`log` `log1p` `exp` `expm1` are fdlibm's**: identical in Rust and Scala (`StrictMath`) and on every
   platform, within an ulp of NumPy's, which takes them from the platform.
 - **`corrcoef` and `spearmanr`** are `MatD`'s `corrcoef`, a few ulps from NumPy's BLAS result.
@@ -296,6 +296,7 @@ per cell — and is what the demo pairs and fixtures call.
 |---|---|---|---|
 | Sum / mean | `m.sum`, `m.mean` | `m.sum()`, `m.mean()` | `m.sum()`, `m.mean()` |
 | Sum as one running total in row order | `m.sumSequential` | `m.sumSequential()` | `sum(m.ravel().tolist())` |
+| Sum in eight totals, chunked across cores | `m.sumParallel` | `m.sumParallel()` | — |
 | Std / variance (population) | `m.std`, `m.variance` | `m.std()`, `m.variance()` | `m.std()`, `m.var()` |
 | Min / max | `m.min`, `m.max` | `m.min()`, `m.max()` | `m.min()`, `m.max()` |
 | Arg min / max (row, col) | `m.argmin`, `m.argmax` | `m.argmin()`, `m.argmax()` | `np.unravel_index(m.argmin(), m.shape)` |
@@ -307,10 +308,11 @@ per cell — and is what the demo pairs and fixtures call.
 | Trace / diagonal | `m.trace`, `m.diagonal` | `m.trace()`, `m.diagonal()` | `np.trace(m)`, `np.diag(m)` |
 | Reduce each column / row with a closure | `m.applyAlongAxis(f, 0)` | `m.applyAlongAxis(\|v\| …, 0)` | `np.apply_along_axis(f, 0, m)` |
 
-`sum` on a contiguous matrix is `sumD` — 8 unrolled accumulators, chunked above 4096 —
-and on a view a sequential fold; **which one runs is a function of the layout, in both
-languages alike**, so `m.sum()` and `m.T().sum()` may differ in the last ulp on both sides
-identically. `min`/`max`/`argmin`/`argmax` order with `java_double_compare` (Scala's
+Three sums, which can differ in the last places: `sum` is NumPy's pairwise sum of the
+elements (NumPy's own result on every layout: a matrix, a transpose, a row or column range;
+`mean`, `std` and `variance` follow it, and `mean` of an empty matrix is NaN); `sumSequential` is one running total; `sumParallel` is the
+fastest, eight totals in chunks across cores, the same on every machine.
+`min`/`max`/`argmin`/`argmax` order with `java_double_compare` (Scala's
 `Ordering[Double]`: NaN highest, `-0.0 < 0.0`).
 
 ---
@@ -325,7 +327,7 @@ identically. `min`/`max`/`argmin`/`argmax` order with `java_double_compare` (Sca
 | Logs | `m.log10`, `m.log2` | `m.log10()`, `m.log2()` | `np.log10`, `np.log2` |
 | Map any closure | `m.map(f)` | `m.mapRows(\|r\| …)`, `m.mapCols(\|c\| …)`, `m.zipMap(&n, \|x, y\| …)` | `np.vectorize(f)(m)` |
 
-`abs` is `if x < 0 { -x } else { x }` — keeps `-0.0`, as the Scala's does. The
+`abs` is `f64::abs` — `-0.0` becomes `+0.0`, as in NumPy and the Scala. The
 transcendental ones (`sin` … `exp`) are within an ulp of the JVM's intrinsics but not
 required to agree bit for bit; the fixture pins them on a grid (see `PARITY.md`).
 

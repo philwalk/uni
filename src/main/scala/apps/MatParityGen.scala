@@ -17,8 +17,9 @@ import uni.data.*
  * # What is actually being pinned
  *
  * Not "is the sum correct" — both languages would pass that with a naive fold. What is
- * pinned is the floating-point ASSOCIATION ORDER, because `Mat.sumD` chose speed over a
- * compensated sum and therefore has a specific, load-bearing shape:
+ * pinned is the floating-point ASSOCIATION ORDER. `sum` (and `mean`, `std`, `variance` on it) adds the elements in
+ * memory order in NumPy's pairwise order; `sumSequential` is one running total; `sumParallel` (`Mat.sumD`) chose speed
+ * and has a specific, load-bearing shape:
  *
  *   - `sumRange` accumulates into 8 unrolled accumulators and combines them as
  *     `((s0+s1)+(s2+s3))+((s4+s5)+(s6+s7))`, then adds the tail one element at a time;
@@ -189,6 +190,8 @@ object MatParityGen:
   /** The recorded reductions, each a pure function of the prefix. */
   def cases(m: Mat[Double]): Vector[(String, Double)] = Vector(
     "sum"      -> m.sum,
+    "parsum"   -> m.sumParallel,
+    "seqsum"   -> m.sumSequential,
     "mean"     -> m.mean,
     "abssum"   -> m.abs.sum,
     "sqsum"    -> m.power(2).sum,
@@ -239,6 +242,7 @@ object MatParityGen:
     val t = m.T
     Vector(
       "tsum"     -> t.sum,
+      "tparsum"  -> t.sumParallel,
       "tmean"    -> t.mean,
       "tstd"     -> t.std,
       "std"      -> m.std,

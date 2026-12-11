@@ -21,33 +21,22 @@ private[data] object MatPandasOps {
 
   /**
    * `arr` ascending by `ord`, a new array. Doubles under `Double.compare` take [[np.sort]], which gives that
-   * order (`-0.0` before `0.0`, NaN last) from a radix sort of the bits in place of boxed comparisons.
+   * order (`-0.0` before `0.0`, NaN last) from a radix sort of the bits in place of boxed comparisons. NaNs of
+   * different bit patterns all come last, in no stated order among themselves.
    */
   private def ascending[T](arr: Array[T])(using ord: Ordering[T]): Array[T] =
     arr match
-      case d: Array[Double] if comparesAsDouble(ord) && !hasSignedNaN(d) => np.sort(d).asInstanceOf[Array[T]]
-      case _                                                             => arr.sorted
-
-  /** A NaN with its sign bit set: `Double.compare` puts it last with the others, an order of bits need not. */
-  private def hasSignedNaN(d: Array[Double]): Boolean =
-    var i = 0
-    while i < d.length && !(d(i) != d(i) && java.lang.Double.doubleToRawLongBits(d(i)) < 0L) do i += 1
-    i < d.length
+      case d: Array[Double] if comparesAsDouble(ord) => np.sort(d).asInstanceOf[Array[T]]
+      case _                                         => arr.sorted
 
   /**
    * The positions that sort `arr` ascending by `ord`, equal elements in their order. Doubles under
-   * `Double.compare` take [[np.argsort]] when no `-0.0` is among them: NumPy's order holds the two zeros equal
-   * where `Double.compare` puts `-0.0` first, and is the same order otherwise.
+   * `Double.compare` take [[np.argsortTotal]], the radix sort of [[np.argsort]] on keys in that order.
    */
   private def ascendingPositions[T](arr: Array[T])(using ord: Ordering[T]): Array[Int] =
     arr match
-      case d: Array[Double] if comparesAsDouble(ord) && !hasNegativeZero(d) => np.argsort(d)
-      case _                                                                => arr.indices.sortBy(arr(_)).toArray
-
-  private def hasNegativeZero(d: Array[Double]): Boolean =
-    var i = 0
-    while i < d.length && java.lang.Double.doubleToRawLongBits(d(i)) != Long.MinValue do i += 1
-    i < d.length
+      case d: Array[Double] if comparesAsDouble(ord) => np.argsortTotal(d)
+      case _                                         => arr.indices.sortBy(arr(_)).toArray
 
   extension [T](@annotation.unused m: Mat[T])(using @annotation.unused ct: ClassTag[T])
 

@@ -130,13 +130,13 @@ class MatBigVsDoubleSuite extends FunSuite:
   }
 
   test("known, deliberate differences") {
-    // Big has no signed zero: abs/neg keep -0.0's VALUE (0) but not its bit.
+    // Big has no signed zero: neg keeps -0.0's VALUE (0) but not its bit; abs is 0.0 in both.
     val z = MatD.row(-0.0, 0.0)
     assertEquals(big(z).abs.toArray.map(_.toDouble).toList, List(0.0, 0.0))
     assertEquals(z.abs.toArray.map(java.lang.Double.doubleToRawLongBits).toList,
-                 List(java.lang.Double.doubleToRawLongBits(-0.0), 0L))   // MatD keeps -0.0
-    // (mean of an empty matrix is defined as zero for BOTH -- not a difference.)
-    assertEquals(MatD.zeros(0, 3).mean, 0.0)
+                 List(0L, 0L))
+    // mean of an empty matrix: NaN for Double, as NumPy's; zero for Big.
+    assert(MatD.zeros(0, 3).mean.isNaN)
     assertEquals(MatB.zeros(0, 3).mean, Big(0))
     // Double masks are IEEE (-0.0 == 0.0 and NaN != NaN); Big equality recognises the sentinel.
     assertEquals((MatD.row(Double.NaN) :== Double.NaN).toArray.toList, List(false))

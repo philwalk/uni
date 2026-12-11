@@ -9,7 +9,9 @@
 //! # What this is really testing
 //!
 //! Not correctness of the sum — a naive fold passes that. What is pinned is the
-//! floating-point ASSOCIATION ORDER of `Mat.sumD`: 8 unrolled accumulators combined as
+//! floating-point ASSOCIATION ORDER. `sum` (and `mean`, `std`, `variance` on it) adds the
+//! elements in memory order in NumPy's pairwise order; `sumSequential` is one running total;
+//! `sumParallel` is `Mat.sumD`: 8 unrolled accumulators combined as
 //! `((s0+s1)+(s2+s3))+((s4+s5)+(s6+s7))`, then `min(MaxSumChunks=16, n/4096)` chunks
 //! whose partials are combined sequentially. `iter().sum()` lands on a different last
 //! ulp and would fail here, which is the point: any byte-identical Scala/Rust demo pair
@@ -26,12 +28,12 @@
 //!
 //! Rows keyed `<rows>x<cols>` pin the **view model** rather than the arithmetic. In
 //! Scala `transpose`/`slice`/`broadcastTo` return zero-copy strided views, and the
-//! layout decides which summation ORDER runs — contiguous at offset 0 gets the chunked,
-//! 8-way unrolled `sumD`, anything else is summed left to right through the stride
-//! equation. So `m.sum` and `m.T.sum` are not required to agree, and on this corpus they
-//! do not. A port that materialised every view into a contiguous copy would pick the
-//! chunked order where Scala picks the sequential one, and only these rows would
-//! notice.
+//! layout decides which `sumParallel` ORDER runs — contiguous at offset 0 gets the
+//! chunked, 8-way unrolled `sumD`, anything else the same tree over the strided row-major
+//! sequence. So `m.sumParallel` and `m.T.sumParallel` are not required to agree, and on
+//! this corpus they do not. A port that materialised every view into a contiguous copy
+//! would pick the contiguous order where Scala picks the strided one, and only these rows
+//! would notice.
 //!
 //! Regenerate the reference with `sbt "runMain uni.apps.MatParityGen"` — and only when
 //! the values are meant to move.
@@ -829,6 +831,8 @@ fn case_word_matrix(m: &MatD, me: &MatD, label: &str) -> u64 {
 fn case_word(m: &MatD, me: &MatD, label: &str) -> u64 {
     match label {
         "sum" => m.sum().to_bits(),
+        "parsum" => m.sumParallel().to_bits(),
+        "seqsum" => m.sumSequential().to_bits(),
         "mean" => m.mean().to_bits(),
         "abssum" => m.abs().sum().to_bits(),
         "sqsum" => m.power(2).sum().to_bits(),
@@ -936,6 +940,7 @@ fn case_word_2d(m: &MatD, label: &str) -> u64 {
     let sliced = || m.slice(0..rows, 1..cols);
     match label {
         "tsum" => m.T().sum().to_bits(),
+        "tparsum" => m.T().sumParallel().to_bits(),
         "tmean" => m.T().mean().to_bits(),
         "tstd" => m.T().std().to_bits(),
         "std" => m.std().to_bits(),
@@ -1202,9 +1207,9 @@ fn the_corpus_is_sensitive_to_the_view_model() {
     // port that materialised every view, so assert they do not.
     let m = MatD::create(corpus(120_000), 300, 400);
     assert_ne!(
-        m.sum().to_bits(),
-        m.T().sum().to_bits(),
-        "a transposed view sums identically here; the tsum rows pin nothing"
+        m.sumParallel().to_bits(),
+        m.T().sumParallel().to_bits(),
+        "a transposed view sums identically here; the tparsum rows pin nothing"
     );
     // The reverse of what this asserted before 0.17.0, deliberately. `m.stdAxis(0)` and
     // `m.T().stdAxis(1)` reduce the SAME lanes -- row k of the transpose is column k of
@@ -1253,7 +1258,7 @@ fn assert_coverage(rows: &[(String, String, u64)]) {
     // is not coverage.
     assert!(
         checked >= 3400,
-        "only {checked} rows checked, against 13 sizes x 10 + 11 shapes x 27 + 10 adversarial          x 60 and the per-family minima below; the corpus has shrunk — regenerate or explain"
+        "only {checked} rows checked, against 13 sizes x 12 + 11 shapes x 28 + 10 adversarial          x 60 and the per-family minima below; the corpus has shrunk — regenerate or explain"
     );
     assert!(
         masks >= 800,
