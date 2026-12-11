@@ -1,7 +1,5 @@
 # Rows of the np benchmark held to a looser bound than NumPy's time, each for a stated reason.
 # row<TAB>port (Scala or Rust)<TAB>bound (times NumPy's time)<TAB>reason
-np.exp/1k	Rust	1.6	fdlibm's exp, the same bits in both twins and on every platform; NumPy's is the platform's
-np.log/1k	Rust	1.6	fdlibm's log, the same bits in both twins and on every platform; NumPy's is the platform's
 np.log1p/1k	Rust	1.6	fdlibm's log1p, the same bits in both twins and on every platform; NumPy's is the platform's
 np.expm1/1k	Rust	1.6	fdlibm's expm1, the same bits in both twins and on every platform; NumPy's is the platform's
 np.exp/1k	Scala	1.85	fdlibm's exp, the same bits in both twins and on every platform; NumPy's is the platform's
@@ -9,14 +7,11 @@ np.log/1k	Scala	1.85	fdlibm's log, the same bits in both twins and on every plat
 np.log1p/1k	Scala	1.85	fdlibm's log1p, the same bits in both twins and on every platform; NumPy's is the platform's
 np.expm1/1k	Scala	2.2	fdlibm's expm1, the same bits in both twins and on every platform; NumPy's is the platform's
 np.sort/1k	Rust	1.5	NumPy's sort is hand-written SIMD (x86-simd-sort); this one is the standard library's
-np.sort/1m	Rust	1.4	NumPy's sort is hand-written SIMD (x86-simd-sort); this one is the standard library's
-np.unique/1m	Rust	1.4	NumPy's sort is hand-written SIMD (x86-simd-sort); this one is the standard library's
 np.sort/1k	Scala	2.5	NumPy's sort is hand-written SIMD; the JVM has none outside the incubating Vector API
 np.sort/1m	Scala	2.6	NumPy's sort is hand-written SIMD; the JVM has none outside the incubating Vector API
 np.unique/1m	Scala	4.2	NumPy's sort is hand-written SIMD; the JVM has none outside the incubating Vector API
 np.packbits/1m	Scala	4.0	NumPy's is byte SIMD; the JVM has none outside the incubating Vector API
 np.unpackbits/1m	Scala	3.8	NumPy's is byte SIMD; the JVM has none outside the incubating Vector API
-np.count_nonzero/1m	Scala	3.4	NumPy's is byte SIMD; the JVM has none outside the incubating Vector API
 np.abs/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
 np.square/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
 np.maximum/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it

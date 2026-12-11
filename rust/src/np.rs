@@ -1313,10 +1313,10 @@ pub fn expanding_median(x: &[f64], min_periods: usize) -> Vec<f64> {
                 if let Some(top) = lower.pop() {
                     upper.push(Reverse(top));
                 }
-            } else if upper.len() > lower.len() {
-                if let Some(Reverse(top)) = upper.pop() {
-                    lower.push(top);
-                }
+            } else if upper.len() > lower.len()
+                && let Some(Reverse(top)) = upper.pop()
+            {
+                lower.push(top);
             }
             match (lower.peek(), upper.peek()) {
                 _ if has_nan || i + 1 < min_periods => f64::NAN,
@@ -1934,13 +1934,13 @@ pub fn fsum(x: &[f64]) -> f64 {
         }
     }
     // a half-way case rounds to even on the sign of what is left below it
-    if let Some(&below) = partials.last() {
-        if (lo < 0.0 && below < 0.0) || (lo > 0.0 && below > 0.0) {
-            let twice = lo * 2.0;
-            let rounded = hi + twice;
-            if twice == rounded - hi {
-                hi = rounded;
-            }
+    if let Some(&below) = partials.last()
+        && ((lo < 0.0 && below < 0.0) || (lo > 0.0 && below > 0.0))
+    {
+        let twice = lo * 2.0;
+        let rounded = hi + twice;
+        if twice == rounded - hi {
+            hi = rounded;
         }
     }
     hi

@@ -5573,68 +5573,68 @@ fn main() {
         // starts with, the surrogate's pick read; without a surrogate yet, no extra proposal
         let mut brood: VecDeque<(Member, Vec<f64>, f64, usize, bool)> = VecDeque::new();
         let mut screened = false;
-        if c.screen > 0 {
-            if let Some(sur) = surrogate_fit(&window, &ledger) {
-                screened = true;
-                let mut props: Vec<(Member, Vec<f64>, f64)> = (0..c.pop * c.screen)
-                    .map(|_| {
-                        let (p, ch) = breed(&mut rng, &arc, &held);
-                        let pred = sur.predict_score(&dial_coords(&rs, &ch));
-                        (p, ch, pred)
-                    })
-                    .collect();
-                let mut order: Vec<usize> = (0..props.len()).collect();
-                order.sort_by(|&i, &j| props[i].2.total_cmp(&props[j].2));
-                let mut rank = vec![0usize; props.len()];
-                for (r, &i) in order.iter().enumerate() {
-                    rank[i] = r;
+        if c.screen > 0
+            && let Some(sur) = surrogate_fit(&window, &ledger)
+        {
+            screened = true;
+            let mut props: Vec<(Member, Vec<f64>, f64)> = (0..c.pop * c.screen)
+                .map(|_| {
+                    let (p, ch) = breed(&mut rng, &arc, &held);
+                    let pred = sur.predict_score(&dial_coords(&rs, &ch));
+                    (p, ch, pred)
+                })
+                .collect();
+            let mut order: Vec<usize> = (0..props.len()).collect();
+            order.sort_by(|&i, &j| props[i].2.total_cmp(&props[j].2));
+            let mut rank = vec![0usize; props.len()];
+            for (r, &i) in order.iter().enumerate() {
+                rank[i] = r;
+            }
+            let explore = if c.pop >= SCREEN_EXPLORE {
+                c.pop / SCREEN_EXPLORE
+            } else {
+                0
+            };
+            let mut chosen = vec![false; props.len()];
+            for &i in order.iter().take(c.pop - explore) {
+                chosen[i] = true;
+            }
+            let mut taken = 0usize;
+            for (i, ch) in chosen.iter_mut().enumerate() {
+                if taken == explore {
+                    break;
                 }
-                let explore = if c.pop >= SCREEN_EXPLORE {
-                    c.pop / SCREEN_EXPLORE
-                } else {
-                    0
-                };
-                let mut chosen = vec![false; props.len()];
-                for &i in order.iter().take(c.pop - explore) {
-                    chosen[i] = true;
+                if !*ch {
+                    *ch = true;
+                    taken += 1;
+                    brood.push_back((
+                        props[i].0.clone(),
+                        props[i].1.clone(),
+                        props[i].2,
+                        rank[i],
+                        true,
+                    ));
                 }
-                let mut taken = 0usize;
-                for (i, ch) in chosen.iter_mut().enumerate() {
-                    if taken == explore {
-                        break;
-                    }
-                    if !*ch {
-                        *ch = true;
-                        taken += 1;
-                        brood.push_back((
-                            props[i].0.clone(),
-                            props[i].1.clone(),
-                            props[i].2,
-                            rank[i],
-                            true,
-                        ));
-                    }
-                }
-                for &i in &order {
-                    if chosen[i] && !brood.iter().any(|b| b.3 == rank[i]) {
-                        let (p, ch, pred) = std::mem::replace(
-                            &mut props[i],
-                            (
-                                Member {
-                                    name: String::new(),
-                                    dials: Vec::new(),
-                                    score: 0.0,
-                                    raw: 0.0,
-                                    worst: String::new(),
-                                    desc: Vec::new(),
-                                    ledger: None,
-                                },
-                                Vec::new(),
-                                0.0,
-                            ),
-                        );
-                        brood.push_back((p, ch, pred, rank[i], false));
-                    }
+            }
+            for &i in &order {
+                if chosen[i] && !brood.iter().any(|b| b.3 == rank[i]) {
+                    let (p, ch, pred) = std::mem::replace(
+                        &mut props[i],
+                        (
+                            Member {
+                                name: String::new(),
+                                dials: Vec::new(),
+                                score: 0.0,
+                                raw: 0.0,
+                                worst: String::new(),
+                                desc: Vec::new(),
+                                ledger: None,
+                            },
+                            Vec::new(),
+                            0.0,
+                        ),
+                    );
+                    brood.push_back((p, ch, pred, rank[i], false));
                 }
             }
         }
@@ -6004,16 +6004,15 @@ fn main() {
             }
         );
         g += 1;
-        if c.close > 0.0 {
-            if let Some((added, blk)) = spread_added(&trace, g) {
-                if added < c.close {
-                    println!(
-                        "CLOSED -- the last {} gen added {added:.1}% of the spread; stopping. Run -holdout, then -prune.",
-                        2 * blk
-                    );
-                    break;
-                }
-            }
+        if c.close > 0.0
+            && let Some((added, blk)) = spread_added(&trace, g)
+            && added < c.close
+        {
+            println!(
+                "CLOSED -- the last {} gen added {added:.1}% of the spread; stopping. Run -holdout, then -prune.",
+                2 * blk
+            );
+            break;
         }
     }
 }

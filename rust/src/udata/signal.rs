@@ -120,10 +120,10 @@ pub fn correlate(a: &MatD, b: &MatD, mode: ConvMode) -> MatD {
     for (k, cell) in full.iter_mut().enumerate() {
         for (j, &bj) in bv.iter().enumerate() {
             // ai = k − (nb − 1) + j, kept only inside [0, na)
-            if let Some(ai) = (k + j).checked_sub(nb - 1) {
-                if ai < na {
-                    *cell += av[ai] * bj;
-                }
+            if let Some(ai) = (k + j).checked_sub(nb - 1)
+                && ai < na
+            {
+                *cell += av[ai] * bj;
             }
         }
     }

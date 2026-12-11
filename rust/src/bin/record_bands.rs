@@ -1725,12 +1725,12 @@ fn level_cells(
     for &k in level_cols {
         cells[k] = Some(level[k]);
     }
-    if let Some(c) = col("close") {
-        if let Some(src_c) = src[c] {
-            for name in ["open", "high", "low"] {
-                if let Some(k) = col(name) {
-                    cells[k] = src[k].map(|x| level[c] * x / src_c);
-                }
+    if let Some(c) = col("close")
+        && let Some(src_c) = src[c]
+    {
+        for name in ["open", "high", "low"] {
+            if let Some(k) = col(name) {
+                cells[k] = src[k].map(|x| level[c] * x / src_c);
             }
         }
     }

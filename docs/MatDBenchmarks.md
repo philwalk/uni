@@ -62,11 +62,13 @@ row that streams its input from the shared L3 cache takes up to 1.5x as long unt
 busy for a few hundred milliseconds, and a row on an efficiency core up to twice as long.
 
 [`py/bench_np_allowances.tsv`](../py/bench_np_allowances.tsv) lists the rows held to a
-looser bound, each with the bound and the reason; a row past its bound fails. There are two reasons.
+looser bound, each with the bound and the reason; a row past its bound fails. There are three reasons.
 `log` `log1p` `exp` `expm1` are fdlibm's so that the twins agree to the bit, and at 1,000 elements that
-costs up to 2x NumPy's platform call. NumPy's sort and bit packing are hand-written SIMD: `sort` and
-`unique` take up to 1.3x its time in Rust, and in Scala `sort`, `unique`, `packbits`, `unpackbits` and
-`count_nonzero` take 2-4x, the JVM having no such instructions outside the incubating Vector API.
+costs up to 2x NumPy's platform call. NumPy's sort and bit packing are hand-written SIMD: `sort` of 1,000
+takes up to 1.2x its time in Rust, and in Scala `sort`, `unique`, `packbits` and `unpackbits` take 2-4x,
+the JVM having no such instructions outside the incubating Vector API. And a Scala call that returns a new
+array of a thousand or two doubles (`abs`, `square`, `maximum`, `concatenate`) spends most of its time
+being handed the array by the JVM.
 
 Run it on an idle machine and before a release; it is not part of the test gates. From 2^13 elements
 (2^17 for a step of a few instructions) a function runs across cores, so the large rows depend on the

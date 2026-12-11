@@ -1,10 +1,11 @@
 # .github/workflows/rust.yml
 #
-# Builds and tests the `rust/` port of Tprf3. Its parity test reads the same
-# fixtures as uni.stats.Tprf3ParitySuite, so this workflow is what keeps the
-# Rust half of that pair honest — scala.yml only enforces the Scala half.
+# Builds and tests the `rust/` crate. Its parity tests read the fixtures under
+# test-data/ that the Scala suites read, so this workflow is what keeps the
+# Rust half of each pair honest — scala.yml only enforces the Scala half. The
+# doc examples it compiles come from rust/docs, rust/README.md and docs/.
 #
-# The crate is not published; nothing here gates release.yml.
+# Nothing here gates release.yml.
 #
 # Steps call rust/Makefile targets rather than restating their commands, so the
 # gate has one definition and `make lint` locally means what CI means.
@@ -15,13 +16,17 @@ on:
     branches: [ main ]
     paths:
       - 'rust/**'
-      - 'test-data/tprf3-parity/**'
+      - 'test-data/**'
+      - 'docs/**'
+      - 'checkRustDocs.sh'
       - '.github/workflows/rust.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'rust/**'
-      - 'test-data/tprf3-parity/**'
+      - 'test-data/**'
+      - 'docs/**'
+      - 'checkRustDocs.sh'
       - '.github/workflows/rust.yml'
 
 env:

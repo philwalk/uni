@@ -14941,7 +14941,9 @@ fn vol_process_of(r: &[f64]) -> [f64; 7] {
         }
     };
     let lv: Vec<f64> = r
-        .chunks_exact(W)
+        .as_chunks::<W>()
+        .0
+        .iter()
         .map(|b| 0.5 * ln_det(scala_sum(b.iter().map(|v| v * v)).max(1e-300) / b.len() as f64))
         .collect();
     let n = lv.len();
@@ -18109,7 +18111,9 @@ pub fn breakeven_resamples(
 /// A daily log-return series summed over whole 21-session months, the tail dropped.
 #[must_use]
 pub fn monthly_sums(r: &[f64]) -> Vec<f64> {
-    r.chunks_exact(SESSIONS_PER_MONTH)
+    r.as_chunks::<SESSIONS_PER_MONTH>()
+        .0
+        .iter()
         .map(|m| scala_sum(m.iter().copied()))
         .collect()
 }
@@ -30081,10 +30085,10 @@ impl Indicators {
                         if let Some(m) = lower.pop() {
                             upper.push(Reverse(m));
                         }
-                    } else if upper.len() > lower.len() {
-                        if let Some(Reverse(m)) = upper.pop() {
-                            lower.push(m);
-                        }
+                    } else if upper.len() > lower.len()
+                        && let Some(Reverse(m)) = upper.pop()
+                    {
+                        lower.push(m);
                     }
                     out[i] = if rv[i] > 0.0 {
                         lower.peek().map_or(1.0, |m| m.0) / rv[i]
@@ -38410,12 +38414,12 @@ fn run_world_set(args: &[String]) -> bool {
         .chain(&args[i + taken..])
         .cloned()
         .collect();
-    if let Some(j) = rest.iter().position(|a| a == "-emit") {
-        if !rest.get(j + 1).is_some_and(|v| v.contains("{draw}")) {
-            cli_die(
-                "-worldsetrun: the -emit name wants {draw} in it, so each world writes its own files",
-            );
-        }
+    if let Some(j) = rest.iter().position(|a| a == "-emit")
+        && !rest.get(j + 1).is_some_and(|v| v.contains("{draw}"))
+    {
+        cli_die(
+            "-worldsetrun: the -emit name wants {draw} in it, so each world writes its own files",
+        );
     }
     let lines: Vec<&str> = draw.lines().skip(1).collect();
     let width = lines.len().saturating_sub(1).to_string().len();

@@ -19,6 +19,7 @@ sets' price paths differ from the 0.26.0 sets'. The 0.26.0 sets stay carried. Bo
 
 **Scala 3.9.0.** The library is built with Scala 3.9.0 (3.8.4 in 0.26.0). An earlier Scala 3 compiler cannot read
 it: a project or script that depends on `uni_3` 0.26.1 needs Scala 3.9.0 or later.
+The Rust crate declares Rust 1.88 as its minimum (1.87 before, which could not compile it).
 
 **The conditions index's crowd weight.** The world key `macroCondCrowd` (`-macrocondcrowd`) is the weight of the
 trend-followers' excess share in the macro panel's conditions index. Unset (0) it reads the panel's constant, 2,
