@@ -8,40 +8,36 @@ the gap and one that has drifted up closes it. `gapTiltSat` (`-gaptiltsat`) is t
 sets' measure does not move with it between 0.1 and 0.4. `gapOld` (`-gapold`) multiplies the gap before those
 sessions. `gapModern` (`-gapmodern`) is the stretch's length in sessions, 6868 unset. `0.26.1-sp500` (38 members) carries `gapTilt` 0.915 and `gapOld` 0.901 with its searched dials stepped
 together on the set's normalised measure, the depth memory switched on by the step (`depthMem` 1.23): the record's modern volatility loadings on falls and rises sit at the
-88th and 17th percentiles of the pooled histories (the 96th and 3rd before) and the four modern response rows
-read centred; centre `OFF` on 10 rows (14 before), member `FAIL` on 1 (4), `WIDE` on 3; the whitened surprise
-falls from 458.2 to 414.3. `0.26.1-nasdaq` (57 members) has its searched dials stepped together on the same
+88th and 17th percentiles of the pooled histories (the 96th and 3rd in `0.26.0-sp500`) and the modern response rows
+read centred; of 188 graded rows centre `OFF` on 10, member `FAIL` on 1 and `WIDE` on 3 (13, 2 and 1 of 184 in
+`0.26.0-sp500`); the whitened surprise is 414.3. `0.26.1-nasdaq` (57 members) has its searched dials stepped together on the same
 measure with the client's bands and the decline's length held, the gap keys unset, the step switching on the
 volatility's tracking and era (`volTrack` 0.80, `eraSd` 0.10), its pull (`volPull` 0.068), `policyGrowth` 0.05 and
-`recessSpread` 0.013: member `FAIL` on 3 rows (5
-before), `OFF` on 4, `WIDE` on 4; the whitened surprise falls from 398.8 to 382.9. The effective member count is
-28.7 (S&P, 43.3 before) and 40.1 (Nasdaq, 41.1). Both sets' price paths differ from the 0.26.0 sets'; the set
-figures in the entries below are of the members before this step. The 0.26.0 sets stay carried. Both twins.
+`recessSpread` 0.013: of 170 graded rows member `FAIL` on 3, `OFF` on 4 and `WIDE` on 4 (5, 5 and 2 of 165 in
+`0.26.0-nasdaq`); the whitened surprise is 382.9. The effective member count is 28.7 (S&P) and 40.1 (Nasdaq). Both
+sets' price paths differ from the 0.26.0 sets'. The 0.26.0 sets stay carried. Both twins.
+
+**Scala 3.9.0.** The library is built with Scala 3.9.0 (3.8.4 in 0.26.0). An earlier Scala 3 compiler cannot read
+it: a project or script that depends on `uni_3` 0.26.1 needs Scala 3.9.0 or later.
 
 **The conditions index's crowd weight.** The world key `macroCondCrowd` (`-macrocondcrowd`) is the weight of the
 trend-followers' excess share in the macro panel's conditions index. Unset (0) it reads the panel's constant, 2,
-and is bit-identical; it is inert with the panel off, adds no draw and reaches no price. The sets `0.26.1-nasdaq`
-(66 members) and `0.26.1-sp500` (59 members) are the 0.26.0 sets' members and weights with the key at 120, every
-member re-judged. The record's index keeps 0.985 of itself over 20 sessions; the pooled histories read 0.994
-(Nasdaq) and 0.990 (S&P) at the constant, the record at their 7th and 5th percentiles, and 0.984 in both with the
-key, the record at their 52nd. The Nasdaq's hazard row (the odds of a peak after a high index, record 1.44) reads
-1.33 in place of 1.20; the S&P's stays at 1.84 against the record's 2.72, an open item. The whitened surprise
-falls from 425.1 to 408.9 (Nasdaq) and from 455.3 to 445.6 (S&P) at equal member counts; no row is lost, and the
-verdict tables' `FAIL`, `OFF` and `WIDE` counts are those of the 0.26.0 sets. A member's price path and every row
-outside the conditions index's are unchanged to the bit. The 0.26.0 sets stay carried. Both twins.
+and is bit-identical; it is inert with the panel off, adds no draw and reaches no price. Every member of
+`0.26.1-nasdaq` and `0.26.1-sp500` carries the key at 120. The record's index keeps 0.985 of itself over 20
+sessions; the pooled histories of the 0.26.0 sets read 0.994 (Nasdaq) and 0.990 (S&P), the record at their 7th and
+5th percentiles, and those of the 0.26.1 sets 0.984 in both, the record at their 54th and 56th. The hazard row (the
+odds of a peak after a high index) reads 1.31 against the record's 1.44 on the Nasdaq and 1.85 against 2.72 on the
+S&P, the record at the pool's 92nd percentile. Both twins.
 
 **The Nasdaq's bars on QQQ's own bar statistics.** `0.26.1-nasdaq` carries its four bar dials where each one's
-record statistic sits in the set's pooled histories: `overnight` 0.16 (0.22 before), `rangeScale` 0.765 (0.78),
-`rangeDown` 0.115 (0.13) and `volIdio` 0.25 (0.27). The overnight share of variance reads 0.28 against the record's
-0.28 (0.34 before, the record at the pool's 14th percentile and now its 48th), the volume's sd 0.42 against 0.416
-(the record at the 12th and now the 36th), the range's down/up 1.14 against 1.142, and volume's intraday down/up
-gap 0.095 against 0.096. The range's level, `bar range vs cc vol`, is now graded on the Nasdaq against QQQ's 1.118
-(`bars-2026-11-02.tsv`, row `w1999 rangeMeanOverCcvol`); the pooled histories read 1.14, the record at their 40th
-percentile. The set's whitened surprise falls from 408.9 to 395.6 on the 164 rows graded before; one row fewer
-reads centre `OFF` (4), no row is lost. Range clustering stays an open item (record 0.71, pool 0.65). No bar dial
-reaches a price: a member's closes, weights and every row outside the bars' are unchanged to the bit; `logOpen`,
-`logHigh`, `logLow` and `logVolume` differ from the 0.26.0 set's. An earlier Nasdaq recipe or set now reads the
-range level as a graded row. Both twins.
+record statistic sits in the set's pooled histories: `overnight` 0.16 (0.22 in `0.26.0-nasdaq`), `rangeScale` 0.765
+(0.78), `rangeDown` 0.115 (0.13) and `volIdio` 0.232 (0.27). The overnight share of variance reads 0.27 against the
+record's 0.28, the record at the pool's 56th percentile, the volume's sd 0.417 against 0.416 (the 48th), the
+range's down/up 1.137 against 1.142 (the 57th) and range clustering 0.66 against 0.71 (the 79th). The range's
+level, `bar range vs cc vol`, is graded on the Nasdaq against QQQ's 1.118 (`bars-2026-11-02.tsv`, row `w1999
+rangeMeanOverCcvol`); the pooled histories read 1.14, the record at their 39th percentile. No bar dial reaches a
+price: only `logOpen`, `logHigh`, `logLow` and `logVolume` move with them. An earlier Nasdaq recipe or set now
+reads the range level as a graded row. Both twins.
 
 **Four more ledger rows: the volatility's step after bad months.** A session's step is the log of the mean absolute
 return of its next 5 sessions less the log of the mean over the 21 sessions ending with it, and its month is the
@@ -51,11 +47,10 @@ alone; `vol step after worst less best months, modern` and `vol step after worst
 on the sessions after 1999-03-10. They grade the same response as the loading rows without the regression: the
 record reads 0.220, 0.050, 0.307 and 0.086 (S&P) and 0.163, 0.010, 0.185 and 0.021 (Nasdaq). They print with the
 ledger rows and in `-historyrows`, and are graded by the search's ledger where a row table (`-ledger`) names them.
-Fixture `ledgerrows-2026-12-07.tsv`, the 50 earlier rows reproduced. The 0.26.1 sets are re-judged with them,
-members, weights and every earlier row's verdict unchanged (a member's `score` is re-read): the record sits at the
-28th, 59th, 74th and 85th percentiles of the S&P's pooled histories, where the modern loadings read the 96th and
-3rd, and at the 35th, 39th, 60th and 58th of the Nasdaq's. `0.26.1-sp500` reads `OFF` on the modern worst months
-(pool 0.041), `WIDE` on the two whole-window rows and a member `FAIL` on two; `0.26.1-nasdaq` passes all four.
+Fixture `ledgerrows-2026-12-07.tsv`, the 50 earlier rows reproduced. The 0.26.1 sets are judged with them: the
+record sits at the 20th, 43rd, 42nd and 54th percentiles of the S&P's pooled histories and at the 13th, 14th, 38th
+and 36th of the Nasdaq's. `0.26.1-sp500` reads `OFF`, a member `FAIL` and `WIDE` on the whole-window difference and
+`WIDE` on the whole-window worst months; `0.26.1-nasdaq` reads `OFF` on the whole-window difference.
 Both twins (`market_sim`, `market_sim_search`, `record_bands -ledgerrows`).
 
 **`Mat`'s `sum`, `mean`, `variance`, `std` and `abs` are NumPy's** (both twins). On a `Mat[Double]`, `m.sum`,
