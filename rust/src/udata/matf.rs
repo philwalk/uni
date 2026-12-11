@@ -271,6 +271,9 @@ impl MatF {
     /// `sum / size` (NaN for an empty matrix).
     #[must_use]
     pub fn mean(&self) -> f32 {
+        if self.isEmpty() {
+            return f32::NAN;
+        }
         #[expect(clippy::cast_precision_loss, reason = "a size, as Scala's fromInt")]
         let n = self.size() as f32;
         self.sum() / n

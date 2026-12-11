@@ -3651,11 +3651,12 @@ object Mat {
 
     /**
      * The mean of all elements. Of an empty matrix it is the type's own zero over zero: NaN for `Double` and `Float`,
-     * as NumPy's, `BigNaN` for `Big`, and zero for a type that has no such value.
+     * as NumPy's, `BigNaN` for `Big`, and zero for a type that has no such value. The `Double` NaN is `Double.NaN`
+     * itself: a division's NaN has the platform's sign.
      */
     def mean(using frac: Fractional[T]): T =
       if fastDL(m) then
-        (m.sum.asInstanceOf[Double] / (m.rows * m.cols)).asInstanceOf[T]
+        (if m.rows == 0 || m.cols == 0 then Double.NaN else m.sum.asInstanceOf[Double] / (m.rows * m.cols)).asInstanceOf[T]
       else if m.rows == 0 || m.cols == 0 then
         try frac.div(frac.zero, frac.zero)
         catch case _: ArithmeticException => frac.zero

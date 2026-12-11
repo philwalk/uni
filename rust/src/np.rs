@@ -2297,7 +2297,7 @@ pub fn drawdown_from(steps: impl IntoIterator<Item = f64>, start: f64, limit: f6
     walk.summary()
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_arch = "x86_64"))]
 mod tests {
     use super::*;
 
@@ -2305,7 +2305,6 @@ mod tests {
     /// on random blocks of every length to 300 whose magnitudes differ enough that any change of
     /// order would show, some holding an infinity or a NaN. Where a NaN meets a NaN of the other
     /// sign, Rust leaves the sign of the result open, so there only the NaN is compared.
-    #[cfg(target_arch = "x86_64")]
     #[test]
     fn the_avx2_kernel_is_the_scalar_one_to_the_bit() {
         if !has_avx2() {

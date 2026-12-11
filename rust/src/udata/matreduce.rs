@@ -270,6 +270,9 @@ impl MatD {
     ///
     /// NaN for an empty matrix, as NumPy's.
     pub fn mean(&self) -> f64 {
+        if self.isEmpty() {
+            return f64::NAN;
+        }
         self.sum() / self.size() as f64
     }
 
