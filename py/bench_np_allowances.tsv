@@ -16,4 +16,3 @@ np.abs/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fift
 np.square/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
 np.maximum/1k	Scala	2.3	a call that returns a new array of 1000 doubles is four fifths the JVM handing out the array (the loop alone is a quarter of NumPy's call); the out= form does not pay it
 np.concatenate/1k	Scala	2.3	a call that returns a new array of 2000 doubles is the JVM handing out the array (a bare allocation costs more than NumPy's whole call; 0.65x NumPy with a small young generation)
-np.linalg.lstsq/300x300	Rust	22	temporary: the crate's Jacobi SVD; goes when a bidiagonalising SVD replaces it

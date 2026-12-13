@@ -1,13 +1,23 @@
 //! NumPy's `np.linalg` on [`MatD`]: `np::linalg::lstsq(&a, &b)`. The Scala twin is
 //! `uni.data.np.linalg`.
 
+mod bdsqr;
+mod bidiagonal;
+mod fused;
+
 use crate::udata::MatD;
 
 /// LAPACK's machine precision, `dlamch('E')`: what `gelsd` takes for an `rcond` outside (0, 1).
 const LAPACK_EPS: f64 = f64::EPSILON / 2.0;
 
+/// The most columns of a square solve (rows of a wide one) the one-sided Jacobi SVD takes: the
+/// two-stage SVD of [`bidiagonal`] is faster past it, and up to it a square solve is the Scala
+/// twin's to the bit.
+const JACOBI_COLS: usize = 8;
+
 /// An `a` whose largest magnitude lies outside [2^-400, 2^400] is scaled by a power of two first,
-/// so that no sum of squares in the QR or the Jacobi sweeps overflows or underflows.
+/// so that no sum of squares in the QR, the bidiagonalisation or the Jacobi sweeps overflows or
+/// underflows.
 const SCALE_EXPONENT: i32 = 400;
 
 /// `np.linalg.lstsq(a, b)`: [`lstsq_rcond`] with NumPy's default `rcond`, machine epsilon times
@@ -27,13 +37,17 @@ pub fn lstsq(a: &MatD, b: &MatD) -> (MatD, Vec<f64>, usize, Vec<f64>) {
 /// at or below `rcond` times the largest count as zero; an `rcond` outside (0, 1) means LAPACK's
 /// machine precision, as in NumPy.
 ///
-/// An `a` with more rows than columns is first reduced by a Householder QR to its square
-/// triangle, and the residuals are the squares of `Qᵀb` below it, as in LAPACK's `gelsd`
-/// (NumPy's driver); the triangle, a square `a` or a wide `aᵀ` then takes a one-sided Jacobi
-/// SVD. The values agree with NumPy's, and with the Scala twin's, to a tolerance (a relative
-/// 1e-10 on a well-conditioned `a`), not to the bit, and a singular value within rounding of the
-/// cut-off may count differently. Where the Scala twin also solves by Jacobi (a square solve of
-/// at most 8 columns, after the QR when `a` is tall), the two agree to the bit.
+/// An `a` of at most 8 columns (8 rows when it is wide) takes a one-sided Jacobi SVD: a tall one
+/// is first reduced by a Householder QR to its square triangle, a wide one solved through `aᵀ`.
+/// A larger `a` takes a two-stage SVD: a Householder bidiagonalisation (of the QR's triangle
+/// when `a` has at least 1.6 times as many rows as columns, of `aᵀ`'s when it is wide), then
+/// implicit-shift QR on the bidiagonal, `b` taken through the left reflections and `U` never
+/// formed; when every singular value clears the cut-off, `x` is back-substituted through the
+/// bidiagonal. The residuals are the squares of `Qᵀb` below row n, as in LAPACK's `gelsd`
+/// (NumPy's driver). The values agree with NumPy's, and with the Scala twin's, to a tolerance (a
+/// relative 1e-10 on a well-conditioned `a`), not to the bit, and a singular value within
+/// rounding of the cut-off may count differently. Where the Scala twin also solves by Jacobi (a
+/// square solve of at most 8 columns, after the QR when `a` is tall), the two agree to the bit.
 ///
 /// # Panics
 /// If `b` does not have `a`'s rows, or `a` holds a NaN or an infinity (NumPy raises
@@ -53,9 +67,33 @@ pub fn lstsq_rcond(a: &MatD, b: &MatD, rcond: f64) -> (MatD, Vec<f64>, usize, Ve
     } else {
         LAPACK_EPS
     };
-    let mut cb = column_major(&b.flatten(), m, k, 1.0);
-    let ((x, rank, s), residuals) = if m > n {
-        let mut ca = column_major(&row_a, m, n, scale);
+    let cb = column_major(&b.flatten(), m, k, 1.0);
+    let ((x, rank, s), residuals) = if m.min(n) > JACOBI_COLS {
+        bidiagonal::solve(&row_a, (m, n, k), &cb, scale, ratio)
+    } else {
+        None
+    }
+    .unwrap_or_else(|| by_jacobi(&row_a, (m, n, k), cb, scale, ratio));
+    (
+        MatD::create(x.iter().map(|v| v * scale).collect(), n, k),
+        residuals,
+        rank,
+        s.iter().map(|v| v / scale).collect(),
+    )
+}
+
+/// [`lstsq_rcond`]'s solve by the one-sided Jacobi SVD, on the row-major m×n `row_a` (times
+/// `scale`) and the column-major m×k `cb`: `((x row-major, rank, singular values), residuals)`.
+/// Also the solve of a larger `a` should the bidiagonal's QR not converge.
+fn by_jacobi(
+    row_a: &[f64],
+    (m, n, k): (usize, usize, usize),
+    mut cb: Vec<f64>,
+    scale: f64,
+    ratio: f64,
+) -> ((Vec<f64>, usize, Vec<f64>), Vec<f64>) {
+    if m > n {
+        let mut ca = column_major(row_a, m, n, scale);
         householder(&mut ca, m, n, &mut cb, k);
         let tails: Vec<f64> = (0..k)
             .map(|j| {
@@ -76,19 +114,13 @@ pub fn lstsq_rcond(a: &MatD, b: &MatD, rcond: f64) -> (MatD, Vec<f64>, usize, Ve
     } else if m == 0 {
         ((vec![0.0; n * k], 0, Vec::new()), Vec::new())
     } else if m == n {
-        let ca = column_major(&row_a, m, n, scale);
+        let ca = column_major(row_a, m, n, scale);
         (jacobi_solve(ca, n, &cb, k, ratio, false), Vec::new())
     } else {
         // aᵀ laid out by columns is a laid out by rows.
         let at: Vec<f64> = row_a.iter().map(|v| v * scale).collect();
         (jacobi_solve(at, m, &cb, k, ratio, true), Vec::new())
-    };
-    (
-        MatD::create(x.iter().map(|v| v * scale).collect(), n, k),
-        residuals,
-        rank,
-        s.iter().map(|v| v / scale).collect(),
-    )
+    }
 }
 
 /// `2^e` for `e` in [-1074, 1023], exactly.

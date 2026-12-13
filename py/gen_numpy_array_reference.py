@@ -501,11 +501,29 @@ a = np.zeros((12, 3))
 a[0, 0], a[4, 1], a[8, 2] = 2.0, 1.0, 2e-12
 for label, rcond in {"qr_at": 1e-12, "qr_below": 0.999e-12}.items():
     lstsq_case(f"lstsq_rcond#{label}", a, floats(24).reshape(12, 2), rcond)
-# square and wide solves past the twins' Jacobi limit: gelsd in Scala, Jacobi in Rust
+# square and wide solves past the twins' Jacobi limit: gelsd in Scala, the two-stage SVD in Rust
 lstsq_case("lstsq#square_large", floats(144).reshape(12, 12), floats(24).reshape(12, 2))
 lstsq_case("lstsq#near_square_large", floats(140).reshape(14, 10), floats(28).reshape(14, 2))
 lstsq_case("lstsq#wide_large", floats(10 * 14).reshape(10, 14), floats(20).reshape(10, 2))
 lstsq_case("lstsq#wide_no_rhs", floats(12).reshape(3, 4), np.zeros((3, 0)))
+# the two-stage SVD on more columns: rank-deficient square, tall and wide systems, tall ones bidiagonalised whole
+# (fewer than 1.6 times as many rows as columns) and after the QR, a wide one, graded columns, extreme magnitudes
+a = floats(32 * 32).reshape(32, 32)
+a[:, 28:] = a[:, :4]
+lstsq_case("lstsq#bidiagonal_square_deficient", a, floats(64).reshape(32, 2))
+a = floats(44 * 36).reshape(44, 36)
+a[:, 33:] = a[:, 5:8]
+lstsq_case("lstsq#bidiagonal_tall_deficient", a, floats(88).reshape(44, 2))
+a = floats(20 * 48).reshape(20, 48)
+a[17:] = a[:3]
+lstsq_case("lstsq#bidiagonal_wide_deficient", a, floats(40).reshape(20, 2))
+lstsq_case("lstsq#bidiagonal_tall", floats(50 * 36).reshape(50, 36), floats(100).reshape(50, 2))
+lstsq_case("lstsq#bidiagonal_tall_qr", floats(100 * 30).reshape(100, 30), floats(200).reshape(100, 2))
+lstsq_case("lstsq#bidiagonal_wide", floats(28 * 41).reshape(28, 41), floats(56).reshape(28, 2))
+lstsq_case("lstsq#bidiagonal_graded", floats(40 * 30).reshape(40, 30) * 10.0 ** np.linspace(-2, 2, 30),
+           floats(80).reshape(40, 2))
+lstsq_case("lstsq#bidiagonal_tiny", floats(33 * 33).reshape(33, 33) * 1e-300, floats(66).reshape(33, 2))
+lstsq_case("lstsq#bidiagonal_huge", floats(36 * 29).reshape(36, 29) * 1e300, floats(72).reshape(36, 2))
 
 # files NumPy wrote, for `load`
 NPZ = OUT.parent / "reference.npz"

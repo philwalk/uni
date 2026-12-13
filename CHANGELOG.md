@@ -48,8 +48,8 @@ automatic proxy takes 0.19 s at 1, 0.040 s at 5 and 0.012 s at 21 (`pls`: 0.89, 
 `fit3prf` (its `Tprf3Model` with `predict` and `predict_all`) and `refit`, `py/tprf3fast.py` has `refit` (within
 1e-13 of `py/tprf3.py`); `test-data/tprf3-parity/python-refit-reference.txt` holds Scala to `py/tprf3.py` on 15 refit
 cases, on the panel with missing values and on a complete one, and on five `fit3prf` windows. Rust has both:
-`t3prf::fit3prf(y, x, z, pls, min_obs)` returns a `Tprf3Model` with `predict`, `predictAll` (over `&[Vec<f64>]`)
-and `phi`, `beta` and `colStd` as fields, and `Estimate3prfOpts::refit` defaults to 1, with an error in place of
+`t3prf::fit3prf(y, x, z, pls, min_obs)` returns a `Tprf3Model` with `predict`, `predictAll` (over `&[Vec<f64>]`),
+`predictAllMat` (a matrix in, a column out) and `phi`, `beta` and `colStd` as fields, and `Estimate3prfOpts::refit` defaults to 1, with an error in place of
 Scala's exception. Rust fits every Recursive and Rolling window regression by regression, so `predict` on a forecast
 row's training window is `estimate3prf`'s forecast of that row to the bit on any input, and a refit row's forecast
 and every `rollfore` are the same bits for any interval; both are held to `py/tprf3.py` on the same file, all 20
@@ -60,14 +60,16 @@ cases (largest difference 2.3e-13). The same 3,000 x 60 run takes 0.020 s at 1, 
 `nanstd_ddof`), on arrays and as methods of a matrix or vector, are NumPy's to the bit, NaN when no more than `ddof`
 elements are not NaN. `np.linalg.lstsq(a, b)` and `np.linalg.lstsq(a, b, rcond)` (Rust `np::linalg::lstsq`,
 `lstsq_rcond`) return NumPy's `(x, residuals, rank, s)` with NumPy's default `rcond`, the residuals empty unless `a`
-has more rows than columns and full column rank. Both reduce a tall `a` by a Householder QR first and solve by a
-one-sided Jacobi SVD; Scala keeps Jacobi to square solves of at most 8 columns and otherwise calls LAPACK's `gelsd`
-(NumPy's driver), on the triangle when `a` has at least twice as many rows as columns and at most 200 columns, else
-on the whole of `a`. They agree with NumPy to a relative 1e-10 on a well-conditioned `a`, not to the bit, and with
-each other to the bit where both solve by Jacobi; an `a` holding a NaN or an infinity is refused where NumPy raises
-`LinAlgError`. At 200 x 5, 2000 x 20 and 300 x 300 with two right-hand sides Scala takes 0.5x, 0.4x and 1.0x
-NumPy's time and Rust 0.3x, 0.3x and 19x, the last within a temporary allowance until a bidiagonalising SVD replaces
-the crate's Jacobi. `Mat.lstsq` is unchanged.
+has more rows than columns and full column rank. Up to 8 columns both solve by a one-sided Jacobi SVD, a tall `a`
+reduced first by a Householder QR to its triangle (Scala's Jacobi takes square solves only). Past that Scala calls
+LAPACK's `gelsd` (NumPy's driver), on the triangle when `a` has at least twice as many rows as columns and at most
+200 columns, else on the whole of `a`; Rust takes its own two-stage SVD, a Householder bidiagonalisation (of the QR's
+triangle when `a` has at least 1.6 times as many rows as columns, of `aᵀ`'s when it is wide) and implicit-shift QR
+on the bidiagonal, `x` back-substituted through the bidiagonal when every singular value clears the cut-off. They
+agree with NumPy to a relative 1e-10 on a well-conditioned `a`, not to the bit, and with each other to the bit where
+both solve by Jacobi; an `a` holding a NaN or an infinity is refused where NumPy raises `LinAlgError`. At 200 x 5,
+2000 x 20 and 300 x 300 with two right-hand sides Scala takes 0.5x, 0.4x and 1.0x NumPy's time and Rust 0.3x, 0.2x
+and 0.6x. `Mat.lstsq` is unchanged.
 
 **Rust `estimate3prf`.** `uni::estimate3prf(y, x, z, &opts)` is Scala's `estimate3prf`: the four procedures with
 the gap, automatic proxies, `pls`, missing values dropped per regression, a window-constant predictor left out and
