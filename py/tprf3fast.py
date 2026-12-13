@@ -89,12 +89,13 @@ def _std_cols(X: np.ndarray, has_nan: bool) -> np.ndarray:
 
 def _varying(X: np.ndarray, oos: Optional[np.ndarray], has_nan: bool):
     """X and the held-out row scaled to unit std, without the columns that are
-    constant over X: such a column is left out of the fit."""
+    constant over X: such a column is left out of the fit. The third value is
+    the (1, N) std, NaN for a column left out."""
     sd = _std_cols(X, has_nan)
     ok = ~np.isnan(sd.ravel())
     if ok.all():
-        return X / sd, None if oos is None else oos / sd
-    return X[:, ok] / sd[:, ok], None if oos is None else oos[:, ok] / sd[:, ok]
+        return X / sd, None if oos is None else oos / sd, sd
+    return X[:, ok] / sd[:, ok], None if oos is None else oos[:, ok] / sd[:, ok], sd
 
 
 def _col_mean(v: np.ndarray, has_nan: bool) -> float:
@@ -227,8 +228,9 @@ def _dp_from_pass1(ZtZ: np.ndarray, ZtX: np.ndarray, N: int) -> np.ndarray:
 
 
 def _rec_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
-              t: int, end: int, has_nan: bool) -> Optional[float]:
-    """One OOS Recursive window: fit on the prefix `[0, end)`, forecast row `t`.
+              t: int, end: int, has_nan: bool) -> Optional[tuple[float, "_WindowModel"]]:
+    """One OOS Recursive window: fit on the prefix `[0, end)`, forecast row `t`;
+    returns the forecast and the window's model.
 
     The prefix is the full sample minus the suffix `[end, T)`, so pass 1 and the
     column std both come from downdating that block. Pass 2 runs in natural
@@ -248,7 +250,8 @@ def _rec_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
     beta  = _solve_normal(dS.T @ dS, dS.T @ y[:end])
 
     sigma_t = _solve_normal(AtA2, (Xn[t:t + 1] @ dps).T)[1:]
-    return float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
+    return (float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel()),
+            _WindowModel(dp, 1, beta, inv_sd.reshape(1, -1), None))
 
 
 def _cv_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
@@ -304,6 +307,19 @@ def _t3prf_core(
     Pass 2: lstsq([1|Phi], Xᵀ) → Sigma (T×L)
     Pass 3: lstsq([1|Sigma], y) → beta, yhat
     """
+    yhat, dP, beta = _t3prf_core_fit(y, X, Z)
+
+    # OOS point forecast (reuse dP)
+    yhatt = np.nan
+    if oos_x is not None:
+        sigma_t = _ols(dP, oos_x.T)[1:]
+        yhatt = float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
+
+    return yhat, yhatt
+
+
+def _t3prf_core_fit(y: np.ndarray, X: np.ndarray, Z: np.ndarray):
+    """The three passes of `_t3prf_core` without a forecast: (yhat, [1|Phi], beta)."""
     T, N = X.shape
 
     # Pass 1  — normal-equations solve (L+1 columns ⇒ tiny AᵀA), see _ols
@@ -318,14 +334,30 @@ def _t3prf_core(
     dS   = np.column_stack([np.ones(T), Sigma])
     beta = _ols(dS, y)
     yhat = dS @ beta
+    return yhat, dP, beta
 
-    # OOS point forecast (reuse dP)
-    yhatt = np.nan
-    if oos_x is not None:
-        sigma_t = _ols(dP, oos_x.T)[1:]
-        yhatt = float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
 
-    return yhat, yhatt
+def _core_window(y: np.ndarray, Xw: np.ndarray, Z, autoproxy: bool, L: int,
+                 oos_raw: np.ndarray, has_nan: bool) -> tuple[float, Optional["_WindowModel"]]:
+    """One complete-data window on the batched engine: the forecast of the raw
+    row `oos_raw` and the window's model (None without proxies to build)."""
+    Xt, oos, sd = _varying(Xw, oos_raw, has_nan)
+    if autoproxy:
+        if L < 1:
+            return np.nan, None
+        r0 = y.copy()
+        for _ in range(L):
+            yhat, dP, beta = _t3prf_core_fit(y, Xt, r0)
+            r0 = np.hstack([y - yhat, r0])
+    else:
+        _, dP, beta = _t3prf_core_fit(y, Xt, Z)
+    sigma_t = _ols(dP, oos.T)[1:]
+    f_t = float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
+    ok = ~np.isnan(sd.ravel())
+    P = dP if ok.all() else np.full((Xw.shape[1], dP.shape[1]), np.nan)
+    if not ok.all():
+        P[ok] = dP
+    return f_t, _WindowModel(P, 1, beta, 1.0 / sd, None)
 
 
 def _t3prf_fast(
@@ -336,7 +368,7 @@ def _t3prf_fast(
     oos_x: Optional[np.ndarray] = None,
 ) -> tuple[np.ndarray, float]:
     """Vectorised 3-pass with internal X normalisation (backward-compat wrapper)."""
-    Xn, oos_x = _varying(X, oos_x, True)
+    Xn, oos_x, _ = _varying(X, oos_x, True)
     return _t3prf_core(y, Xn, Z, oos_x)
 
 
@@ -385,6 +417,41 @@ def _t3prf_masked(
 ) -> tuple[np.ndarray, float]:
     """The three passes of tprf3._t3prf, each regression dropping its own
     incomplete rows, with every pass batched through `_masked_ols`."""
+    yhat, P, cut, beta, Xm = _t3prf_masked_fit(y, X, Z, pls, min_obs)
+    yhatt = np.nan if oos_x is None else _masked_forecast(oos_x, P, cut, beta, Xm)
+    return yhat, yhatt
+
+
+def _masked_forecast(x: np.ndarray, P: np.ndarray, cut: int, beta: np.ndarray,
+                     Xm: Optional[np.ndarray]) -> float:
+    """Passes 2 and 3 of a fit for one scaled row x (1, N): P is pass 2's design,
+    `cut` 1 when it carries an intercept column, Xm the pls form's column means."""
+    row     = (x - Xm) if Xm is not None else x
+    sigma_t = _masked_ols(row.T, P, P.shape[1] + 1)[cut:]
+    return float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
+
+
+@dataclass(frozen=True)
+class _WindowModel:
+    """One window's fit, forecasting rows up to the next refit: pass 2's design
+    over all N predictors (a NaN row for one left out), `cut` 1 when it carries an
+    intercept column, the pass-3 coefficients, the window's reciprocal column std
+    (1, N) and the pls form's column means."""
+    P:    np.ndarray
+    cut:  int
+    beta: np.ndarray
+    inv:  np.ndarray
+    Xm:   Optional[np.ndarray]
+
+    def predict(self, row: np.ndarray) -> float:
+        """Forecast for one raw predictor row (1, N); NaN entries are missing."""
+        return _masked_forecast(row * self.inv, self.P, self.cut, self.beta, self.Xm)
+
+
+def _t3prf_masked_fit(y, X, Z, pls=False, min_obs=10):
+    """The three passes of `_t3prf_masked` without a forecast:
+    (yhat, P, cut, beta, Xm), Xm None without pls."""
+    Xm = None
     T = X.shape[0]
     if pls:
         with warnings.catch_warnings():
@@ -403,17 +470,28 @@ def _t3prf_masked(
     dS    = np.column_stack([np.ones(T), Sigma])
     beta  = _masked_ols(y, dS, 1)
     yhat  = dS @ beta
+    return yhat, P, cut, beta, Xm
 
-    yhatt = np.nan
-    if oos_x is not None:
-        row     = (oos_x - Xm) if pls else oos_x
-        sigma_t = _masked_ols(row.T, P, floor)[cut:]
-        yhatt   = float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
-    return yhat, yhatt
+
+def _scheduled(ts: range, refit: int, fit_row, between_row, nw: int) -> list:
+    """The refit schedule over forecast rows `ts`: `fit_row(r)` -> (r, forecast,
+    training mean, model) on the first row and every `refit`-th row after it,
+    `between_row(t, model)` -> (t, forecast, training mean) on the rows between,
+    each block of rows one task; returns every row's triple."""
+    def block(r):
+        _, f_r, rf, model = fit_row(r)
+        return [(r, f_r, rf)] + [between_row(t, model) for t in range(r + 1, min(r + refit, ts.stop))]
+    starts = range(ts.start, ts.stop, refit)
+    if nw > 1:
+        with ThreadPoolExecutor(max_workers=nw) as ex:
+            blocks = list(ex.map(block, starts))
+    else:
+        blocks = [block(r) for r in starts]
+    return [row for b in blocks for row in b]
 
 
 def _masked_procedure(y, X, Z_mat, autoproxy, L, procedure, window, mintrain,
-                      rollwin, pls, nw):
+                      rollwin, pls, nw, refit=1):
     """tprf3.estimate3prf's four procedures on `_t3prf_masked`; returns
     (forecasts, rollfore, Z_final)."""
     T = X.shape[0]
@@ -422,10 +500,15 @@ def _masked_procedure(y, X, Z_mat, autoproxy, L, procedure, window, mintrain,
 
     def scaled(Xw, oos):
         sd = _nanstd_cols(Xw)       # NaN leaves a window-constant column out
-        return Xw / sd, None if oos is None else oos / sd
+        return Xw / sd, None if oos is None else oos / sd, sd
+
+    def mean(v):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            return float(np.nanmean(v))
 
     if procedure == 'IS Full':
-        Xs, _ = scaled(X, None)
+        Xs, _, _ = scaled(X, None)
         if not autoproxy:
             return _t3prf_masked(y, Xs, Z_mat, pls)[0], rollfore, Z_mat
         r0 = y.copy(); fore = None; Z_final = None
@@ -437,46 +520,55 @@ def _masked_procedure(y, X, Z_mat, autoproxy, L, procedure, window, mintrain,
         return fore, rollfore, Z_final
 
     def fit(t, rows, min_obs):
+        """Row t's forecast from the window `rows`, its training mean and the window's model."""
         yt = y[rows]
-        Xt, oos = scaled(X[rows], X[t:t+1])
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            rf = float(np.nanmean(yt))
+        Xt, oos, sd = scaled(X[rows], X[t:t+1])
+        rf = mean(yt)
         if not autoproxy:
-            return t, _t3prf_masked(yt, Xt, Z_mat[rows], pls, oos)[1], rf
-        r0 = yt.copy(); tmpt = np.nan
-        for _ in range(L):
-            tmp, tmpt = _t3prf_masked(yt, Xt, r0, pls, oos, min_obs)
-            r0 = np.hstack([yt - tmp, r0])
-        return t, tmpt, rf
+            _, P, cut, beta, Xm = _t3prf_masked_fit(yt, Xt, Z_mat[rows], pls)
+        elif L < 1:
+            return t, np.nan, rf, None
+        else:
+            r0 = yt.copy()
+            for _ in range(L):
+                tmp, P, cut, beta, Xm = _t3prf_masked_fit(yt, Xt, r0, pls, min_obs)
+                r0 = np.hstack([yt - tmp, r0])
+        return t, _masked_forecast(oos, P, cut, beta, Xm), rf, _WindowModel(P, cut, beta, 1.0 / sd, Xm)
 
     if procedure == 'OOS Cross Val':
-        def task(t):
+        def window_rows(t):
             keep = np.ones(T, dtype=bool)
             keep[max(t - window[0], 0):max(min(t - window[0] + window[1], T), 0)] = False
-            return fit(t, keep, 10)
-        ts = range(T)
+            return keep
+        min_obs, ts = 10, range(T)
     elif procedure == 'OOS Recursive':
         mt, gap = mintrain
-        def task(t):
-            return fit(t, slice(0, t - 1 - gap), mt)
-        ts = range(mt + 1 + gap, T)
+        def window_rows(t):
+            return slice(0, t - 1 - gap)
+        min_obs, ts = mt, range(mt + 1 + gap, T)
     elif procedure == 'OOS Rolling':
         win, min_nona, gap = rollwin
-        def task(t):
-            return fit(t, slice(max(t - win - gap, 0), min(t - 1 - gap, T)), min_nona)
-        ts = range(win + 1 + gap, T)
+        def window_rows(t):
+            return slice(max(t - win - gap, 0), min(t - 1 - gap, T))
+        min_obs, ts = min_nona, range(win + 1 + gap, T)
     else:
         raise ValueError(
             f"Unknown procedure: {procedure!r}. "
             "Choose from 'IS Full', 'OOS Recursive', 'OOS Cross Val', 'OOS Rolling'"
         )
 
-    if nw > 1:
+    def task(t):
+        return fit(t, window_rows(t), min_obs)
+
+    if refit > 1:
+        def between(t, model):
+            return t, np.nan if model is None else model.predict(X[t:t+1]), mean(y[window_rows(t)])
+        results = _scheduled(ts, refit, task, between, nw)
+    elif nw > 1:
         with ThreadPoolExecutor(max_workers=nw) as ex:
-            results = list(ex.map(task, ts))
+            results = [r[:3] for r in ex.map(task, ts)]
     else:
-        results = [task(t) for t in ts]
+        results = [task(t)[:3] for t in ts]
     for t, f_t, rf in results:
         forecasts[t] = f_t; rollfore[t] = rf
     return forecasts, rollfore, Z_mat
@@ -497,6 +589,7 @@ def estimate3prf_fast(
     pls:          bool  = False,
     compute_avar: bool  = False,
     n_jobs:       int   = 1,
+    refit:        int   = 1,
 ) -> tuple[np.ndarray, PointEstimates, Optional[AvarEstimates]]:
     """Vectorised 3PRF — full output, identical API to estimate3prf in tprf3.py.
 
@@ -516,7 +609,18 @@ def estimate3prf_fast(
         -1 = os.cpu_count() threads.
         numpy lstsq releases the GIL, so ThreadPoolExecutor provides genuine
         parallelism without the overhead of process-level pickling.
+    refit : int
+        Refit interval for OOS Recursive and OOS Rolling, as in tprf3.py: the
+        first forecast row and every refit-th row after it are fitted, a row
+        between them is forecast by the last of those fits. Each worker task is
+        one refit row and the rows it governs.
     """
+    refit = int(refit)
+    if refit < 1:
+        raise ValueError(f"refit must be at least 1, got {refit}")
+    if refit != 1 and procedure not in ('OOS Recursive', 'OOS Rolling'):
+        raise ValueError(f"refit applies to 'OOS Recursive' and 'OOS Rolling' only; got {refit} with {procedure!r}")
+
     T, N = X.shape
 
     # ── autoproxy / Z ────────────────────────────────────────────────────────
@@ -550,7 +654,7 @@ def estimate3prf_fast(
     # ── global normalisation (matches tprf3.py) ──────────────────────────────
     # The out-of-sample procedures read X itself and scale each window by its
     # own std alone, so a forecast's scaling holds nothing from outside its window.
-    Xn, _ = _varying(X, None, has_nan)
+    Xn, _, _ = _varying(X, None, has_nan)
     left_out = has_nan or Xn.shape[1] != N      # alpha and avar are then not defined
 
     forecasts = np.full((T, 1), np.nan)
@@ -572,7 +676,7 @@ def estimate3prf_fast(
 
     if masked:
         forecasts, rollfore, Z_final = _masked_procedure(
-            y, X, Z_mat, autoproxy, L, procedure, window, mintrain, rollwin, pls, nw)
+            y, X, Z_mat, autoproxy, L, procedure, window, mintrain, rollwin, pls, nw, refit)
 
     # ── IS Full ───────────────────────────────────────────────────────────────
     elif procedure == 'IS Full':
@@ -606,7 +710,7 @@ def estimate3prf_fast(
                 Zt  = Z_mat[keep] if Z_mat is not None else None
             else:
                 Xt0 = X; yt = y; Zt = Z_mat
-            Xt, oos = _varying(Xt0, X[t:t+1], has_nan)
+            Xt, oos, _ = _varying(Xt0, X[t:t+1], has_nan)
             rf  = _col_mean(yt, has_nan)
             if autoproxy:
                 r0 = yt.copy(); tmpt = np.nan
@@ -631,66 +735,63 @@ def estimate3prf_fast(
     elif procedure == 'OOS Recursive':
         mt, gap = mintrain
 
-        def _rec_task(t: int) -> tuple[int, float, float]:
+        def _rec_task(t: int) -> tuple[int, float, float, Optional[_WindowModel]]:
             # Training rows are the contiguous prefix [0, end); slicing yields a
             # view (no copy) instead of fancy-indexing a freshly built index array.
             end = t - 1 - gap
+            rf  = _col_mean(y[:end], has_nan)
             if full is not None:
-                f_t = _rec_step(full, X, y, t, end, has_nan)
-                if f_t is not None:
-                    return t, f_t, _col_mean(y[:end], has_nan)
-            Xt, oos = _varying(X[:end], X[t:t+1], has_nan)
-            yt  = y[:end]
-            rf  = _col_mean(yt, has_nan)
-            if autoproxy:
-                r0 = yt.copy(); tmpt = np.nan
-                for _ in range(L):
-                    tmp, tmpt = _t3prf_core(yt, Xt, r0, oos_x=oos)
-                    r0 = np.hstack([yt - tmp, r0])
-                return t, tmpt, rf
-            else:
-                _, f_t = _t3prf_core(yt, Xt, Z_mat[:end], oos_x=oos)
-                return t, f_t, rf
+                step = _rec_step(full, X, y, t, end, has_nan)
+                if step is not None:
+                    return t, step[0], rf, step[1]
+            f_t, model = _core_window(y[:end], X[:end], None if autoproxy else Z_mat[:end],
+                                      autoproxy, L, X[t:t+1], has_nan)
+            return t, f_t, rf, model
+
+        def _rec_between(t: int, model: Optional[_WindowModel]) -> tuple[int, float, float]:
+            f_t = np.nan if model is None else model.predict(X[t:t+1])
+            return t, f_t, _col_mean(y[:t - 1 - gap], has_nan)
 
         ts_range = range(mt + 1 + gap, T)
-        if nw > 1:
+        if refit > 1:
+            for t, f_t, rf in _scheduled(ts_range, refit, _rec_task, _rec_between, nw):
+                forecasts[t] = f_t; rollfore[t] = rf
+        elif nw > 1:
             with ThreadPoolExecutor(max_workers=nw) as ex:
-                for t, f_t, rf in ex.map(_rec_task, ts_range):
+                for t, f_t, rf, _ in ex.map(_rec_task, ts_range):
                     forecasts[t] = f_t; rollfore[t] = rf
         else:
             for t in ts_range:
-                _, f_t, rf = _rec_task(t)
+                _, f_t, rf, _ = _rec_task(t)
                 forecasts[t] = f_t; rollfore[t] = rf
 
     # ── OOS Rolling ───────────────────────────────────────────────────────────
     elif procedure == 'OOS Rolling':
         win, min_nona, gap = rollwin
 
-        def _roll_task(t: int) -> tuple[int, float, float]:
+        def _roll_task(t: int) -> tuple[int, float, float, Optional[_WindowModel]]:
             # Rolling window is a contiguous index range; slice it as a view.
             lo  = max(t - win - gap, 0)
             hi  = min(t - 1 - gap, T)
-            Xt, oos = _varying(X[lo:hi], X[t:t+1], has_nan)
-            yt  = y[lo:hi]
-            rf  = _col_mean(yt, has_nan)
-            if autoproxy:
-                r0 = yt.copy(); tmpt = np.nan
-                for _ in range(L):
-                    tmp, tmpt = _t3prf_core(yt, Xt, r0, oos_x=oos)
-                    r0 = np.hstack([yt - tmp, r0])
-                return t, tmpt, rf
-            else:
-                _, f_t = _t3prf_core(yt, Xt, Z_mat[lo:hi], oos_x=oos)
-                return t, f_t, rf
+            f_t, model = _core_window(y[lo:hi], X[lo:hi], None if autoproxy else Z_mat[lo:hi],
+                                      autoproxy, L, X[t:t+1], has_nan)
+            return t, f_t, _col_mean(y[lo:hi], has_nan), model
+
+        def _roll_between(t: int, model: Optional[_WindowModel]) -> tuple[int, float, float]:
+            f_t = np.nan if model is None else model.predict(X[t:t+1])
+            return t, f_t, _col_mean(y[max(t - win - gap, 0):min(t - 1 - gap, T)], has_nan)
 
         ts_range = range(win + 1 + gap, T)
-        if nw > 1:
+        if refit > 1:
+            for t, f_t, rf in _scheduled(ts_range, refit, _roll_task, _roll_between, nw):
+                forecasts[t] = f_t; rollfore[t] = rf
+        elif nw > 1:
             with ThreadPoolExecutor(max_workers=nw) as ex:
-                for t, f_t, rf in ex.map(_roll_task, ts_range):
+                for t, f_t, rf, _ in ex.map(_roll_task, ts_range):
                     forecasts[t] = f_t; rollfore[t] = rf
         else:
             for t in ts_range:
-                _, f_t, rf = _roll_task(t)
+                _, f_t, rf, _ = _roll_task(t)
                 forecasts[t] = f_t; rollfore[t] = rf
 
     else:
@@ -767,11 +868,12 @@ def forecast3prf(
     mintrain:  Union[int, tuple, None] = None,
     pls:       bool  = False,
     rollwin:   Union[tuple, list] = (30, 20, 0),
+    refit:     int   = 1,
 ) -> np.ndarray:
     """Three-Pass Regression Filter — forecasts only (fast vectorized version)."""
     forecasts, _, _ = estimate3prf_fast(
         y, X, Z, procedure=procedure,
-        window=window, mintrain=mintrain, rollwin=rollwin, pls=pls,
+        window=window, mintrain=mintrain, rollwin=rollwin, pls=pls, refit=refit,
     )
     return forecasts
 

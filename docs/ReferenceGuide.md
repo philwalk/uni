@@ -20,6 +20,7 @@
 14. [Scalar Extraction](#scalar-extraction)
 15. [NumPy on Arrays (`np`)](#numpy-on-arrays-np)
 16. [Pandas-Style Data Analysis](#pandas-style-data-analysis)
+17. [Three-Pass Regression Filter](#three-pass-regression-filter)
 
 ---
 
@@ -1209,6 +1210,47 @@ val dbl = loadSmart(csv, _.toDouble)                    // MatResult[Double]
 val prices: ColVec[Double] = dbl("Price")
 println(s"${col.sum} ${maybeQ.isDefined} $idx ${prices.sum}")  // 25.24 true Map(Price -> 0, Qty -> 1) 25.24
 csv.delete()
+```
+
+---
+
+## Three-Pass Regression Filter
+
+`uni.stats.Tprf3` is Kelly and Pruitt's three-pass regression filter. `estimate3prf` runs "IS Full",
+"OOS Recursive", "OOS Cross Val" or "OOS Rolling"; `Z` is `Right(proxies)` or `Left(L)` for L automatic
+proxies built from the target. Missing values (NaN) are dropped regression by regression, and each
+out-of-sample window is scaled by its own column deviation.
+
+`fit3prf(y, X, Z, pls, minObs)` fits one window and returns a `Tprf3Model`, whose `predict` takes a raw
+predictor row: on a forecast row's training window it gives `estimate3prf`'s forecast of that row.
+`refit = k` (Recursive and Rolling only) fits the first forecast row and every k-th row after it and
+forecasts each row between from the last fit, so the work falls about k-fold; a refit row's forecast, and
+every row's training mean (`rollfore`), are the same for any k.
+
+```scala
+#!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
+
+//> using dep org.vastblue:uni_3:0.26.2
+
+import uni.data.*
+import uni.stats.Tprf3
+
+Mat.setSeed(7)
+val f = MatD.randn(300, 1)                              // one latent factor
+val X = f *@ MatD.randn(1, 20) + MatD.randn(300, 20)    // 20 predictors it drives
+val y = f * 0.7 + MatD.randn(300, 1) * 0.5
+X(5, 2) = Double.NaN                                    // missing: dropped per regression
+
+// Recursive out of sample with the target as proxy: rows 151, 161, 171, ... are
+// fitted; a row between is forecast by the last fit, on its own raw predictors
+val r = Tprf3.estimate3prf(y, X, Left(1), "OOS Recursive", mintrain = (150, 0), refit = 10)
+
+// fit once, forecast many: the window [0, 200) is the one row 201 is fitted on
+val m    = Tprf3.fit3prf(y(0 until 200, ::), X(0 until 200, ::), Left(1), minObs = 150)
+val f201 = m.predict(Array.tabulate(X.cols)(j => X(201, j)))   // raw row, NaN = missing
+val all  = m.predictAll(X)                                     // 300x1
+val phi  = m.phi                                               // 20x1 pass-1 loadings
+println(f"R² ${r.rSquared}%.3f  row 201 $f201%.4f  ${all.rows} forecasts  phi ${phi.rows}x${phi.cols}")
 ```
 
 ---

@@ -82,6 +82,20 @@ def _t3prf(
     yhat  : (T, 1) in-sample fitted values
     yhatt : scalar out-of-sample forecast, or nan if oos_x is None
     """
+    yhat, Phi, beta, Xm = _t3prf_fit(y, X, Z, pls, min_obs)
+    yhatt = np.nan if oos_x is None else _forecast(oos_x, Phi, beta, Xm)
+    return yhat, float(yhatt)
+
+
+def _t3prf_fit(
+    y:       np.ndarray,
+    X:       np.ndarray,
+    Z:       np.ndarray,
+    pls:     bool = False,
+    min_obs: int = 10,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, Optional[np.ndarray]]:
+    """The three passes of `_t3prf` without a forecast: (yhat, Phi, beta, Xm),
+    Xm the column means the pls form centres X by (None without pls)."""
     T, N = X.shape
     L    = Z.shape[1]
     Phi   = np.full((N, L), np.nan)
@@ -120,24 +134,23 @@ def _t3prf(
     Xaug = np.hstack([_iota(T), Sigma])
     beta  = _ols(y, Xaug, min_obs=1)
     yhat  = Xaug @ beta
+    return yhat, Phi, beta, (Xm if pls else None)
 
-    # Out-of-sample point forecast
+
+def _forecast(oos_x: np.ndarray, Phi: np.ndarray, beta: np.ndarray, Xm: Optional[np.ndarray]) -> float:
+    """Out-of-sample point forecast of a fit (`_t3prf_fit`) for one scaled row
+    oos_x (1, N); Xm is the pls form's column means, None without pls."""
     # The held-out row's fit is pass 2 applied to one more row, so it is
     # cross-sectional too and takes the identification floor rather than the
     # time-series `min_obs` — same reasoning as pass 2 above. Gating it on
     # `min_obs` left `yhat` correct while returning a NaN point forecast, so the
     # only visible symptom was an empty OOS forecast series.
-    yhatt = np.nan
-    if oos_x is not None:                    # oos_x is (1, N)
-        if pls:
-            sigma_t = _ols((oos_x - Xm).T, Phi, Phi.shape[1] + 1)
-            yhatt = float(np.hstack([[1.0], sigma_t.ravel()]) @ beta.ravel())
-        else:
-            design = np.hstack([_iota(N), Phi])
-            sigma_t = _ols(oos_x.T, design, design.shape[1] + 1)
-            yhatt = float(np.hstack([[1.0], sigma_t[1:].ravel()]) @ beta.ravel())
-
-    return yhat, float(yhatt)
+    if Xm is not None:
+        sigma_t = _ols((oos_x - Xm).T, Phi, Phi.shape[1] + 1)
+        return float(np.hstack([[1.0], sigma_t.ravel()]) @ beta.ravel())
+    design = np.hstack([_iota(Phi.shape[0]), Phi])
+    sigma_t = _ols(oos_x.T, design, design.shape[1] + 1)
+    return float(np.hstack([[1.0], sigma_t[1:].ravel()]) @ beta.ravel())
 
 
 def _encnew(fore_err1: np.ndarray, fore_err2: np.ndarray) -> float:
@@ -178,9 +191,62 @@ class AvarEstimates:
     forecasts: np.ndarray    # (T, T) asymp. covariance of forecasts
 
 
+@dataclass
+class Tprf3Model:
+    """A three-pass filter fitted on one window (fit3prf): what a forecast of any
+    row needs. `predict` takes a raw predictor row; a missing value (NaN) is left
+    out of that row's pass-2 regression, as is a predictor with no loading."""
+    phi:      np.ndarray                    # (N, L) pass-1 loadings; a NaN row marks a predictor left out
+    beta:     np.ndarray                    # (L+1, 1) pass-3 coefficients: intercept, then slopes
+    col_std:  np.ndarray                    # (1, N) column std over the window; NaN leaves a predictor out
+    col_mean: Optional[np.ndarray] = None   # (1, N) pls: column means of the scaled window
+
+    def predict(self, row: np.ndarray) -> float:
+        """Forecast for one raw predictor row; NaN when it holds fewer than
+        L + 2 (pls: L + 1) of the predictors that have a loading."""
+        x = np.asarray(row, dtype=float).reshape(1, -1) / self.col_std
+        return _forecast(x, self.phi, self.beta, self.col_mean)
+
+    def predict_all(self, rows: np.ndarray) -> np.ndarray:
+        """Forecast for each raw predictor row, as (rows, 1)."""
+        return np.array([[self.predict(r)] for r in np.atleast_2d(rows)])
+
+
 # ---------------------------------------------------------------------------
 # Main API
 # ---------------------------------------------------------------------------
+
+def fit3prf(
+    y:       np.ndarray,
+    X:       np.ndarray,
+    Z:       Union[np.ndarray, int],
+    pls:     bool = False,
+    min_obs: int  = 10,
+) -> Tprf3Model:
+    """Fits the three passes once on (y, X, Z), as estimate3prf fits an
+    out-of-sample window: X scaled by its own column std, every regression
+    dropping its own incomplete rows, automatic proxies (Z an int) built from the
+    target and the residuals. `pls` applies to automatic proxies only. On a
+    forecast row's training window, fit3prf(...).predict(row) is estimate3prf's
+    forecast of that row.
+
+    min_obs : pass-1 minimum count per predictor; estimate3prf uses 10 with given
+              proxies and, under automatic proxies, mintrain's size (Recursive)
+              or rollwin's minimum (Rolling)
+    """
+    Xts = _nanstd_cols(X)
+    Xs  = X / Xts
+    if np.isscalar(Z) and not isinstance(Z, np.ndarray):
+        if int(Z) < 1:
+            raise ValueError(f"automatic proxies need L >= 1, got {Z}")
+        r0 = y.copy()
+        for _ in range(int(Z)):
+            yhat, Phi, beta, Xm = _t3prf_fit(y, Xs, r0, pls, min_obs)
+            r0 = np.hstack([y - yhat, r0])
+    else:
+        _, Phi, beta, Xm = _t3prf_fit(y, Xs, np.asarray(Z, dtype=float), False, min_obs)
+    return Tprf3Model(phi=Phi, beta=beta, col_std=Xts, col_mean=Xm)
+
 
 def estimate3prf(
     y:            np.ndarray,
@@ -192,6 +258,7 @@ def estimate3prf(
     rollwin:      Union[tuple, list] = (30, 20, 0),
     pls:          bool  = False,
     compute_avar: bool  = False,
+    refit:        int   = 1,
 ) -> tuple[np.ndarray, Optional[PointEstimates], Optional[AvarEstimates]]:
     """Three-Pass Regression Filter — full estimation.
 
@@ -206,6 +273,11 @@ def estimate3prf(
     rollwin      : [win_size, min_nonmissing, gap] for OOS Rolling (default [30,20,0])
     pls          : PLS variant — no intercept in passes 1 & 2 (autoproxy only)
     compute_avar : compute asymptotic variance estimates (IS Full only)
+    refit        : refit interval for OOS Recursive and OOS Rolling (1 elsewhere):
+                   the first forecast row and every refit-th row after it are fitted
+                   (fit3prf); a row between them is forecast by the last of those
+                   fits on its own raw predictors. rollfore is each row's own
+                   training mean whatever the interval.
 
     Returns
     -------
@@ -213,6 +285,12 @@ def estimate3prf(
     pointests  : PointEstimates
     avarests   : AvarEstimates or None
     """
+    refit = int(refit)
+    if refit < 1:
+        raise ValueError(f"refit must be at least 1, got {refit}")
+    if refit != 1 and procedure not in ('OOS Recursive', 'OOS Rolling'):
+        raise ValueError(f"refit applies to 'OOS Recursive' and 'OOS Rolling' only; got {refit} with {procedure!r}")
+
     T, N = X.shape
 
     # Detect autoproxy
@@ -290,48 +368,33 @@ def estimate3prf(
                 forecasts[t] = tmpt
             rollfore[t] = np.nanmean(yt)
 
-    # ---- OOS Recursive -------------------------------------------------
-    elif procedure == 'OOS Recursive':
-        mt, gap = mintrain
-        for t in range(mt + 1 + gap, T):
-            ts  = np.arange(0, t - 1 - gap)
-            yt  = y[ts]; Xt = Xraw[ts]
-            Xts = _nanstd_cols(Xt)
-            Xt  = Xt / Xts
-            oos = Xraw[t:t+1] / Xts
-            if autoproxy:
-                r0 = yt.copy()
-                tmpt = np.nan
-                for _ in range(L):
-                    tmp, tmpt = _t3prf(yt, Xt, r0, pls, oos, mt)
-                    r0 = np.hstack([yt - tmp, r0])
-                forecasts[t] = tmpt
-            else:
-                _, tmpt = _t3prf(yt, Xt, Z_mat[ts], pls, oos)
-                forecasts[t] = tmpt
-            rollfore[t] = np.nanmean(yt)
+    # ---- OOS Recursive and OOS Rolling -----------------------------------
+    # Each refit row's window is fitted once (fit3prf) and that fit forecasts its
+    # own row and the rows up to the next refit row.
+    elif procedure in ('OOS Recursive', 'OOS Rolling'):
+        if procedure == 'OOS Recursive':
+            mt, gap = mintrain
+            first, min_obs = mt + 1 + gap, mt
 
-    # ---- OOS Rolling ---------------------------------------------------
-    elif procedure == 'OOS Rolling':
-        win, min_nona, gap = rollwin
-        for t in range(win + 1 + gap, T):
-            ts  = np.arange(t - win - gap, t - 1 - gap)
-            ts  = ts[(ts >= 0) & (ts < T)]
-            yt  = y[ts]; Xt = Xraw[ts]
-            Xts = _nanstd_cols(Xt)
-            Xt  = Xt / Xts
-            oos = Xraw[t:t+1] / Xts
-            if autoproxy:
-                r0 = yt.copy()
-                tmpt = np.nan
-                for _ in range(L):
-                    tmp, tmpt = _t3prf(yt, Xt, r0, pls, oos, min_nona)
-                    r0 = np.hstack([yt - tmp, r0])
-                forecasts[t] = tmpt
-            else:
-                _, tmpt = _t3prf(yt, Xt, Z_mat[ts], pls, oos)
-                forecasts[t] = tmpt
-            rollfore[t] = np.nanmean(yt)
+            def rows(t):
+                return np.arange(0, t - 1 - gap)
+        else:
+            win, min_nona, gap = rollwin
+            first, min_obs = win + 1 + gap, min_nona
+
+            def rows(t):
+                ts = np.arange(t - win - gap, t - 1 - gap)
+                return ts[(ts >= 0) & (ts < T)]
+        model = None
+        for t in range(first, T):
+            ts = rows(t)
+            if (t - first) % refit == 0:
+                if not autoproxy:
+                    model = fit3prf(y[ts], Xraw[ts], Z_mat[ts])
+                elif L >= 1:
+                    model = fit3prf(y[ts], Xraw[ts], L, pls, min_obs)
+            forecasts[t] = np.nan if model is None else model.predict(Xraw[t])
+            rollfore[t] = np.nanmean(y[ts])
 
     else:
         raise ValueError(
@@ -406,6 +469,7 @@ def forecast3prf(
     mintrain:  Union[int, tuple, None] = None,
     pls:       bool  = False,
     rollwin:   Union[tuple, list] = (30, 20, 0),
+    refit:     int   = 1,
 ) -> np.ndarray:
     """Three-Pass Regression Filter — forecasts only.
 
@@ -414,7 +478,7 @@ def forecast3prf(
     """
     forecasts, _, _ = estimate3prf(
         y, X, Z, procedure=procedure,
-        window=window, mintrain=mintrain, rollwin=rollwin, pls=pls,
+        window=window, mintrain=mintrain, rollwin=rollwin, pls=pls, refit=refit,
     )
     return forecasts
 

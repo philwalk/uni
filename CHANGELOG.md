@@ -31,6 +31,25 @@ pass one batched solve: it agrees with `py/tprf3.py` within 1e-13 on the 14 refe
 last parameter `rollwin` (window, minimum count, gap), default (30, 20, 0) as before, so "OOS Rolling" can be
 run through it with a chosen window.
 
+**3PRF: a fitted model and a refit interval.** Scala `Tprf3.fit3prf(y, X, Z, pls, minObs)` fits the three passes
+once on a window, as the out-of-sample procedures fit theirs, and returns a `Tprf3Model`: `predict(row)` and
+`predictAll` take raw predictor rows, scaled by the window's column deviation, a missing value left out of that
+row's pass-2 regression, NaN when fewer than L + 2 (pls: L + 1) predictors with a loading are present; `phi` (a NaN
+row for a predictor left out), `beta` and `colStd` are copies. On a forecast row's training window
+`fit3prf(...).predict(row)` is `estimate3prf`'s forecast of that row: the same bits where the window holds a missing
+value, to about 1e-12 relative where the batched or downdated solves give it. `estimate3prf` and `forecast3prf` take
+`refit` (default 1; "OOS Recursive" and "OOS Rolling" only, 1 required elsewhere): the first forecast row and every
+`refit`-th row after it are fitted and forecast exactly as with 1, and each row between is forecast by the last of
+those fits on its own raw predictors at that fit's scale. A predictor without a loading there stays out until the
+next refit, and a refit fit with no loadings leaves its rows without forecasts. `rollfore`, and so R²'s benchmark,
+is each row's own training mean for any interval; R² and ENC-NEW count the rows between as ordinary forecasts. With
+1 the results are unchanged bit for bit. On a 3,000 x 60 panel with holes, "OOS Recursive" (2000, 21) with one
+automatic proxy takes 0.19 s at 1, 0.040 s at 5 and 0.012 s at 21 (`pls`: 0.89, 0.18 and 0.045 s). `py/tprf3.py` has
+`fit3prf` (its `Tprf3Model` with `predict` and `predict_all`) and `refit`, `py/tprf3fast.py` has `refit` (within
+1e-13 of `py/tprf3.py`); `test-data/tprf3-parity/python-refit-reference.txt` holds Scala to `py/tprf3.py` on 15 refit
+cases, on the panel with missing values and on a complete one, and on five `fit3prf` windows. The Rust `t3prf`
+module has neither yet.
+
 **`np.nanvar`, `np.nanstd` and `np.linalg.lstsq`.** `np.nanvar` and `np.nanstd`, with `ddof` (Rust `nanvar_ddof`,
 `nanstd_ddof`), on arrays and as methods of a matrix or vector, are NumPy's to the bit, NaN when no more than `ddof`
 elements are not NaN. `np.linalg.lstsq(a, b)` and `np.linalg.lstsq(a, b, rcond)` (Rust `np::linalg::lstsq`,
