@@ -99,6 +99,8 @@ pub fn tprfClosedForm(
         r_squared,
         rollfore: nan_col(t),
         encnew: f64::NAN,
+        alpha: None,
+        avar: None,
     })
 }
 

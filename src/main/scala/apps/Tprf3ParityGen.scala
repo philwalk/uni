@@ -17,12 +17,19 @@ import uni.stats.Tprf3
  *
  * Run ONLY when the reference is meant to move — regenerating it rewrites the
  * very values the tests check, so an unintended run would mask a regression
- * instead of catching it. Review the diff before keeping it.
+ * instead of catching it. Review the diff before keeping it. To add rows while
+ * the committed ones keep their values, write elsewhere with `-out <dir>` and
+ * append only the new rows.
  *
  * Run:  sbt "runMain uni.apps.Tprf3ParityGen"
  */
 object Tprf3ParityGen {
   def println(s: String = ""): Unit = print(s"$s\n")
+
+  def usage(m: String = ""): Nothing =
+    showUsage(m, "",
+      "[-out <dir>] ; write the fixtures to <dir> instead of test-data/tprf3-parity",
+    )
 
   /** Sizes chosen to cover both proxy counts and a range of T/N ratios while
    *  keeping the committed fixtures small. */
@@ -77,9 +84,30 @@ object Tprf3ParityGen {
     val row0 = Array.tabulate(x.cols)(j => x(0, j))
     sb ++= f"$tag pred0 ${m.predict(row0)}%.17e\n"
 
+  /** The cells pinned in an avar matrix of side `n`: its whole diagonal and a few off it. */
+  def avarCells(n: Int): Seq[(Int, Int)] =
+    (0 until n).map(i => (i, i)) ++
+      Seq((0, 1), (1, 0), (0, n - 1), (n - 1, 0), (n / 2, n / 3), (n / 3, n / 2))
+
+  /** IS Full's `alpha` (N×1), every element. */
+  def appendAlpha(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
+    val a = r.alpha.getOrElse(sys.error(s"$tag: no alpha"))
+    for i <- 0 until a.rows do
+      sb ++= f"$tag a$i ${a(i, 0)}%.17e\n"
+
+  /** IS Full's `avar`: the `avarCells` of its alpha (N×N) and forecasts (T×T) matrices. */
+  def appendAvar(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
+    val v = r.avar.getOrElse(sys.error(s"$tag: no avar"))
+    for (name, m) <- Seq("aa" -> v.alpha, "af" -> v.forecasts); (i, j) <- avarCells(m.rows) do
+      sb ++= f"$tag $name${i}_$j ${m(i, j)}%.17e\n"
+
   def main(args: Array[String]): Unit =
+    var out = ""
+    eachArg(args.toSeq, usage):
+      case "-out" => out = consumeNext
+      case arg    => usage(s"unrecognized arg [$arg]")
     val root = sys.props.getOrElse("user.dir", ".")
-    val dir  = s"$root/test-data/tprf3-parity"
+    val dir  = if out.nonEmpty then out else s"$root/test-data/tprf3-parity"
     java.nio.file.Files.createDirectories(dir.asPath)
 
     val sb = StringBuilder()
@@ -102,7 +130,13 @@ object Tprf3ParityGen {
         Tprf3.estimate3prf(y, X, Right(Z), procedure = "OOS Cross Val", window = (2, 3)))
       appendClosed(sb, s"$tag/closed", Tprf3.tprfClosedForm(y, X, Z))
       appendPls(sb, s"$tag/pls", Tprf3.plsClosedForm(y, X), X)
-      println(s"  $tag: wrote inputs + 4 procedures + closed + pls")
+      appendAlpha(sb, s"$tag/alpha",
+        Tprf3.estimate3prf(y, X, Right(Z), procedure = "IS Full"))
+      appendAvar(sb, s"$tag/avar",
+        Tprf3.estimate3prf(y, X, Right(Z), procedure = "IS Full", computeAvar = true))
+      appendAlpha(sb, s"$tag/auto2alpha",
+        Tprf3.estimate3prf(y, X, Left(2), procedure = "IS Full"))
+      println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha")
 
     java.nio.file.Files.writeString(s"$dir/scala-reference.txt".asPath, sb.toString)
     println(s"wrote $dir/scala-reference.txt")

@@ -21,6 +21,7 @@ use ndarray::s;
 use uni::Estimate3prfOpts;
 use uni::Proxies;
 use uni::Tprf3Result;
+use uni::estimate_3prf_oos_cv;
 use uni::estimate_3prf_oos_rec;
 use uni::estimate3prf;
 use uni::forecast3prf;
@@ -294,6 +295,78 @@ fn a_predictor_constant_over_the_whole_sample_is_left_out_in_sample() {
         estimate3prf(&c.y, &held(&c.x, 100, f64::NAN), given, &opts("IS Full")).expect("missing");
     assert_eq!(bits(&with.forecasts), bits(&without.forecasts));
     assert!(with.forecasts.iter().all(|v| !v.is_nan()));
+}
+
+fn with_avar(o: Estimate3prfOpts) -> Estimate3prfOpts {
+    Estimate3prfOpts {
+        computeAvar: true,
+        ..o
+    }
+}
+
+/// `m` with cell `(r, c)` missing.
+fn hole(m: &Array2<f64>, r: usize, c: usize) -> Array2<f64> {
+    let mut out = m.clone();
+    out[[r, c]] = f64::NAN;
+    out
+}
+
+/// IS Full's `alpha` and `avar` are missing values in their shapes when an input value is
+/// missing or a predictor is constant over the whole sample.
+#[test]
+fn alpha_and_avar_are_missing_values_when_the_fit_leaves_something_out() {
+    let m = missing_panel();
+    let c = complete_panel("T100N10L2");
+    let constant = held(&c.x, c.x.nrows(), 2.0);
+    let (y_hole, z_hole) = (hole(&c.y, 7, 0), hole(&c.z, 7, 1));
+    let cases: Vec<(&str, &Array2<f64>, &Array2<f64>, Proxies<'_>)> = vec![
+        ("missing", &m.y, &m.x, Proxies::Given(&m.z)),
+        ("missing auto", &m.y, &m.x, Proxies::Auto(2)),
+        ("constant", &c.y, &constant, Proxies::Given(&c.z)),
+        ("constant auto", &c.y, &constant, Proxies::Auto(2)),
+        ("y hole", &y_hole, &c.x, Proxies::Given(&c.z)),
+        ("z hole", &c.y, &c.x, Proxies::Given(&z_hole)),
+    ];
+    for (tag, y, x, z) in cases {
+        let (t, n) = x.dim();
+        let r = estimate3prf(y, x, z, &with_avar(opts("IS Full"))).expect(tag);
+        let alpha = r.alpha.expect(tag);
+        let avar = r.avar.expect(tag);
+        assert_eq!(
+            (alpha.dim(), avar.alpha.dim(), avar.forecasts.dim()),
+            ((n, 1), (n, n), (t, t)),
+            "{tag}"
+        );
+        for v in [&alpha, &avar.alpha, &avar.forecasts] {
+            assert!(v.iter().all(|e| e.is_nan()), "{tag}");
+        }
+    }
+    let r = estimate3prf(&c.y, &c.x, Proxies::Given(&c.z), &opts("IS Full")).expect("IS Full");
+    assert!(r.alpha.is_some_and(|a| a.iter().all(|e| !e.is_nan())));
+    assert!(r.avar.is_none());
+}
+
+/// The out-of-sample procedures give neither `alpha` nor `avar`, the older entry points
+/// included.
+#[test]
+fn the_out_of_sample_procedures_give_no_alpha_or_avar() {
+    for d in [missing_panel(), complete_panel("T100N10L2")] {
+        for (z, o) in [
+            (Proxies::Given(&d.z), recursive((30, 0), false)),
+            (Proxies::Auto(2), recursive((30, 2), false)),
+            (Proxies::Given(&d.z), cross_val((2, 3))),
+            (Proxies::Given(&d.z), rolling((25, 15, 0))),
+            (Proxies::Auto(1), rolling((25, 15, 1))),
+        ] {
+            let r = estimate3prf(&d.y, &d.x, z, &with_avar(o.clone())).expect(&o.procedure);
+            assert!(r.alpha.is_none() && r.avar.is_none(), "{}", o.procedure);
+        }
+        let rec = estimate_3prf_oos_rec(&d.y, &d.x, &d.z, 30).expect("oos_rec");
+        let cv = estimate_3prf_oos_cv(&d.y, &d.x, &d.z, 2, 3).expect("oos_cv");
+        for r in [rec, cv] {
+            assert!(r.alpha.is_none() && r.avar.is_none());
+        }
+    }
 }
 
 #[test]

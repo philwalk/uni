@@ -47,9 +47,10 @@ holds Scala's defaults. `forecast3prfWith` is Scala's `forecast3prf` with every 
 signature and now takes a gap and "OOS Rolling" with the default `rollwin`. It agrees with `py/tprf3.py` on
 `python-missing-reference.txt` to 2.7e-13. Recursive and Rolling forecasts read no later row, on complete data too.
 A fit with missing values, a left-out predictor, automatic proxies or `pls`, and every Recursive and Rolling fit,
-takes at most 4 proxies; more is an error. `alpha` and `avar` are not ported. `estimate_3prf_is_full`,
-`estimate_3prf_oos_cv` and `estimate_3prf_oos_rec` accept missing values and leave a constant predictor out; the
-two out-of-sample ones scale each window by its own deviation, which moves their results in the last digits.
+takes at most 4 proxies; more is an error. IS Full returns `alpha` and, with `computeAvar`, `avar`
+(`AvarEstimates`), as Scala does. `estimate_3prf_is_full`, `estimate_3prf_oos_cv` and `estimate_3prf_oos_rec` accept
+missing values and leave a constant predictor out; the two out-of-sample ones scale each window by its own deviation,
+which moves their results in the last digits.
 
 ## v0.26.1 — 2026-12-11
 

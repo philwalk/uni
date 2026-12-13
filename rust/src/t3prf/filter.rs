@@ -188,8 +188,9 @@ pub(super) fn out_of_sample(
         .collect()
 }
 
-/// The fitted series of one fit over the whole panel (IS Full).
-pub(super) fn in_sample(source: Source, panel: &Panel) -> Vec<f64> {
+/// The fitted series of one fit over the whole panel (IS Full), and the proxies of its last
+/// pass, row-major with one column per proxy.
+pub(super) fn in_sample(source: Source, panel: &Panel) -> (Vec<f64>, Vec<f64>) {
     let mut ws = Workspace::new(source, panel.cols, panel.rows);
     let span = (0, panel.rows);
     ws.fit(
@@ -199,7 +200,8 @@ pub(super) fn in_sample(source: Source, panel: &Panel) -> Vec<f64> {
         source.pass1_min(None),
         Order::OldestFirst,
     );
-    (0..panel.rows).map(|r| ws.fitted(r)).collect()
+    let fitted = (0..panel.rows).map(|r| ws.fitted(r)).collect();
+    (fitted, ws.z[..panel.rows * ws.fit.k].to_vec())
 }
 
 /// For each fold `(t, lo, hi)`, the forecast of row `t` fitted on every row but `[lo, hi)`,

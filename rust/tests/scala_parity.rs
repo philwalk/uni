@@ -12,7 +12,9 @@
 #![allow(
     clippy::expect_used,
     clippy::panic,
-    reason = "a missing or malformed fixture should abort the test loudly, not be handled"
+    clippy::print_stderr,
+    reason = "a missing or malformed fixture should abort the test loudly, not be handled; the \
+              largest difference from the reference is reported for the record"
 )]
 
 use std::collections::HashMap;
@@ -21,11 +23,14 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use ndarray::Array2;
+use uni::Estimate3prfOpts;
 use uni::Pls3prfModel;
+use uni::Proxies;
 use uni::Tprf3Result;
 use uni::estimate_3prf_is_full;
 use uni::estimate_3prf_oos_cv;
 use uni::estimate_3prf_oos_rec;
+use uni::estimate3prf;
 use uni::forecast3prf;
 use uni::pls1Fit;
 use uni::plsClosedForm;
@@ -179,6 +184,92 @@ fn matches_scala_reference() {
             "{tag} pls1Fit != plsClosedForm forecasts"
         );
     }
+}
+
+/// Matches `Tprf3ParityGen.avarCells`: the whole diagonal and a few cells off it.
+fn avar_cells(n: usize) -> Vec<(usize, usize)> {
+    let mut cells: Vec<(usize, usize)> = (0..n).map(|i| (i, i)).collect();
+    cells.extend([
+        (0, 1),
+        (1, 0),
+        (0, n - 1),
+        (n - 1, 0),
+        (n / 2, n / 3),
+        (n / 3, n / 2),
+    ]);
+    cells
+}
+
+fn bits(m: Option<&Array2<f64>>) -> Vec<u64> {
+    m.expect("alpha").iter().map(|v| v.to_bits()).collect()
+}
+
+/// IS Full's `alpha` with the given proxies and with two automatic ones, and `avar`.
+#[test]
+fn alpha_and_avar_match_scala_reference() {
+    let dir = fixture_dir();
+    let reference = load_reference(&dir);
+    // largest absolute and relative differences, and where the relative one is
+    let mut worst = (0.0_f64, 0.0_f64, String::new());
+    let mut cmp = |key: String, got: f64| {
+        let want = *reference
+            .get(&key)
+            .unwrap_or_else(|| panic!("reference has no entry for {key}"));
+        let delta = (got - want).abs();
+        assert!(
+            close(got, want),
+            "{key}: got {got}, reference {want} (|delta|={delta})"
+        );
+        let rel = delta / got.abs().max(want.abs()).max(f64::MIN_POSITIVE);
+        worst.0 = worst.0.max(delta);
+        if rel > worst.1 {
+            (worst.1, worst.2) = (rel, key);
+        }
+    };
+    let is_full = Estimate3prfOpts::default();
+    let with_avar = Estimate3prfOpts {
+        computeAvar: true,
+        ..Estimate3prfOpts::default()
+    };
+
+    for &(t, n, l) in CASES {
+        let tag = format!("T{t}N{n}L{l}");
+        let x = load_csv(&dir.join(format!("{tag}_X.csv")));
+        let y = load_csv(&dir.join(format!("{tag}_y.csv")));
+        let z = load_csv(&dir.join(format!("{tag}_Z.csv")));
+
+        let plain = estimate3prf(&y, &x, Proxies::Given(&z), &is_full).expect("IS Full");
+        assert!(plain.avar.is_none(), "{tag}: avar without computeAvar");
+        let alpha = plain.alpha.as_ref().expect("alpha");
+        assert_eq!(alpha.dim(), (n, 1));
+        for i in 0..n {
+            cmp(format!("{tag}/alpha a{i}"), alpha[[i, 0]]);
+        }
+
+        let r = estimate3prf(&y, &x, Proxies::Given(&z), &with_avar).expect("IS Full, avar");
+        assert_eq!(bits(r.alpha.as_ref()), bits(plain.alpha.as_ref()));
+        let v = r.avar.as_ref().expect("avar");
+        assert_eq!((v.alpha.dim(), v.forecasts.dim()), ((n, n), (t, t)));
+        for (name, m) in [("aa", &v.alpha), ("af", &v.forecasts)] {
+            for (i, j) in avar_cells(m.nrows()) {
+                cmp(format!("{tag}/avar {name}{i}_{j}"), m[[i, j]]);
+            }
+        }
+
+        let auto = estimate3prf(&y, &x, Proxies::Auto(2), &is_full).expect("IS Full, Auto(2)");
+        let alpha = auto.alpha.as_ref().expect("alpha");
+        for i in 0..n {
+            cmp(format!("{tag}/auto2alpha a{i}"), alpha[[i, 0]]);
+        }
+
+        let older = estimate_3prf_is_full(&y, &x, &z).expect("IS Full");
+        assert_eq!(bits(older.alpha.as_ref()), bits(plain.alpha.as_ref()));
+        assert!(older.avar.is_none());
+    }
+    eprintln!(
+        "largest difference from Scala's alpha and avar: {:e} absolute, {:e} relative (at {})",
+        worst.0, worst.1, worst.2
+    );
 }
 
 /// Closed-form rows carry no enc/rollfore.

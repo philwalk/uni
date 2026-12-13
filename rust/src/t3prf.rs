@@ -21,6 +21,7 @@
               contract and keep their names."
 )]
 
+mod alpha;
 mod batched;
 mod closed;
 mod filter;
@@ -65,6 +66,26 @@ pub struct Tprf3Result {
     pub rollfore: Array2<f64>,
     /// Clark–McCracken ENC-NEW statistic; NaN except for OOS Recursive.
     pub encnew: f64,
+    /// (N×1) Kelly & Pruitt's `alpha` from IS Full, `Wxz·(Wxz'·Sxx·Wxz)⁻¹·Wxz'·Xn'·J(T)·y` with
+    /// `Xn` the predictors scaled to unit deviation, `Sxx = Xn'·J(T)·Xn`, `Wxz = J(N)·Xn'·J(T)·Z`
+    /// and `Z` the proxies of the fit's last pass: the given ones, or under automatic proxies
+    /// the target and the residuals of the passes before it. Missing values when an input value
+    /// is missing or a predictor is constant over the whole sample; `None` for the out-of-sample
+    /// procedures and the closed form.
+    pub alpha: Option<Array2<f64>>,
+    /// IS Full's asymptotic variances, with [`Estimate3prfOpts::computeAvar`]: missing values
+    /// where `alpha` is, `None` otherwise.
+    pub avar: Option<AvarEstimates>,
+}
+
+/// Scala's `AvarEstimates`: the asymptotic covariances IS Full gives with
+/// [`Estimate3prfOpts::computeAvar`].
+#[derive(Debug, Clone)]
+pub struct AvarEstimates {
+    /// (N×N) asymptotic covariance of `alpha`.
+    pub alpha: Array2<f64>,
+    /// (T×T) asymptotic covariance of the forecasts.
+    pub forecasts: Array2<f64>,
 }
 
 /// The proxies of [`estimate3prf`]: Scala's `Z: Either[Int, MatD]`.
@@ -76,8 +97,8 @@ pub enum Proxies<'a> {
     Given(&'a Array2<f64>),
 }
 
-/// The defaulted parameters of Scala's `estimate3prf` and `forecast3prf`; `default()` holds
-/// Scala's defaults. `computeAvar` has no counterpart: the result carries no `alpha` or `avar`.
+/// The defaulted parameters of Scala's `estimate3prf` and `forecast3prf` (which has no
+/// `computeAvar`); `default()` holds Scala's defaults.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Estimate3prfOpts {
     /// `"IS Full"`, `"OOS Recursive"`, `"OOS Cross Val"` or `"OOS Rolling"`.
@@ -91,6 +112,8 @@ pub struct Estimate3prfOpts {
     pub rollwin: (usize, usize, usize),
     /// The PLS form: no intercept in passes 1 and 2. Effective with [`Proxies::Auto`] only.
     pub pls: bool,
+    /// IS Full only: also give the asymptotic variances, [`Tprf3Result::avar`].
+    pub computeAvar: bool,
 }
 
 impl Default for Estimate3prfOpts {
@@ -101,6 +124,7 @@ impl Default for Estimate3prfOpts {
             mintrain: (-1, 0),
             rollwin: (30, 20, 0),
             pls: false,
+            computeAvar: false,
         }
     }
 }
@@ -189,6 +213,8 @@ fn assemble(
         r_squared,
         rollfore,
         encnew,
+        alpha: None,
+        avar: None,
     }
 }
 
@@ -234,13 +260,13 @@ fn placed(t_total: usize, rows: &[usize], fitted: Vec<(f64, f64)>) -> (Array2<f6
 }
 
 /// IS Full: the fitted series of one fit over the whole sample, each predictor scaled by
-/// its whole-sample deviation.
+/// its whole-sample deviation, and the proxies of its last pass.
 fn is_full(
     y: &Array2<f64>,
     x: &Array2<f64>,
     z: Proxies<'_>,
     source: Source,
-) -> Result<Array2<f64>, Error> {
+) -> Result<(Array2<f64>, Array2<f64>), Error> {
     if let Proxies::Given(zm) = z
         && complete(y)
         && complete(x)
@@ -249,11 +275,33 @@ fn is_full(
         let inv_sd = batched::inv_std_window(x.view());
         if inv_sd.iter().all(|v| !v.is_nan()) {
             let tail = batched::t3prf_view(y.view(), x.view(), &inv_sd, zm.view(), None, MIN_OBS)?;
-            return Ok(tail.map_or_else(|| nan_col(y.nrows()), |tail| tail.fitted()));
+            let fitted = tail.map_or_else(|| nan_col(y.nrows()), |tail| tail.fitted());
+            return Ok((fitted, zm.clone()));
         }
     }
-    per_regression(proxy_count(z))?;
-    Ok(column(filter::in_sample(source, &panel_of(y, x, z))))
+    let l = proxy_count(z);
+    per_regression(l)?;
+    let (fitted, proxies) = filter::in_sample(source, &panel_of(y, x, z));
+    let last = Array2::from_shape_fn((y.nrows(), l), |(r, c)| proxies[r * l + c]);
+    Ok((column(fitted), last))
+}
+
+/// The IS Full procedure: the fit, its score, `alpha` and, when `compute_avar`, `avar`.
+fn in_sample(
+    y: &Array2<f64>,
+    x: &Array2<f64>,
+    z: Proxies<'_>,
+    source: Source,
+    compute_avar: bool,
+) -> Result<Tprf3Result, Error> {
+    let (forecasts, last) = is_full(y, x, z, source)?;
+    let mut r = assemble(y, forecasts, nan_col(y.nrows()), Scoring::InSample);
+    let given_nan = matches!(z, Proxies::Given(m) if !complete(m));
+    let input_nan = given_nan || !complete(y) || !complete(x);
+    let (alpha, avar) = alpha::in_sample(y, x, last.view(), &r.residuals, input_nan, compute_avar)?;
+    r.alpha = Some(alpha);
+    r.avar = avar;
+    Ok(r)
 }
 
 fn proxy_count(z: Proxies<'_>) -> usize {
@@ -362,12 +410,14 @@ fn shape_check(y: &Array2<f64>, x: &Array2<f64>, z: Proxies<'_>) -> Result<(), E
 /// `rollwin`'s minimum for Rolling) is left out of that fit, and a row is forecast when it
 /// holds at least L + 2 of the predictors that remain (L + 1 in the PLS form). A predictor
 /// whose values in a window are all equal is left out of that fit likewise. A design rank
-/// deficient to working precision takes the minimum-norm solution.
+/// deficient to working precision takes the minimum-norm solution. IS Full also gives
+/// [`Tprf3Result::alpha`] and, with `computeAvar`, [`Tprf3Result::avar`].
 ///
 /// The per-regression passes carry at most 4 proxies; more is an error where they are
 /// needed (any procedure with missing values, a left-out predictor, autoproxy or `pls`, and
 /// Recursive and Rolling always). An unknown procedure, a negative `mintrain` gap or a shape
-/// mismatch is an error, as is a singular design in the batched passes.
+/// mismatch is an error, as is a singular design in the batched passes or a singular L×L
+/// system of `alpha` or `avar`.
 pub fn estimate3prf(
     y: &Array2<f64>,
     x: &Array2<f64>,
@@ -384,10 +434,7 @@ pub fn estimate3prf(
         Proxies::Given(_) => Source::Given,
     };
     match opts.procedure.as_str() {
-        "IS Full" => {
-            let forecasts = is_full(y, x, z, source)?;
-            Ok(assemble(y, forecasts, nan_col(t_total), Scoring::InSample))
-        }
+        "IS Full" => in_sample(y, x, z, source, opts.computeAvar),
         "OOS Cross Val" => {
             let (f, roll) = cross_val(y, x, z, source, opts.window)?;
             Ok(assemble(y, f, roll, Scoring::OutOfSample))
