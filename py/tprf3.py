@@ -387,16 +387,16 @@ def forecast3prf(
     window:    tuple = (0, 1),
     mintrain:  Union[int, tuple, None] = None,
     pls:       bool  = False,
+    rollwin:   Union[tuple, list] = (30, 20, 0),
 ) -> np.ndarray:
     """Three-Pass Regression Filter — forecasts only.
 
     Simplified interface that returns only the (T, 1) forecast series.
     See estimate3prf for the full output including point/asymptotic estimates.
-    Supports 'IS Full', 'OOS Recursive', and 'OOS Cross Val'.
     """
     forecasts, _, _ = estimate3prf(
         y, X, Z, procedure=procedure,
-        window=window, mintrain=mintrain, pls=pls,
+        window=window, mintrain=mintrain, rollwin=rollwin, pls=pls,
     )
     return forecasts
 

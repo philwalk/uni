@@ -1,3 +1,17 @@
+## v0.26.2 — unreleased
+
+**3PRF with missing values.** Scala `Tprf3.estimate3prf` without `pls` returned a forecast series of missing
+values when any cell of `y`, `X` or `Z` was missing. It now drops incomplete rows regression by regression, as
+`py/tprf3.py` and its own `pls` form do, in all four procedures: a predictor with fewer than the minimum count of rows in a window (10; under autoproxy `mintrain`'s size or
+`rollwin`'s minimum) is left out of that fit, and a row is forecast when it holds at least L + 2 of the remaining predictors. Results
+on input without missing values are unchanged. `test-data/tprf3-parity/python-missing-reference.txt` (from
+`py/gen_tprf3_missing_reference.py`) pins the Scala results to `py/tprf3.py` on a panel whose predictors begin at
+different rows. The Rust `t3prf` module still requires input without missing values.
+
+**`forecast3prf` takes `rollwin`.** The forecasts-only wrapper in Scala, `py/tprf3.py` and `py/tprf3fast.py` has a
+last parameter `rollwin` (window, minimum count, gap), default (30, 20, 0) as before, so "OOS Rolling" can be
+run through it with a chosen window.
+
 ## v0.26.1 — 2026-12-11
 
 **The gap's direction, and the 0.26.1 sets re-solved.** Four world keys, unset (0) in every earlier recipe and

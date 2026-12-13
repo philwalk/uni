@@ -967,6 +967,94 @@ object Tprf3 {
       val B1 = ztz.inverse *@ ztx
       t3prfTail(y, X, invSd, withIntercept(B1(1 until B1.rows, ::).T), oosX, hasNan)
 
+  /** OLS of `resp(0 until n)` on the rows of `design`, over the rows where the
+   *  response and every design entry are present. None under `minObs` such rows. */
+  private def olsDropNan(n: Int, resp: Int => Double, design: MatD, minObs: Int): Option[MatD] =
+    val p   = design.cols
+    val xtx = Array.ofDim[Double](p * p)
+    val xty = Array.ofDim[Double](p)
+    val row = Array.ofDim[Double](p)
+    var used = 0
+    var i = 0
+    while i < n do
+      val r = resp(i)
+      var ok = !isNan(r)
+      var j = 0
+      while j < p && ok do
+        val v = design.atD(i, j)
+        if isNan(v) then ok = false else row(j) = v
+        j += 1
+      if ok then
+        used += 1
+        var a = 0
+        while a < p do
+          val ra = row(a)
+          xty(a) += ra * r
+          var b = 0
+          while b < p do { xtx(a * p + b) += ra * row(b); b += 1 }
+          a += 1
+      i += 1
+    if used < minObs then None
+    else Some(Mat.create(xtx, p, p).inverse *@ Mat.create(xty, p, 1))
+
+  /** The three passes with missing values: every regression drops its own
+   *  incomplete rows. A predictor with fewer than `minObs` rows in pass 1 has no
+   *  loading and leaves pass 2; a row of X then loads on the predictors present
+   *  in it, and needs two more of them than there are proxies. */
+  private def t3prfDropNan(
+    y:      MatD,
+    X0:     MatD,
+    invSd:  Option[Array[Double]],
+    Z:      MatD,
+    oosX0:  Option[MatD],
+    minObs: Int,
+  ): TailResult =
+    val X = scaleCols(X0, invSd)
+    val T = y.rows
+    val N = X.cols
+    val L = Z.cols
+
+    // Pass 1
+    val designZ = withIntercept(Z)
+    val phi     = Array.fill(N * L)(Double.NaN)
+    var i = 0
+    while i < N do
+      val col = i
+      olsDropNan(T, t => X.atD(t, col), designZ, minObs).foreach { b =>
+        var j = 0
+        while j < L do { phi(col * L + j) = b.atD(j + 1, 0); j += 1 }
+      }
+      i += 1
+
+    // Pass 2
+    val designPhi   = withIntercept(Mat.create(phi, N, L))
+    val pass2MinObs = L + 2
+    def factors(x: MatD, r: Int): Option[MatD] =
+      olsDropNan(N, k => x.atD(r, k), designPhi, pass2MinObs)
+    val sigma = Array.fill(T * L)(Double.NaN)
+    var t = 0
+    while t < T do
+      factors(X, t).foreach { b =>
+        var j = 0
+        while j < L do { sigma(t * L + j) = b.atD(j + 1, 0); j += 1 }
+      }
+      t += 1
+
+    // Pass 3
+    val Xaug = withIntercept(Mat.create(sigma, T, L))
+    val beta = nanOls(y, Xaug, minObs = 1, hasNan = true).getOrElse(
+      Mat.create(Array.fill(L + 1)(Double.NaN), L + 1, 1))
+
+    val yhatt = oosX0.map(xt => scaleCols(xt, invSd)).flatMap(factors(_, 0)) match
+      case None => Double.NaN
+      case Some(b) =>
+        var acc = beta(0, 0)
+        var j = 0
+        while j < L do { acc += b.atD(j + 1, 0) * beta(j + 1, 0); j += 1 }
+        acc
+
+    TailResult(Xaug *@ beta, yhatt)
+
   /** Three-pass OLS with hoisted design matrices and NaN tolerance.
    *  Dispatches to t3prfFast for the non-PLS case (eliminates N+T loops).
    *  @param oosX  (1×N) out-of-sample predictor row, or None */
@@ -980,7 +1068,12 @@ object Tprf3 {
     minObs: Int          = 10,
     hasNan: Boolean,
   ): TailResult =
-    if !pls then t3prfFast(y, X0, invSd, Z, oosX0, minObs, hasNan)
+    if !pls then
+      // the batched solves cannot carry a per-regression mask, so a window
+      // holding a missing value takes the regression-by-regression path
+      if hasNan && (anyNan(X0) || anyNan(y) || anyNan(Z) || oosX0.exists(anyNan)) then
+        t3prfDropNan(y, X0, invSd, Z, oosX0, minObs)
+      else t3prfFast(y, X0, invSd, Z, oosX0, minObs, hasNan)
     else
       // The pls branch centres X and fits column-by-column, so it cannot fold
       // the scaling into a small operand the way t3prfFast does — materialize
@@ -1042,6 +1135,12 @@ object Tprf3 {
 
   /**
    * Three-Pass Regression Filter — full estimation.
+   *
+   * Missing values (NaN) in y, X or Z are allowed: each regression drops its own
+   * incomplete rows, so predictors may begin at different rows or carry holes. A
+   * predictor with fewer than the minimum count of rows in a window (10; under
+   * autoproxy the training minimum or the rolling minimum) is left out of that fit, and a row is
+   * forecast when it holds at least L + 2 of the predictors that remain.
    *
    * @param y           (T×1) target time series
    * @param X           (T×N) predictor matrix (normalised to unit variance internally)
@@ -1295,8 +1394,9 @@ object Tprf3 {
     window:    (Int, Int) = (0, 1),
     mintrain:  (Int, Int) = (-1, 0),
     pls:       Boolean    = false,
+    rollwin:   (Int, Int, Int) = (30, 20, 0),
   ): MatD =
-    estimate3prf(y, X, Z, procedure, window, mintrain, pls = pls).forecasts
+    estimate3prf(y, X, Z, procedure, window, mintrain, rollwin, pls).forecasts
 
   // ── Smoke test ──────────────────────────────────────────────────────────────
   def main(args: Array[String]): Unit =

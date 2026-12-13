@@ -606,11 +606,12 @@ def forecast3prf(
     window:    tuple = (0, 1),
     mintrain:  Union[int, tuple, None] = None,
     pls:       bool  = False,
+    rollwin:   Union[tuple, list] = (30, 20, 0),
 ) -> np.ndarray:
     """Three-Pass Regression Filter — forecasts only (fast vectorized version)."""
     forecasts, _, _ = estimate3prf_fast(
         y, X, Z, procedure=procedure,
-        window=window, mintrain=mintrain, pls=pls,
+        window=window, mintrain=mintrain, rollwin=rollwin, pls=pls,
     )
     return forecasts
 
