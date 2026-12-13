@@ -8,6 +8,8 @@ Reference: Kelly, Bryan and Seth Pruitt (2015):
    Using Many Predictors," Journal of Econometrics.
 """
 
+import warnings
+
 import numpy as np
 from dataclasses import dataclass, field
 from typing import Optional, Union
@@ -29,9 +31,15 @@ def _iota(n: int) -> np.ndarray:
 
 def _nanstd_cols(X: np.ndarray) -> np.ndarray:
     """Column-wise sample std dev ignoring NaN; returns (1, N) row.
-    Columns with std = 0 are set to 1 to avoid division by zero."""
-    s = np.nanstd(X, axis=0, ddof=1)
-    s[s == 0] = 1.0
+    A constant column, or one with fewer than two values, reads NaN: dividing
+    by it turns the column into missing values, which leaves it out of the fit.
+    Constant means equal values: the mean of equal values need not round back to
+    them, so the computed std of such a column can be about 1e-16 of its level
+    instead of 0."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        s = np.nanstd(X, axis=0, ddof=1)
+        s[(s == 0) | (np.nanmax(X, axis=0) == np.nanmin(X, axis=0))] = np.nan
     return s.reshape(1, -1)
 
 
@@ -234,6 +242,9 @@ def estimate3prf(
     window = (abs(int(window[0])), abs(int(window[1])))
 
     # Normalise X to unit variance (column-wise, NaN-aware)
+    # The out-of-sample procedures read Xraw and scale each window by its own
+    # std alone, so a forecast's scaling holds nothing from outside its window.
+    Xraw = X
     Xstd = _nanstd_cols(X)    # (1, N)
     X    = X / Xstd
 
@@ -263,10 +274,10 @@ def estimate3prf(
             drop = np.arange(t - window[0], t - window[0] + window[1])
             drop = drop[(drop >= 0) & (drop < T)]
             ts   = np.setdiff1d(all_idx, drop)
-            yt = y[ts]; Xt = X[ts]
+            yt = y[ts]; Xt = Xraw[ts]
             Xts = _nanstd_cols(Xt)
             Xt  = Xt / Xts
-            oos = X[t:t+1] / Xts
+            oos = Xraw[t:t+1] / Xts
             if autoproxy:
                 r0 = yt.copy()
                 tmpt = np.nan
@@ -284,10 +295,10 @@ def estimate3prf(
         mt, gap = mintrain
         for t in range(mt + 1 + gap, T):
             ts  = np.arange(0, t - 1 - gap)
-            yt  = y[ts]; Xt = X[ts]
+            yt  = y[ts]; Xt = Xraw[ts]
             Xts = _nanstd_cols(Xt)
             Xt  = Xt / Xts
-            oos = X[t:t+1] / Xts
+            oos = Xraw[t:t+1] / Xts
             if autoproxy:
                 r0 = yt.copy()
                 tmpt = np.nan
@@ -306,10 +317,10 @@ def estimate3prf(
         for t in range(win + 1 + gap, T):
             ts  = np.arange(t - win - gap, t - 1 - gap)
             ts  = ts[(ts >= 0) & (ts < T)]
-            yt  = y[ts]; Xt = X[ts]
+            yt  = y[ts]; Xt = Xraw[ts]
             Xts = _nanstd_cols(Xt)
             Xt  = Xt / Xts
-            oos = X[t:t+1] / Xts
+            oos = Xraw[t:t+1] / Xts
             if autoproxy:
                 r0 = yt.copy()
                 tmpt = np.nan
@@ -343,8 +354,13 @@ def estimate3prf(
             enc_stat = _encnew(rollfore[loc].ravel(), ferrors[loc].ravel())
 
     # IS Full alpha (N x 1) predictor coefficient
+    # alpha and avar are not defined with a missing value or a left-out column
+    undefined = bool(np.isnan(X).any() or np.isnan(y).any() or np.isnan(Z_final).any()) \
+        if Z_final is not None else False
     alpha = None
-    if procedure == 'IS Full' and Z_final is not None:
+    if procedure == 'IS Full' and Z_final is not None and undefined:
+        alpha = np.full((N, 1), np.nan)
+    elif procedure == 'IS Full' and Z_final is not None:
         jt  = _j(T); jn = _j(N)
         XtJt = X.T @ jt             # (N, T)
         Wxz  = jn @ XtJt @ Z_final  # (N, L)
@@ -358,7 +374,9 @@ def estimate3prf(
 
     # ---- Asymptotic variance (IS Full only) ----------------------------
     avarests = None
-    if compute_avar and procedure == 'IS Full' and Z_final is not None:
+    if compute_avar and procedure == 'IS Full' and Z_final is not None and undefined:
+        avarests = AvarEstimates(alpha=np.full((N, N), np.nan), forecasts=np.full((T, T), np.nan))
+    elif compute_avar and procedure == 'IS Full' and Z_final is not None:
         jt = _j(T); jn = _j(N)
         A  = (1 / T) * X.T @ jt @ Z_final                                   # (N, L)
         B  = ((T**-3) * (N**-2) *

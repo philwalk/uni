@@ -29,7 +29,11 @@ CASES = [
     ("roll",         dict(procedure="OOS Rolling", rollwin=(40, 20, 0)), "Z"),
     ("roll-gap4",    dict(procedure="OOS Rolling", rollwin=(40, 20, 4)), "Z"),
     ("roll-auto1",   dict(procedure="OOS Rolling", rollwin=(40, 15, 2)), 1),
+    ("const-oosrec",      dict(procedure="OOS Recursive", mintrain=(30, 3)), "Z"),
+    ("const-oosrec-pls1", dict(procedure="OOS Recursive", mintrain=(30, 3), pls=True), 1),
 ]
+# the `const-` cases hold this column at one value over these rows
+CONST_COL, CONST_ROWS, CONST_VALUE = 3, 50, 2.0
 
 
 def panel():
@@ -62,13 +66,17 @@ def main():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for tag, kw, z in CASES:
-            fore, pt, _ = estimate3prf(y, X, Z if isinstance(z, str) else z, **kw)
+            Xc = X
+            if tag.startswith("const-"):
+                Xc = X.copy()
+                Xc[:CONST_ROWS, CONST_COL] = CONST_VALUE
+            fore, pt, _ = estimate3prf(y, Xc, Z if isinstance(z, str) else z, **kw)
             lines.append(f"{tag} r2 {num(pt.rsquare)}")
             lines.append(f"{tag} enc {num(pt.encnew)}")
             lines += [f"{tag} f{i} {num(fore[i, 0])}" for i in range(T)]
             roll = pt.rollfore if pt.rollfore.shape[0] == T else np.full((T, 1), np.nan)
             lines += [f"{tag} roll{i} {num(roll[i, 0])}" for i in range(T)]
-            print(tag, "forecasts", int((~np.isnan(fore)).sum()), "r2", pt.rsquare)
+            print(tag, "forecasts", int((~np.isnan(fore)).sum()), "r2", pt.rsquare, "max", np.nanmax(np.abs(fore)))
     (OUT / "python-missing-reference.txt").write_text("\n".join(lines) + "\n", newline="\n")
 
 

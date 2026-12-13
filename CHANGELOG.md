@@ -8,6 +8,19 @@ on input without missing values are unchanged. `test-data/tprf3-parity/python-mi
 `py/gen_tprf3_missing_reference.py`) pins the Scala results to `py/tprf3.py` on a panel whose predictors begin at
 different rows. The Rust `t3prf` module still requires input without missing values.
 
+**3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
+`py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left
+out of that window's fit, exactly as if it were missing there; constancy is judged by the values, not by a
+computed deviation of zero. Before, such a column was kept unscaled, and could be divided by a deviation near
+1e-16 of its level: `py/tprf3.py` gave forecasts near 1.5e16 with one column held at 2.0 for 50 rows. In "IS
+Full" a predictor constant over the whole sample is left out, and `alpha` and `avar` are then missing values, as
+they are when any input value is missing. The out-of-sample procedures also scale each window by its own
+deviation alone, no longer by the whole sample's first, which moves their results in the last digits (within the
+parity fixtures' tolerance). With missing values present, dropping later rows leaves every earlier Scala forecast
+unchanged bit for bit; on complete data with given proxies the whole-sample cross products are still downdated
+per window, so later rows reach earlier forecasts near 1e-13. `t3prf`, `tprfClosedForm` and `plsClosedForm` keep a
+constant column unscaled, as does the Rust `t3prf` module.
+
 **`forecast3prf` takes `rollwin`.** The forecasts-only wrapper in Scala, `py/tprf3.py` and `py/tprf3fast.py` has a
 last parameter `rollwin` (window, minimum count, gap), default (30, 20, 0) as before, so "OOS Rolling" can be
 run through it with a chosen window.

@@ -12,6 +12,8 @@ Reference: Kelly, Bryan and Seth Pruitt (2015):
    Using Many Predictors," Journal of Econometrics.
 """
 
+import warnings
+
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -64,8 +66,10 @@ def _center_rows(M: np.ndarray) -> np.ndarray:
 def _nanstd_cols(X: np.ndarray) -> np.ndarray:
     """Column-wise sample std dev ignoring NaN; returns (1, N) row.
     Columns with std = 0 are set to 1 to avoid division by zero."""
-    s = np.nanstd(X, axis=0, ddof=1)
-    s[s == 0] = 1.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        s = np.nanstd(X, axis=0, ddof=1)
+        s[(s == 0) | (np.nanmax(X, axis=0) == np.nanmin(X, axis=0))] = np.nan
     return s.reshape(1, -1)
 
 
@@ -74,9 +78,23 @@ def _std_cols(X: np.ndarray, has_nan: bool) -> np.ndarray:
     set to 1 to avoid division by zero. Uses the much faster NaN-free `std` path
     when the data has no NaNs (detected once per call); only falls back to the
     `nanstd` machinery when NaNs are actually present."""
-    s = np.nanstd(X, axis=0, ddof=1) if has_nan else X.std(axis=0, ddof=1)
-    s[s == 0] = 1.0
+    if has_nan:
+        return _nanstd_cols(X)
+    s = X.std(axis=0, ddof=1)
+    # constant means equal values: their mean need not round back to them, so
+    # the computed std can be about 1e-16 of the level instead of 0
+    s[(s == 0) | (X.max(axis=0) == X.min(axis=0))] = np.nan
     return s.reshape(1, -1)
+
+
+def _varying(X: np.ndarray, oos: Optional[np.ndarray], has_nan: bool):
+    """X and the held-out row scaled to unit std, without the columns that are
+    constant over X: such a column is left out of the fit."""
+    sd = _std_cols(X, has_nan)
+    ok = ~np.isnan(sd.ravel())
+    if ok.all():
+        return X / sd, None if oos is None else oos / sd
+    return X[:, ok] / sd[:, ok], None if oos is None else oos[:, ok] / sd[:, ok]
 
 
 def _col_mean(v: np.ndarray, has_nan: bool) -> float:
@@ -143,6 +161,12 @@ def _full_sample(Xn: np.ndarray, Z: np.ndarray) -> _FullSample:
     )
 
 
+# Share of a column's whole-sample squared spread under which the downdate in
+# _kept_inv_std is recomputed directly: the downdate carries a relative error
+# near 1e-16 of the whole-sample figure, so above this share it keeps eight digits.
+_DOWNDATE_FLOOR = 1e-8
+
+
 def _kept_inv_std(Xn: np.ndarray, lo: int, hi: int, full: _FullSample) -> np.ndarray:
     """Reciprocal column std devs of the kept set (every row but `[lo, hi)`).
 
@@ -157,7 +181,9 @@ def _kept_inv_std(Xn: np.ndarray, lo: int, hi: int, full: _FullSample) -> np.nda
     implementations make."""
     rows = Xn.shape[0]
     keep = rows - (hi - lo)
-    if keep < 2 or keep * 2 < rows:
+    if keep < 2:
+        return np.full(Xn.shape[1], np.nan)
+    if keep * 2 < rows:
         kept = np.concatenate([Xn[:lo], Xn[hi:]]) if hi > lo else Xn
         return 1.0 / _std_cols(kept, False).ravel()
 
@@ -167,10 +193,15 @@ def _kept_inv_std(Xn: np.ndarray, lo: int, hi: int, full: _FullSample) -> np.nda
     drop_ssd = ((drop - mu) ** 2).sum(axis=0)
     mu_keep  = (full.col_sum - drop_sum) / keep
     shift    = mu_keep - mu
-    # clamp the tiny negative that rounding can leave when a column is constant
-    ss = np.maximum((full.col_ssd - drop_ssd) - keep * shift * shift, 0.0)
-    s  = np.sqrt(ss / (keep - 1))
-    s[s == 0.0] = 1.0
+    ss = (full.col_ssd - drop_ssd) - keep * shift * shift
+    # a kept spread this far under the whole column's is all cancellation, and a
+    # column constant over the kept rows must read as constant: recompute those
+    redo = ss <= _DOWNDATE_FLOOR * full.col_ssd
+    s    = np.sqrt(np.where(redo, 0.0, ss) / (keep - 1))
+    if redo.any():
+        kept = np.concatenate([Xn[:lo, redo], Xn[hi:, redo]])
+        s[redo] = _std_cols(kept, False).ravel()
+    s[s == 0.0] = np.nan
     return 1.0 / s
 
 
@@ -196,7 +227,7 @@ def _dp_from_pass1(ZtZ: np.ndarray, ZtX: np.ndarray, N: int) -> np.ndarray:
 
 
 def _rec_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
-              t: int, end: int, has_nan: bool) -> float:
+              t: int, end: int, has_nan: bool) -> Optional[float]:
     """One OOS Recursive window: fit on the prefix `[0, end)`, forecast row `t`.
 
     The prefix is the full sample minus the suffix `[end, T)`, so pass 1 and the
@@ -206,6 +237,8 @@ def _rec_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
     the N×(L+1) operand, since `(X·D⁻¹)·dp == X·(D⁻¹·dp)`."""
     T, N   = Xn.shape
     inv_sd = _kept_inv_std(Xn, end, T, full)
+    if np.isnan(inv_sd).any():
+        return None                      # a left-out column: the caller fits directly
     dp     = _dp_from_pass1(*_pass1_downdated(full, Xn, end, T, inv_sd), N)
     dps    = dp * inv_sd[:, None]
     AtA2   = dp.T @ dp
@@ -219,7 +252,7 @@ def _rec_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
 
 
 def _cv_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
-             t: int, lo: int, hi: int, has_nan: bool) -> tuple[float, float]:
+             t: int, lo: int, hi: int, has_nan: bool) -> Optional[tuple[float, float]]:
     """One OOS Cross Val window: fit outside `[lo, hi)`, forecast row `t`.
 
     X is never gathered. Pass 2 is a *cross-sectional* regression, independent
@@ -228,6 +261,8 @@ def _cv_step(full: _FullSample, Xn: np.ndarray, y: np.ndarray,
     per-window gather is `L+1` wide instead of `N` wide."""
     T, N   = Xn.shape
     inv_sd = _kept_inv_std(Xn, lo, hi, full)
+    if np.isnan(inv_sd).any():
+        return None                      # a left-out column: the caller fits directly
     dp     = _dp_from_pass1(*_pass1_downdated(full, Xn, lo, hi, inv_sd), N)
     dps    = dp * inv_sd[:, None]
     AtA2   = dp.T @ dp
@@ -301,10 +336,7 @@ def _t3prf_fast(
     oos_x: Optional[np.ndarray] = None,
 ) -> tuple[np.ndarray, float]:
     """Vectorised 3-pass with internal X normalisation (backward-compat wrapper)."""
-    Xstd = _nanstd_cols(X)
-    Xn   = X / Xstd
-    if oos_x is not None:
-        oos_x = oos_x / Xstd
+    Xn, oos_x = _varying(X, oos_x, True)
     return _t3prf_core(y, Xn, Z, oos_x)
 
 
@@ -398,8 +430,10 @@ def estimate3prf_fast(
     has_nan = False
 
     # ── global normalisation (matches tprf3.py) ──────────────────────────────
-    Xstd = _std_cols(X, has_nan)
-    Xn   = X / Xstd
+    # The out-of-sample procedures read X itself and scale each window by its
+    # own std alone, so a forecast's scaling holds nothing from outside its window.
+    Xn, _ = _varying(X, None, has_nan)
+    left_out = Xn.shape[1] != N      # alpha and avar are then not defined
 
     forecasts = np.full((T, 1), np.nan)
     rollfore  = np.full((T, 1), np.nan)
@@ -416,7 +450,7 @@ def estimate3prf_fast(
     # contiguous window itself, so a direct pass is already the cheap side.
     full: Optional[_FullSample] = None
     if (not autoproxy) and (not has_nan) and procedure in ('OOS Recursive', 'OOS Cross Val'):
-        full = _full_sample(Xn, Z_mat)
+        full = _full_sample(X, Z_mat)
 
     # ── IS Full ───────────────────────────────────────────────────────────────
     if procedure == 'IS Full':
@@ -441,16 +475,16 @@ def estimate3prf_fast(
             lo = max(t - window[0], 0)
             hi = min(t - window[0] + window[1], T)
             if full is not None:
-                f_t, rf = _cv_step(full, Xn, y, t, lo, hi, has_nan)
-                return t, f_t, rf
+                step = _cv_step(full, X, y, t, lo, hi, has_nan)
+                if step is not None:
+                    return t, step[0], step[1]
             if hi > lo:
                 keep = np.ones(T, dtype=bool); keep[lo:hi] = False
-                Xt0 = Xn[keep]; yt = y[keep]
+                Xt0 = X[keep]; yt = y[keep]
                 Zt  = Z_mat[keep] if Z_mat is not None else None
             else:
-                Xt0 = Xn; yt = y; Zt = Z_mat
-            Xts = _std_cols(Xt0, has_nan); Xt = Xt0 / Xts
-            oos = Xn[t:t+1] / Xts
+                Xt0 = X; yt = y; Zt = Z_mat
+            Xt, oos = _varying(Xt0, X[t:t+1], has_nan)
             rf  = _col_mean(yt, has_nan)
             if autoproxy:
                 r0 = yt.copy(); tmpt = np.nan
@@ -480,9 +514,10 @@ def estimate3prf_fast(
             # view (no copy) instead of fancy-indexing a freshly built index array.
             end = t - 1 - gap
             if full is not None:
-                return t, _rec_step(full, Xn, y, t, end, has_nan), _col_mean(y[:end], has_nan)
-            Xt0 = Xn[:end]; Xts = _std_cols(Xt0, has_nan); Xt = Xt0 / Xts
-            oos = Xn[t:t+1] / Xts
+                f_t = _rec_step(full, X, y, t, end, has_nan)
+                if f_t is not None:
+                    return t, f_t, _col_mean(y[:end], has_nan)
+            Xt, oos = _varying(X[:end], X[t:t+1], has_nan)
             yt  = y[:end]
             rf  = _col_mean(yt, has_nan)
             if autoproxy:
@@ -513,8 +548,7 @@ def estimate3prf_fast(
             # Rolling window is a contiguous index range; slice it as a view.
             lo  = max(t - win - gap, 0)
             hi  = min(t - 1 - gap, T)
-            Xt0 = Xn[lo:hi]; Xts = _std_cols(Xt0, has_nan); Xt = Xt0 / Xts
-            oos = Xn[t:t+1] / Xts
+            Xt, oos = _varying(X[lo:hi], X[t:t+1], has_nan)
             yt  = y[lo:hi]
             rf  = _col_mean(yt, has_nan)
             if autoproxy:
@@ -558,7 +592,9 @@ def estimate3prf_fast(
             enc_stat = _encnew(rollfore[loc].ravel(), ferrors[loc].ravel())
 
     alpha = None
-    if procedure == 'IS Full' and Z_final is not None:
+    if procedure == 'IS Full' and Z_final is not None and left_out:
+        alpha = np.full((N, 1), np.nan)
+    elif procedure == 'IS Full' and Z_final is not None:
         # J(T)/J(N) products expressed as centering — no dense T×T matrix
         XtJt = _center_cols(Xn).T               # Xn' J(T)
         Wxz  = _center_cols(XtJt @ Z_final)     # J(N) Xn' J(T) Z
@@ -572,7 +608,9 @@ def estimate3prf_fast(
 
     # ── asymptotic variance (IS Full only) ────────────────────────────────────
     avarests = None
-    if compute_avar and procedure == 'IS Full' and Z_final is not None:
+    if compute_avar and procedure == 'IS Full' and Z_final is not None and left_out:
+        avarests = AvarEstimates(alpha=np.full((N, N), np.nan), forecasts=np.full((T, T), np.nan))
+    elif compute_avar and procedure == 'IS Full' and Z_final is not None:
         # Every J(T)/J(N) factor expressed as centering; groupings preserve the
         # original term structure: [Z'J(T)XnJ(N)] [Xn'J(T)XnJ(N)] [Xn'J(T)Z]
         Xc        = _center_cols(Xn)             # J(T) Xn   (T×N)
