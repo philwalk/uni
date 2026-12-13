@@ -14,6 +14,7 @@
 //! working precision takes the minimum-norm solution, as `np.linalg.lstsq` gives.
 
 use std::array;
+use std::iter;
 use std::mem;
 
 use rayon::prelude::*;
@@ -168,24 +169,51 @@ enum Order {
     NewestFirst,
 }
 
-/// Forecast and training-window mean at each of `rows`, forecast rows of `window`.
+/// Forecast and training-window mean of each forecast row of `window` from `fits[0]` on, in
+/// order. Each row of `fits` is fitted on its own window; with `refit` > 1 the rows after it,
+/// up to `refit` rows from it or the panel's end, are forecast by that fit from their own raw
+/// rows, and take their own windows' means.
 pub(super) fn out_of_sample(
     source: Source,
     panel: &Panel,
     window: Window,
-    rows: &[usize],
+    fits: &[usize],
+    refit: usize,
 ) -> Vec<(f64, f64)> {
     let min_obs = source.pass1_min(Some(window));
-    rows.par_iter()
-        .with_min_len(4)
+    let blocks: Vec<Vec<(f64, f64)>> = fits
+        .par_iter()
+        .with_min_len(4_usize.div_ceil(refit))
         .map_init(
             || Workspace::new(source, panel.cols, panel.rows),
-            |ws, &t| {
-                ws.fit(source, panel, window.span(t), min_obs, Order::NewestFirst);
-                (ws.fit.predict(panel.row(t)), ws.fit.rollfore)
+            |ws, &r| {
+                ws.fit(source, panel, window.span(r), min_obs, Order::NewestFirst);
+                let fit = &ws.fit;
+                let between = (r + 1..r.saturating_add(refit).min(panel.rows)).map(|t| {
+                    let (lo, hi) = window.span(t);
+                    (fit.predict(panel.row(t)), np::nanmean(&panel.y[lo..hi]))
+                });
+                iter::once((fit.predict(panel.row(r)), fit.rollfore))
+                    .chain(between)
+                    .collect()
             },
         )
-        .collect()
+        .collect();
+    blocks.into_iter().flatten().collect()
+}
+
+/// One fit over every row of `panel`, the automatic proxies ordered as the out-of-sample
+/// procedures order them.
+pub(super) fn fit_window(source: Source, panel: &Panel, min_obs: usize) -> Fit {
+    let mut ws = Workspace::new(source, panel.cols, panel.rows);
+    ws.fit(
+        source,
+        panel,
+        (0, panel.rows),
+        min_obs.max(1),
+        Order::NewestFirst,
+    );
+    ws.fit
 }
 
 /// The fitted series of one fit over the whole panel (IS Full), and the proxies of its last
@@ -231,11 +259,14 @@ pub(super) fn cross_val(
 }
 
 /// One fitted filter: what a forecast needs from passes 1 and 3, and pass 2's design.
-struct Fit {
+#[derive(Clone, Debug)]
+pub(super) struct Fit {
     k: usize,
     pls: bool,
     /// Reciprocal window std per column; NaN for a column left out of the window.
     inv_s: Vec<f64>,
+    /// Window std per column (ddof 1); NaN for a column left out of the window.
+    sd: Vec<f64>,
     /// Window mean per column (read by the PLS form only).
     mean: Vec<f64>,
     /// Pass-1 loadings, `cols × k`; a row holding NaN marks a column left out.
@@ -248,7 +279,7 @@ struct Fit {
 
 /// Pass 2 over every column with loadings: their loading sums, and when solvable the
 /// weights that give a complete row's factors as `sigma = Σ wts_j · x_j`.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 struct FullDesign {
     cols: Vec<usize>,
     sp: [f64; MAX_K],
@@ -273,6 +304,7 @@ impl Fit {
             k: 1,
             pls,
             inv_s: vec![f64::NAN; cols],
+            sd: vec![f64::NAN; cols],
             mean: vec![f64::NAN; cols],
             phi: vec![f64::NAN; cols * MAX_FACTORS],
             full: FullDesign::default(),
@@ -281,8 +313,28 @@ impl Fit {
         }
     }
 
+    /// The number of factors (proxies) of the fit.
+    pub(super) fn factors(&self) -> usize {
+        self.k
+    }
+
+    /// Pass-1 loadings of the scaled columns, `cols × k` row-major; NaN rows for columns left out.
+    pub(super) fn loadings(&self) -> &[f64] {
+        &self.phi[..self.sd.len() * self.k]
+    }
+
+    /// Pass-3 intercept then slopes.
+    pub(super) fn coefficients(&self) -> &[f64] {
+        &self.beta[..=self.k]
+    }
+
+    /// Window std per column; NaN for columns left out.
+    pub(super) fn deviations(&self) -> &[f64] {
+        &self.sd
+    }
+
     /// Forecast for one raw predictor row.
-    fn predict(&self, row: &[f64]) -> f64 {
+    pub(super) fn predict(&self, row: &[f64]) -> f64 {
         let mut sigma = [0.0; MAX_K];
         if !self.sigma(row, &mut sigma) {
             return f64::NAN;
@@ -599,7 +651,11 @@ impl Workspace {
         for j in 0..panel.cols {
             let scale = (!fresh).then(|| (fit.mean[j], fit.inv_s[j]));
             let phi = &mut fit.phi[j * k..(j + 1) * k];
-            (fit.mean[j], fit.inv_s[j]) = column_pass(&cx, panel.column(j, lo, hi), scale, phi);
+            let (mean, inv_s, sd) = column_pass(&cx, panel.column(j, lo, hi), scale, phi);
+            (fit.mean[j], fit.inv_s[j]) = (mean, inv_s);
+            if fresh {
+                fit.sd[j] = sd;
+            }
         }
         fit.solve_full_design();
         for r in 0..w {
@@ -640,13 +696,13 @@ fn by_lane(rows: usize, mut step: impl FnMut(usize, usize)) {
 /// (NaN when it has fewer than `min_obs` rows with proxies). On the first pass of a fit
 /// (`scale` unset) the same sweeps take the column's window mean and std (ddof 1); a column
 /// with fewer than two values, or all values equal, gets no scale and so no loadings.
-/// Returns the column's (mean, 1/std).
+/// Returns the column's (mean, 1/std, std); the std is NaN when `scale` is set.
 fn column_pass(
     cx: &ColumnCtx<'_>,
     x: &[f64],
     scale: Option<(f64, f64)>,
     phi: &mut [f64],
-) -> (f64, f64) {
+) -> (f64, f64, f64) {
     match cx.k {
         1 => column_pass_k::<1>(cx, x, scale, phi),
         2 => column_pass_k::<2>(cx, x, scale, phi),
@@ -660,28 +716,31 @@ fn column_pass_k<const K: usize>(
     x: &[f64],
     scale: Option<(f64, f64)>,
     phi: &mut [f64],
-) -> (f64, f64) {
+) -> (f64, f64, f64) {
     let first = FirstSweep::<K>::new(cx, x);
     let mean = scale.map_or(first.sum / first.nx as f64, |(m, _)| m);
     phi.fill(f64::NAN);
     if scale.is_some_and(|(_, inv)| inv.is_nan()) || (scale.is_none() && !first.varies) {
-        return (mean, f64::NAN);
+        return (mean, f64::NAN, f64::NAN);
     }
     let fits = first.n >= cx.min_obs;
     let second = SecondSweep::<K>::new(cx, x, mean, fits.then_some(&first));
-    let inv_s = match scale {
-        None => 1.0 / (second.ss / (first.nx - 1) as f64).sqrt(),
-        Some((_, inv)) => inv,
+    let (inv_s, sd) = match scale {
+        None => {
+            let sd = (second.ss / (first.nx - 1) as f64).sqrt();
+            (1.0 / sd, sd)
+        }
+        Some((_, inv)) => (inv, f64::NAN),
     };
     // a deviation that rounds to zero marks the column constant too
     if inv_s.is_infinite() {
-        return (mean, f64::NAN);
+        return (mean, f64::NAN, f64::NAN);
     }
     if fits {
         second.solve(cx, &first, phi);
         phi.iter_mut().for_each(|p| *p *= inv_s);
     }
-    (mean, inv_s)
+    (mean, inv_s, sd)
 }
 
 /// A column's first sweep: its present cells, and those whose proxies are complete.

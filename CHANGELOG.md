@@ -47,8 +47,14 @@ is each row's own training mean for any interval; R² and ENC-NEW count the rows
 automatic proxy takes 0.19 s at 1, 0.040 s at 5 and 0.012 s at 21 (`pls`: 0.89, 0.18 and 0.045 s). `py/tprf3.py` has
 `fit3prf` (its `Tprf3Model` with `predict` and `predict_all`) and `refit`, `py/tprf3fast.py` has `refit` (within
 1e-13 of `py/tprf3.py`); `test-data/tprf3-parity/python-refit-reference.txt` holds Scala to `py/tprf3.py` on 15 refit
-cases, on the panel with missing values and on a complete one, and on five `fit3prf` windows. The Rust `t3prf`
-module has neither yet.
+cases, on the panel with missing values and on a complete one, and on five `fit3prf` windows. Rust has both:
+`t3prf::fit3prf(y, x, z, pls, min_obs)` returns a `Tprf3Model` with `predict`, `predictAll` (over `&[Vec<f64>]`)
+and `phi`, `beta` and `colStd` as fields, and `Estimate3prfOpts::refit` defaults to 1, with an error in place of
+Scala's exception. Rust fits every Recursive and Rolling window regression by regression, so `predict` on a forecast
+row's training window is `estimate3prf`'s forecast of that row to the bit on any input, and a refit row's forecast
+and every `rollfore` are the same bits for any interval; both are held to `py/tprf3.py` on the same file, all 20
+cases (largest difference 2.3e-13). The same 3,000 x 60 run takes 0.020 s at 1, 0.0062 s at 5 and 0.0028 s at 21
+(one thread: 0.27, 0.055 and 0.015 s).
 
 **`np.nanvar`, `np.nanstd` and `np.linalg.lstsq`.** `np.nanvar` and `np.nanstd`, with `ddof` (Rust `nanvar_ddof`,
 `nanstd_ddof`), on arrays and as methods of a matrix or vector, are NumPy's to the bit, NaN when no more than `ddof`

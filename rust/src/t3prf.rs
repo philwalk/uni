@@ -12,7 +12,8 @@
 //! deviation alone. In IS Full and Cross Val with given proxies, a window without missing
 //! values or a left-out predictor takes the batched passes (`batched`); every other fit, and
 //! every Recursive and Rolling window, is fitted regression by regression (`filter`), so no
-//! Recursive or Rolling forecast reads a row after its own.
+//! Recursive or Rolling forecast reads a row after its own. [`fit3prf`] is one such fit,
+//! returned as a [`Tprf3Model`].
 
 #![allow(
     non_snake_case,
@@ -44,6 +45,7 @@ pub use self::closed::Pls3prfModel;
 pub use self::closed::pls1Fit;
 pub use self::closed::plsClosedForm;
 pub use self::closed::tprfClosedForm;
+use self::filter::Fit;
 use self::filter::Panel;
 use self::filter::Source;
 use self::filter::Window;
@@ -114,6 +116,13 @@ pub struct Estimate3prfOpts {
     pub pls: bool,
     /// IS Full only: also give the asymptotic variances, [`Tprf3Result::avar`].
     pub computeAvar: bool,
+    /// Refit interval for Recursive and Rolling, at least 1 (1 elsewhere): the first forecast
+    /// row and every `refit`-th row after it are fitted and forecast as with 1, and each row
+    /// between is forecast by the last of those fits from its own raw predictors at that fit's
+    /// scale, as [`Tprf3Model::predict`] gives it. A predictor without a loading there stays
+    /// out until the next refit, and a fit with no loadings leaves its rows without forecasts.
+    /// `rollfore` is each row's own training mean for any interval.
+    pub refit: usize,
 }
 
 impl Default for Estimate3prfOpts {
@@ -125,7 +134,57 @@ impl Default for Estimate3prfOpts {
             rollwin: (30, 20, 0),
             pls: false,
             computeAvar: false,
+            refit: 1,
         }
+    }
+}
+
+/// Scala's `Tprf3Model`: the three-pass filter fitted on one window, from [`fit3prf`].
+///
+/// [`predict`](Self::predict) takes a raw predictor row: each value is scaled by the window's
+/// column deviation, a missing value (NaN) is left out of that row's pass-2 regression, and a
+/// predictor with no loading never enters it. The fields are copies; changing them does not
+/// change the forecasts.
+#[derive(Debug, Clone)]
+pub struct Tprf3Model {
+    /// (N×L) pass-1 loadings of the scaled predictors; a NaN row marks a predictor left out of
+    /// the fit.
+    pub phi: Array2<f64>,
+    /// (L+1 × 1) pass-3 coefficients: the intercept, then one slope per factor.
+    pub beta: Array2<f64>,
+    /// (1×N) column std (ddof 1) over the window; NaN for a predictor constant there or with
+    /// fewer than two values.
+    pub colStd: Array2<f64>,
+    fit: Fit,
+}
+
+impl Tprf3Model {
+    fn new(fit: Fit) -> Self {
+        let (sd, k) = (fit.deviations(), fit.factors());
+        let loadings = fit.loadings();
+        let coefficients = fit.coefficients();
+        Self {
+            phi: Array2::from_shape_fn((sd.len(), k), |(j, a)| loadings[j * k + a]),
+            beta: Array2::from_shape_fn((k + 1, 1), |(a, _)| coefficients[a]),
+            colStd: Array2::from_shape_fn((1, sd.len()), |(_, j)| sd[j]),
+            fit,
+        }
+    }
+
+    /// Forecast for one raw predictor row (NaN = missing): NaN when the row holds fewer than
+    /// L + 2 (`pls`: L + 1) of the predictors that have a loading.
+    ///
+    /// Where the Scala original throws on a wrong-length row, this returns `NaN`.
+    pub fn predict(&self, row: &[f64]) -> f64 {
+        if row.len() != self.colStd.ncols() {
+            return f64::NAN;
+        }
+        self.fit.predict(row)
+    }
+
+    /// Forecast for each raw predictor row.
+    pub fn predictAll(&self, rows: &[Vec<f64>]) -> Vec<f64> {
+        rows.iter().map(|r| self.predict(r)).collect()
     }
 }
 
@@ -311,6 +370,14 @@ fn proxy_count(z: Proxies<'_>) -> usize {
     }
 }
 
+/// What the predictors are related to in pass 1; `pls` applies to automatic proxies only.
+fn source_of(z: Proxies<'_>, pls: bool) -> Source {
+    match z {
+        Proxies::Auto(factors) => Source::Target { factors, pls },
+        Proxies::Given(_) => Source::Given,
+    }
+}
+
 /// OOS Cross Val: each row forecast from a fit on every row outside its dropped block.
 fn cross_val(
     y: &Array2<f64>,
@@ -367,18 +434,21 @@ fn cross_val(
     Ok((forecasts, rollfore))
 }
 
-/// OOS Recursive and Rolling: each forecast row from a fit on its own training window.
+/// OOS Recursive and Rolling: the first forecast row and every `refit`-th row after it from a
+/// fit on its own training window, each row between from the last of those fits.
 fn out_of_sample(
     y: &Array2<f64>,
     x: &Array2<f64>,
     z: Proxies<'_>,
     source: Source,
     window: Window,
+    refit: usize,
 ) -> Result<(Array2<f64>, Array2<f64>), Error> {
     per_regression(proxy_count(z))?;
     let t_total = y.nrows();
     let rows: Vec<usize> = (window.first_row()..t_total).collect();
-    let fitted = filter::out_of_sample(source, &panel_of(y, x, z), window, &rows);
+    let fits: Vec<usize> = rows.iter().copied().step_by(refit).collect();
+    let fitted = filter::out_of_sample(source, &panel_of(y, x, z), window, &fits, refit);
     Ok(placed(t_total, &rows, fitted))
 }
 
@@ -413,26 +483,35 @@ fn shape_check(y: &Array2<f64>, x: &Array2<f64>, z: Proxies<'_>) -> Result<(), E
 /// deficient to working precision takes the minimum-norm solution. IS Full also gives
 /// [`Tprf3Result::alpha`] and, with `computeAvar`, [`Tprf3Result::avar`].
 ///
+/// With [`Estimate3prfOpts::refit`] above 1, Recursive and Rolling fit only every `refit`-th
+/// forecast row and forecast the rows between from the last fit.
+///
 /// The per-regression passes carry at most 4 proxies; more is an error where they are
 /// needed (any procedure with missing values, a left-out predictor, autoproxy or `pls`, and
-/// Recursive and Rolling always). An unknown procedure, a negative `mintrain` gap or a shape
-/// mismatch is an error, as is a singular design in the batched passes or a singular L×L
-/// system of `alpha` or `avar`.
+/// Recursive and Rolling always). An unknown procedure, a negative `mintrain` gap, a `refit`
+/// of 0 or one above 1 outside Recursive and Rolling, or a shape mismatch is an error, as is
+/// a singular design in the batched passes or a singular L×L system of `alpha` or `avar`.
 pub fn estimate3prf(
     y: &Array2<f64>,
     x: &Array2<f64>,
     z: Proxies<'_>,
     opts: &Estimate3prfOpts,
 ) -> Result<Tprf3Result, Error> {
+    let refit = opts.refit;
+    if refit == 0 {
+        return Err(Error::InvalidInput(
+            "refit must be at least 1, got 0".to_string(),
+        ));
+    }
+    if refit != 1 && !matches!(opts.procedure.as_str(), "OOS Recursive" | "OOS Rolling") {
+        return Err(Error::InvalidInput(format!(
+            "refit applies to OOS Recursive and OOS Rolling only; got {refit} with '{}'",
+            opts.procedure
+        )));
+    }
     shape_check(y, x, z)?;
     let t_total = y.nrows();
-    let source = match z {
-        Proxies::Auto(factors) => Source::Target {
-            factors,
-            pls: opts.pls,
-        },
-        Proxies::Given(_) => Source::Given,
-    };
+    let source = source_of(z, opts.pls);
     match opts.procedure.as_str() {
         "IS Full" => in_sample(y, x, z, source, opts.computeAvar),
         "OOS Cross Val" => {
@@ -445,7 +524,7 @@ pub fn estimate3prf(
             })?;
             let min_train = usize::try_from(opts.mintrain.0).unwrap_or(t_total / 2);
             let window = Window::Expanding { min_train, gap };
-            let (f, roll) = out_of_sample(y, x, z, source, window)?;
+            let (f, roll) = out_of_sample(y, x, z, source, window, refit)?;
             Ok(assemble(y, f, roll, Scoring::Recursive))
         }
         "OOS Rolling" => {
@@ -455,7 +534,7 @@ pub fn estimate3prf(
                 min_nonmissing,
                 gap,
             };
-            let (f, roll) = out_of_sample(y, x, z, source, window)?;
+            let (f, roll) = out_of_sample(y, x, z, source, window, refit)?;
             Ok(assemble(y, f, roll, Scoring::OutOfSample))
         }
         other => Err(Error::InvalidInput(format!(
@@ -500,6 +579,32 @@ pub fn forecast3prf(
     forecast3prfWith(y, x, Proxies::Given(z), &opts)
 }
 
+/// Fits the three passes once on `(y, x, z)`, for forecasting any number of rows: Scala's
+/// `fit3prf(y, X, Z, pls, minObs)`, whose defaults are `pls = false`, `minObs = 10`.
+///
+/// As in [`estimate3prf`]'s out-of-sample procedures: `x` is scaled by its own column
+/// deviation, every regression drops its own incomplete rows, a predictor constant over the
+/// window or with fewer than `min_obs` values (at least 1) has no loading, and automatic proxies
+/// are built from the target and the residuals. `pls` applies to [`Proxies::Auto`] only. On a
+/// Recursive or Rolling forecast row's training window, `fit3prf(...)?.predict(row)` is
+/// `estimate3prf`'s forecast of that row, the same bits; the procedures' `min_obs` is 10 with
+/// given proxies and, with automatic ones, `mintrain`'s size (Recursive) or `rollwin`'s
+/// minimum (Rolling).
+///
+/// At most 4 proxies; more, or a shape mismatch, is an error.
+pub fn fit3prf(
+    y: &Array2<f64>,
+    x: &Array2<f64>,
+    z: Proxies<'_>,
+    pls: bool,
+    min_obs: usize,
+) -> Result<Tprf3Model, Error> {
+    shape_check(y, x, z)?;
+    per_regression(proxy_count(z))?;
+    let fit = filter::fit_window(source_of(z, pls), &panel_of(y, x, z), min_obs);
+    Ok(Tprf3Model::new(fit))
+}
+
 /// IS Full 3PRF: fit on the whole sample and return the fitted series;
 /// `estimate3prf` with [`Proxies::Given`] and the default options.
 pub fn estimate_3prf_is_full(
@@ -527,7 +632,7 @@ pub fn estimate_3prf_oos_rec(
     shape_check(y, x, given)?;
     let window = Window::Expanding { min_train, gap: 0 };
     if !(complete(y) && complete(x) && complete(z)) {
-        let (f, roll) = out_of_sample(y, x, given, Source::Given, window)?;
+        let (f, roll) = out_of_sample(y, x, given, Source::Given, window, 1)?;
         return Ok(assemble(y, f, roll, Scoring::Recursive));
     }
     let t_total = x.nrows();
@@ -555,7 +660,7 @@ pub fn estimate_3prf_oos_rec(
     }
     if !rest.is_empty() {
         per_regression(z.ncols())?;
-        let fitted = filter::out_of_sample(Source::Given, &panel_of(y, x, given), window, &rest);
+        let fitted = filter::out_of_sample(Source::Given, &panel_of(y, x, given), window, &rest, 1);
         for (&t, (f, _)) in rest.iter().zip(fitted) {
             forecasts[[t, 0]] = f;
         }

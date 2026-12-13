@@ -95,12 +95,12 @@ other and a process holding both segfaults.
 - **`MatResult`**: `groupBy` and `merge`, first-appearance key order.
 - **`uni.stats.Tprf3` / `t3prf`**: the three-pass regression filter and its closed
   forms — `tprfClosedForm`, `plsClosedForm`, `pls1Fit`, `forecast3prf`, plus the
-  in-sample and out-of-sample procedures with IS Full's `alpha` and `avar`. Complete on
-  both sides but for three differences: the Rust regression-by-regression path (missing
-  values, a left-out predictor, automatic proxies, `pls`, Recursive and Rolling) takes at
-  most 4 proxies, the Rust results carry no `phi` / `sigma` pass state (Scala's `t3prf`
-  and `tprfClosedForm` fill it), and `fit3prf` (a fitted `Tprf3Model` whose `predict`
-  takes raw rows) and the `refit` interval of Recursive and Rolling are Scala-only.
+  in-sample and out-of-sample procedures with IS Full's `alpha` and `avar`, the `refit`
+  interval of Recursive and Rolling, and `fit3prf` (a fitted `Tprf3Model` whose `predict`
+  takes raw rows). Complete on both sides but for two differences: the Rust
+  regression-by-regression path (missing values, a left-out predictor, automatic proxies,
+  `pls`, Recursive and Rolling) takes at most 4 proxies, and the Rust results carry no
+  `phi` / `sigma` pass state (Scala's `t3prf` and `tprfClosedForm` fill it).
 
 - **`uni.data.np` / `uni::np`**: NumPy's functions under NumPy's names on arrays / slices, for
   porting Python line by line: `where` (`where_` in Rust) `nonzero` `concatenate` `roll` `take`
