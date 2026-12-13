@@ -186,6 +186,18 @@ impl Tprf3Model {
     pub fn predictAll(&self, rows: &[Vec<f64>]) -> Vec<f64> {
         rows.iter().map(|r| self.predict(r)).collect()
     }
+
+    /// Forecast for each row of a raw predictor matrix (rows × N), as a column: the Scala
+    /// original's `predictAll(X: MatD)`. All NaN when `x` has the wrong number of columns,
+    /// where Scala throws.
+    pub fn predictAllMat(&self, x: &Array2<f64>) -> Array2<f64> {
+        let out: Vec<f64> = x
+            .rows()
+            .into_iter()
+            .map(|r| self.predict(&r.to_vec()))
+            .collect();
+        Array2::from_shape_fn((out.len(), 1), |(i, _)| out[i])
+    }
 }
 
 // ── Scoring ─────────────────────────────────────────────────────────────────

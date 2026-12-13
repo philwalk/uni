@@ -341,7 +341,14 @@ fn refit_matches_python_on_every_case() {
 /// One `fit3prf` case: its model's forecast of every row of `x`, `beta`, `colStd` and `phi`.
 fn check_model(ck: &mut Checker, tag: &str, model: &Tprf3Model, x: &Array2<f64>) {
     let rows: Vec<Vec<f64>> = x.rows().into_iter().map(|r| r.to_vec()).collect();
+    let column = model.predictAllMat(x);
+    assert_eq!(column.dim(), (x.nrows(), 1), "{tag}: predictAllMat shape");
     for (i, p) in model.predictAll(&rows).into_iter().enumerate() {
+        assert_eq!(
+            column[[i, 0]].to_bits(),
+            p.to_bits(),
+            "{tag}: predictAllMat row {i}"
+        );
         ck.check(tag, &format!("p{i}"), p);
     }
     for (j, &b) in model.beta.iter().enumerate() {
