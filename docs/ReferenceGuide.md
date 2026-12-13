@@ -850,7 +850,7 @@ The Rust twin is `uni::np`, same names.
 | `np.roll(x[from:], shift)` on packed bits | `roll_bits(words, len, from, shift)`: `Long` words, bit `i` in word `i / 64` |
 | `np.save`, `np.savez`, `np.load` | `save(path, np.NpArray(x))`, `savez(path, "name" -> np.NpArray(x))`, `load(path)`: a map of `NpArray`; uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(a, b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
-| `np.linalg.lstsq(a, b, rcond=None)`, with `rcond=` | `np.linalg.lstsq(a, b)`, `np.linalg.lstsq(a, b, rcond)` on `Mat[Double]`: `(x, residuals, rank, s)`, `residuals` empty unless `a` has more rows than columns and full column rank; through `Mat.svd`, NumPy's to a relative 1e-10 on a well-conditioned `a`, not to the bit; Rust `np::linalg::lstsq`, `lstsq_rcond`. `A.lstsq(b)` keeps its own rank cut-off, 1e-10 of the largest singular value |
+| `np.linalg.lstsq(a, b, rcond=None)`, with `rcond=` | `np.linalg.lstsq(a, b)`, `np.linalg.lstsq(a, b, rcond)` on `Mat[Double]`: `(x, residuals, rank, s)`, `residuals` empty unless `a` has more rows than columns and full column rank; a tall `a` reduced first by a Householder QR, then a one-sided Jacobi SVD up to 8 columns and LAPACK's `gelsd` (NumPy's driver) past them, NumPy's to a relative 1e-10 on a well-conditioned `a`, not to the bit; Rust `np::linalg::lstsq`, `lstsq_rcond`. `A.lstsq(b)` keeps its own rank cut-off, 1e-10 of the largest singular value |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni.time`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(a, b)` |
 
 - **To the bit:** every result is NumPy's own, checked against

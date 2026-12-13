@@ -6,7 +6,8 @@ import uni.data.*
 /**
  * The `np` benchmark and its standard: every function of `uni.data.np` that has a NumPy, SciPy or
  * pandas equivalent is at least as fast as that equivalent, in Scala and in Rust, and so are `Mat`'s
- * `sum` and `std` on a matrix, its transpose and its row- and column-range slices (the `mat.` rows).
+ * `sum` and `std` on a matrix, its transpose and its row- and column-range slices (the `mat.` rows), and
+ * `np.linalg.lstsq` at three shapes (the `lstsq` rows).
  *
  * {{{
  *   ./runNpBench.sh -check              # builds the Rust half, measures all three, exits 1 on a slow row
@@ -20,7 +21,8 @@ import uni.data.*
  * `Warmup` rounds and `WarmupMs` of them: a row that streams its input from the shared L3 cache takes
  * up to 1.5x as long until that path has been busy for a few hundred milliseconds. The `mat.` rows
  * reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`, holding the first elements of the flat
- * rows' input. Sizes, counts and times must match across the halves.
+ * rows' input. A `lstsq` row is labelled by its shape and timed as `/1k` is when `a` holds at most `Small`
+ * elements, else as `/1m`. Sizes, counts and times must match across the halves.
  *
  * On a machine that mixes core classes this process first confines itself, through `py/bench_np.py
  * --pin`, to the fastest class, and the NumPy and Rust halves it starts inherit that (the Rust half
@@ -59,9 +61,14 @@ object NpBench:
    *  (`rows1`) and its columns from 1 on (`cols1`). */
   val matNames: Vector[String] = Vector("sum", "T.sum", "rows1.sum", "cols1.sum", "std", "T.std", "cols1.std")
 
-  /** Row labels in display order: every function at the small size, then at the large. */
+  /** The shapes (rows, columns of `a`) of the `np.linalg.lstsq` rows, each with `LstsqRhs` right-hand sides. */
+  val lstsqShapes: Vector[(Int, Int)] = Vector((200, 5), (2000, 20), (300, 300))
+  val LstsqRhs = 2
+
+  /** Row labels in display order: every function at the small size, then at the large, then the `lstsq` rows. */
   val labels: Vector[String] =
-    for tag <- Vector("1k", "1m"); name <- names.map(n => s"np.$n") ++ matNames.map(n => s"mat.$n") yield s"$name/$tag"
+    (for tag <- Vector("1k", "1m"); name <- names.map(n => s"np.$n") ++ matNames.map(n => s"mat.$n") yield s"$name/$tag") ++
+      lstsqShapes.map((m, n) => s"np.linalg.lstsq/${m}x$n")
 
   /** Rows and columns of the matrix the `mat.` rows reduce at each size. */
   def matShape(n: Int): (Int, Int) = if n == Small then (30, 33) else (1000, 1000)
@@ -179,17 +186,30 @@ object NpBench:
       "cols1.std" -> (() => cols1.std),
     ).map((name, op) => s"mat.$name" -> op)
 
+  /** `np.linalg.lstsq` at each of `lstsqShapes`, on a standard-normal `a` and the `LstsqRhs` right-hand sides drawn
+   *  after it, each with whether it is timed as the small size is (`a` holds at most `Small` elements). */
+  private def lstsqOperations: Vector[(String, Boolean, () => Any)] =
+    lstsqShapes.map: (m, n) =>
+      val rng = NumPyRNG.defaultRng(42)
+      val a   = Mat.create(rng.randn(m * n), m, n)
+      val b   = Mat.create(rng.randn(m * LstsqRhs), m, LstsqRhs)
+      (s"np.linalg.lstsq/${m}x$n", m * n <= Small, () => np.linalg.lstsq(a, b))
+
+  /** One row measured and printed. */
+  private def timedRow(label: String, small: Boolean, op: () => Any): (String, Double) =
+    val ms = minMs(small)(op)
+    println(f"  [Scala] $label%-28s $ms%12.6f ms/call")
+    label -> ms
+
   /** The rows whose label contains `only`, measured in this JVM, each printed as it finishes. */
   def scalaRows(only: String): Vector[(String, Double)] =
-    for
-      (n, tag)   <- Vector(Small -> "1k", Large -> "1m")
-      (name, op) <- operations(n)
-      if s"$name/$tag".contains(only)
-    yield
-      val label = s"$name/$tag"
-      val ms    = minMs(n == Small)(op)
-      println(f"  [Scala] $label%-28s $ms%12.6f ms/call")
-      label -> ms
+    val sized =
+      for
+        (n, tag)   <- Vector(Small -> "1k", Large -> "1m")
+        (name, op) <- operations(n)
+        if s"$name/$tag".contains(only)
+      yield timedRow(s"$name/$tag", n == Small, op)
+    sized ++ lstsqOperations.filter(_._1.contains(only)).map((label, small, op) => timedRow(label, small, op))
 
   /** The CPUs this process runs on after `py/bench_np.py --pin`, of the CPUs it was started on. */
   case class Cores(count: Int, of: Int):

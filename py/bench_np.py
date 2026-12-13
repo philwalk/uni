@@ -2,7 +2,8 @@
 """
 NumPy half of the `np` benchmark rows: the NumPy / SciPy / pandas call that each function of
 `uni.data.np` (Scala) and `uni::np` (Rust) stands for, timed on the same inputs, and the `mat.`
-rows: `Mat`'s sum and std on a matrix, its transpose and its row- and column-range slices.
+rows: `Mat`'s sum and std on a matrix, its transpose and its row- and column-range slices; and
+`np.linalg.lstsq` at three shapes (rows x columns of `a`, two right-hand sides).
 
 Counterpart to `uni.apps.NpBench` and `rust/src/bin/bench_np.rs`; `uni.apps.NpBench` joins the
 three on the row label and reports every row where uni is slower than this column.
@@ -15,8 +16,9 @@ CALLS calls, divided by CALLS) and `/1m` (1,000,000 elements, the minimum over I
 calls), the minimum taken over at least TIMED_MS of rounds, after at least WARMUP rounds and
 WARMUP_MS of them: a row that streams its input from the shared L3 cache takes up to 1.5x as long
 until that path has been busy for a few hundred milliseconds. The `mat.` rows reduce a 30x33
-matrix at `/1k` and a 1000x1000 one at `/1m`, holding the first elements of `x`. Inputs, sizes,
-counts and times must match the other two halves.
+matrix at `/1k` and a 1000x1000 one at `/1m`, holding the first elements of `x`. A `lstsq` row is
+labelled by its shape and timed as `/1k` is when `a` holds at most 1,000 elements, else as `/1m`.
+Inputs, sizes, counts and times must match the other two halves.
 
 `uni.apps.NpBench` first runs `bench_np.py --pin PID` on its own process: on a machine that mixes
 core classes it confines that process, and so the halves it starts, to the fastest class: a row
@@ -171,6 +173,23 @@ def mat_rows(x, n):
     }
 
 
+LSTSQ_SHAPES = ((200, 5), (2000, 20), (300, 300))
+LSTSQ_RHS = 2
+
+
+def lstsq_rows():
+    """`np.linalg.lstsq` at each shape of LSTSQ_SHAPES, on a standard-normal `a` and the LSTSQ_RHS
+    right-hand sides drawn after it; each row timed as `/1k` is when `a` holds at most SMALL
+    elements, else as `/1m`."""
+    out = {}
+    for m, n in LSTSQ_SHAPES:
+        rng = np.random.default_rng(42)
+        a = rng.standard_normal((m, n))
+        b = rng.standard_normal((m, LSTSQ_RHS))
+        out[f"np.linalg.lstsq/{m}x{n}"] = ((lambda a=a, b=b: np.linalg.lstsq(a, b)), m * n <= SMALL)
+    return out
+
+
 def cpu_list(text):
     """The CPUs of a Linux CPU list such as `0-7,16`."""
     cpus = []
@@ -277,3 +296,6 @@ if __name__ == "__main__":
         for name, fn in rows(n).items():
             if only in f"{name}/{tag}":
                 bench(f"{name}/{tag}", fn, n == SMALL)
+    for label, (fn, small) in lstsq_rows().items():
+        if only in label:
+            bench(label, fn, small)

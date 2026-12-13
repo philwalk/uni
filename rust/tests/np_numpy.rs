@@ -1097,6 +1097,29 @@ fn lstsq_reads_a_view_as_its_elements() {
 }
 
 #[test]
+fn lstsq_takes_an_a_of_extreme_magnitude_through_a_power_of_two() {
+    let pow2 = |e: i64| f64::from_bits(((1023 + e) as u64) << 52);
+    let mut rng = uni::NumPyRng::new(5);
+    for (m, n) in [(30, 4), (40, 12), (12, 12), (5, 9)] {
+        let raw: Vec<f64> = (0..m * n).map(|_| rng.randn()).collect();
+        let top = raw.iter().fold(0.0_f64, |t, v| t.max(v.abs()));
+        let floor = f64::from_bits(top.to_bits() & 0x7ff0_0000_0000_0000);
+        let unit: Vec<f64> = raw.iter().map(|v| v / floor).collect();
+        let b = MatD::create((0..m * 2).map(|_| rng.randn()).collect(), m, 2);
+        let (x, residuals, rank, s) = np::linalg::lstsq(&MatD::create(unit.clone(), m, n), &b);
+        for e in [600, -600] {
+            let scaled = MatD::create(unit.iter().map(|v| v * pow2(e)).collect(), m, n);
+            let (xe, residuals_e, rank_e, s_e) = np::linalg::lstsq(&scaled, &b);
+            let x_back: Vec<f64> = x.toArray().iter().map(|v| v * pow2(-e)).collect();
+            let s_up: Vec<f64> = s.iter().map(|v| v * pow2(e)).collect();
+            assert_eq!(bits(&xe.toArray()), bits(&x_back), "{m} x {n} at 2^{e}");
+            assert_eq!(bits(&s_e), bits(&s_up));
+            assert_eq!((bits(&residuals_e), rank_e), (bits(&residuals), rank));
+        }
+    }
+}
+
+#[test]
 #[should_panic(expected = "lstsq: a holds a NaN or an infinity")]
 fn lstsq_refuses_a_nan() {
     let a = MatD::create(vec![1.0, f64::NAN, 2.0, 3.0], 2, 2);

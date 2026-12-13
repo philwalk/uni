@@ -50,7 +50,8 @@ a reader cannot tell a property of the implementation from a property of the mac
 ```
 
 The standard: every function of `uni.data.np` / `uni::np` with a NumPy, SciPy or pandas equivalent
-takes no longer than that equivalent, at 1,000 and at 1,000,000 elements, in both ports.
+takes no longer than that equivalent, at 1,000 and at 1,000,000 elements, in both ports; `np.linalg.lstsq`
+is timed at 200 x 5, 2000 x 20 and 300 x 300, with two right-hand sides.
 [`NpBench`](../src/main/scala/apps/NpBench.scala) times the same calls on the same inputs in the three
 halves ([`py/bench_np.py`](../py/bench_np.py), [`bench_np.rs`](../rust/src/bin/bench_np.rs)) and fails a
 row whose minimum time exceeds NumPy's by more than the tolerance (`-tolerance`, 10%: NumPy's own
@@ -62,13 +63,15 @@ row that streams its input from the shared L3 cache takes up to 1.5x as long unt
 busy for a few hundred milliseconds, and a row on an efficiency core up to twice as long.
 
 [`py/bench_np_allowances.tsv`](../py/bench_np_allowances.tsv) lists the rows held to a
-looser bound, each with the bound and the reason; a row past its bound fails. There are three reasons.
+looser bound, each with the bound and the reason; a row past its bound fails. There are three standing reasons
+and one temporary one.
 `log` `log1p` `exp` `expm1` are fdlibm's so that the twins agree to the bit, and at 1,000 elements that
 costs up to 2x NumPy's platform call. NumPy's sort and bit packing are hand-written SIMD: `sort` of 1,000
 takes up to 1.2x its time in Rust, and in Scala `sort`, `unique`, `packbits` and `unpackbits` take 2-4x,
 the JVM having no such instructions outside the incubating Vector API. And a Scala call that returns a new
 array of a thousand or two doubles (`abs`, `square`, `maximum`, `concatenate`) spends most of its time
-being handed the array by the JVM.
+being handed the array by the JVM. The temporary one: Rust's `lstsq` at 300 x 300 takes about 19x NumPy's
+time in the crate's one-sided Jacobi SVD, until a bidiagonalising SVD replaces it.
 
 Run it on an idle machine and before a release; it is not part of the test gates. From 2^13 elements
 (2^17 for a step of a few instructions) a function runs across cores, so the large rows depend on the

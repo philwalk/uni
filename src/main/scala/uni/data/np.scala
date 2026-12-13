@@ -2243,14 +2243,18 @@ object np:
     /** LAPACK's machine precision, `dlamch('E')`: what `gelsd` takes for an `rcond` outside (0, 1). */
     private val LapackEps = math.ulp(1.0) / 2
 
-    /** The sum of `at(0) until at(n)`, in order. */
-    private inline def total(n: Int)(inline at: Int => Double): Double =
-      var s = 0.0
-      var i = 0
-      while i < n do
-        s += at(i)
-        i += 1
-      s
+    /** The most columns a square solve takes on the JVM, by a one-sided Jacobi SVD; above, LAPACK's `gelsd` is faster.
+     *  Tuning, not contract, as are the two below: they decide which rounding a result carries. */
+    private val JacobiCols = 8
+
+    /** Past `JacobiCols` columns, the QR runs on the JVM only for an `a` with at least `TallRatio` times as many rows
+     *  as columns and at most `QrCols` columns; LAPACK's `gelsd` on the whole of `a` is faster otherwise. */
+    private val TallRatio = 2
+    private val QrCols    = 200
+
+    /** An `a` whose largest magnitude lies outside [2^-400, 2^400] is scaled by a power of two first, so that no sum of
+     *  squares in the QR or the Jacobi sweeps overflows or underflows. */
+    private val ScaleExponent = 400
 
     /** `np.linalg.lstsq(a, b)`: the form with `rcond` at NumPy's default, machine epsilon times the larger dimension of `a`. */
     def lstsq(a: Mat[Double], b: Mat[Double]): (Mat[Double], Array[Double], Int, Array[Double]) =
@@ -2263,32 +2267,262 @@ object np:
      * singular values of `a`, descending. Singular values at or below `rcond` times the largest count as zero; an
      * `rcond` outside (0, 1) means LAPACK's machine precision, as in NumPy.
      *
-     * Solved through `Mat.svd`, not LAPACK's `gelsd`: the values agree with NumPy's to a tolerance (a relative 1e-10
-     * on a well-conditioned `a`), not to the bit, and a singular value within rounding of the cut-off may count
-     * differently. An `a` holding a NaN or an infinity throws `IllegalArgumentException` where NumPy raises
-     * `LinAlgError`.
+     * A tall `a` (more rows than columns, and either at most `JacobiCols` columns or at least `TallRatio` times as
+     * many rows as columns and at most `QrCols` columns) is first reduced on the JVM by a Householder QR to its square
+     * triangle. A square solve of at most `JacobiCols` columns is a one-sided Jacobi SVD on the JVM, any other solve
+     * LAPACK's `gelsd` (NumPy's driver); the residuals are the squares of `Qᵀb` below row n, as NumPy's are. The values
+     * agree with NumPy's to a tolerance (a relative 1e-10 on a well-conditioned `a`), not to the bit, and a singular
+     * value within rounding of the cut-off may count differently. An `a` holding a NaN or an infinity throws
+     * `IllegalArgumentException` where NumPy raises `LinAlgError`.
      */
     def lstsq(a: Mat[Double], b: Mat[Double], rcond: Double): (Mat[Double], Array[Double], Int, Array[Double]) =
       val (m, n, k) = (a.rows, a.cols, b.cols)
       require(b.rows == m, s"lstsq: b has ${b.rows} rows, a has $m")
-      require((0 until m).forall(i => (0 until n).forall(j => java.lang.Double.isFinite(a(i, j)))), "lstsq: a holds a NaN or an infinity")
-      val svd  = Option.when(m > 0 && n > 0)(a.svd)
-      val s    = svd.fold(Array.empty[Double])(_._2)
-      val cut  = (if rcond > 0.0 && rcond < 1.0 then rcond else LapackEps) * s.headOption.getOrElse(0.0)
-      val rank = s.count(_ > cut)
-      val x = svd match
-        case Some((u, _, vt)) =>
-          val scaled = Array.tabulate(rank * k)(at => total(m)(r => u(r, at / k) * b(r, at % k)) / s(at / k))
-          Array.tabulate(n * k)(at => total(rank)(i => vt(i, at / k) * scaled(i * k + at % k)))
-        case None => new Array[Double](n * k)
-      val residuals =
-        if m > n && rank == n then
-          Array.tabulate(k): j =>
-            total(m): r =>
-              val d = total(n)(c => a(r, c) * x(c * k + j)) - b(r, j)
-              d * d
-        else Array.empty[Double]
-      (Mat.create(x, n, k), residuals, rank, s)
+      val rowA = a.flatten
+      val top  = largestMagnitude(rowA)
+      require(!top.isNaN, "lstsq: a holds a NaN or an infinity")
+      val scale = scaling(top)
+      val ca    = columnMajor(rowA, m, n, scale)
+      val cb    = columnMajor(b.flatten, m, k, 1.0)
+      val ((x, rank, s), residuals) =
+        if m > n && (n <= JacobiCols || (m >= TallRatio * n && n <= QrCols)) then
+          householder(ca, m, n, cb, k)
+          val below  = tails(cb, m, n, k)
+          val solved = squareSolve(triangle(ca, m, n), leading(cb, m, n, k), n, k, rcond)
+          (solved, if solved._2 == n then below else Array.empty[Double])
+        else if m == 0 then ((new Array[Double](n * k), 0, Array.empty[Double]), Array.empty[Double])
+        else if m == n then (squareSolve(ca, cb, n, k, rcond), Array.empty[Double])
+        else
+          val solved = gelsd(ca, m, n, cb, k, rcond)
+          (solved, if m > n && solved._2 == n then tails(cb, m, n, k) else Array.empty[Double])
+      if scale == 1.0 then (Mat.create(x, n, k), residuals, rank, s)
+      else (Mat.create(x.map(_ * scale), n, k), residuals, rank, s.map(_ / scale))
+
+    /** The largest magnitude in `a`, or NaN when `a` holds a NaN or an infinity. */
+    private def largestMagnitude(a: Array[Double]): Double =
+      var top    = 0.0
+      var finite = true
+      var i = 0
+      while i < a.length do
+        val v = math.abs(a(i))
+        if v > top then top = v
+        if !(v <= Double.MaxValue) then finite = false
+        i += 1
+      if finite then top else Double.NaN
+
+    /** Each column's sum of squares below row n of the column-major m×k `b`. */
+    private def tails(b: Array[Double], m: Int, n: Int, k: Int): Array[Double] =
+      Array.tabulate(k)(j => dot(b, j * m + n, b, j * m + n, m - n))
+
+    /** The power of two that brings a largest magnitude `top` near 1 when it lies outside the safe range, else 1. */
+    private def scaling(top: Double): Double =
+      val limit = math.scalb(1.0, ScaleExponent)
+      if top > 0.0 && (top < 1.0 / limit || top > limit) then math.scalb(1.0, -math.getExponent(top)) else 1.0
+
+    /** The row-major r×c `a`, times `scale`, laid out by columns. */
+    private def columnMajor(a: Array[Double], r: Int, c: Int, scale: Double): Array[Double] =
+      val out = new Array[Double](r * c)
+      var i = 0
+      while i < r do
+        var j = 0
+        while j < c do
+          out(j * r + i) = a(i * c + j) * scale
+          j += 1
+        i += 1
+      out
+
+    /** The first `rows` rows of the column-major r×c `a`. */
+    private def leading(a: Array[Double], r: Int, rows: Int, c: Int): Array[Double] =
+      val out = new Array[Double](rows * c)
+      var j = 0
+      while j < c do
+        System.arraycopy(a, j * r, out, j * rows, rows)
+        j += 1
+      out
+
+    /** The upper triangle of the first n rows of the column-major r×n `a`, as an n×n column-major matrix. */
+    private def triangle(a: Array[Double], r: Int, n: Int): Array[Double] =
+      val out = new Array[Double](n * n)
+      var j = 0
+      while j < n do
+        System.arraycopy(a, j * r, out, j * n, j + 1)
+        j += 1
+      out
+
+    /** `x(xo until xo + len) · y(yo until yo + len)`, over four running sums. */
+    private def dot(x: Array[Double], xo: Int, y: Array[Double], yo: Int, len: Int): Double =
+      var s0 = 0.0
+      var s1 = 0.0
+      var s2 = 0.0
+      var s3 = 0.0
+      var i  = 0
+      while i < len - 3 do
+        s0 += x(xo + i) * y(yo + i)
+        s1 += x(xo + i + 1) * y(yo + i + 1)
+        s2 += x(xo + i + 2) * y(yo + i + 2)
+        s3 += x(xo + i + 3) * y(yo + i + 3)
+        i += 4
+      var rest = 0.0
+      while i < len do
+        rest += x(xo + i) * y(yo + i)
+        i += 1
+      ((s0 + s1) + (s2 + s3)) + rest
+
+    /** `y(yo until yo + len) -= f · x(xo until xo + len)`. */
+    private def subtractScaled(f: Double, x: Array[Double], xo: Int, y: Array[Double], yo: Int, len: Int): Unit =
+      var i = 0
+      while i < len do
+        y(yo + i) -= f * x(xo + i)
+        i += 1
+
+    /**
+     * Householder QR of the column-major m×n `a` (m > n) in place, its reflections applied to the column-major m×k
+     * `b`: on return the upper triangle of `a`'s first n rows holds R, with R(j, j) of the sign opposite to the
+     * column's leading element, and `b` holds Qᵀb.
+     */
+    private def householder(a: Array[Double], m: Int, n: Int, b: Array[Double], k: Int): Unit =
+      var j = 0
+      while j < n do
+        val at   = j * m + j
+        val len  = m - j
+        val norm = math.sqrt(dot(a, at, a, at, len))
+        if norm != 0.0 then
+          val lead = a(at)
+          val beta = if lead >= 0.0 then -norm else norm
+          a(at) = lead - beta
+          val tau = -1.0 / (beta * (lead - beta))
+          var c = j + 1
+          while c < n do
+            subtractScaled(tau * dot(a, at, a, c * m + j, len), a, at, a, c * m + j, len)
+            c += 1
+          c = 0
+          while c < k do
+            subtractScaled(tau * dot(a, at, b, c * m + j, len), a, at, b, c * m + j, len)
+            c += 1
+          a(at) = beta
+        j += 1
+
+    /** The least-norm `x` minimising `‖u·x − c‖` for the column-major n×n `u` and n×k `c`, both overwritten:
+     *  `(x row-major n×k, rank, singular values of u descending)`. */
+    private def squareSolve(u: Array[Double], c: Array[Double], n: Int, k: Int, rcond: Double): (Array[Double], Int, Array[Double]) =
+      if n == 0 then (Array.empty[Double], 0, Array.empty[Double])
+      else if n <= JacobiCols then jacobiSolve(u, c, n, k, if rcond > 0.0 && rcond < 1.0 then rcond else LapackEps)
+      else gelsd(u, n, n, c, k, rcond)
+
+    /** [[squareSolve]] by a one-sided Jacobi SVD of `u`, singular values at or below `ratio` times the largest counted
+     *  as zero. */
+    private def jacobiSolve(u: Array[Double], c: Array[Double], n: Int, k: Int, ratio: Double): (Array[Double], Int, Array[Double]) =
+      val v     = jacobi(u, n, n)
+      val norms = Array.tabulate(n)(j => math.sqrt(dot(u, j * n, u, j * n, n)))
+      val order = Array.range(0, n).sortWith((p, q) => norms(p) > norms(q))
+      val s     = order.map(norms)
+      val cut   = ratio * s(0)
+      val rank  = s.count(_ > cut)
+      val x     = new Array[Double](n * k)
+      var l = 0
+      while l < k do
+        var t = 0
+        while t < rank do
+          val j = order(t)
+          val y = dot(u, j * n, c, l * n, n) / s(t) / s(t)
+          var row = 0
+          while row < n do
+            x(row * k + l) += y * v(j * n + row)
+            row += 1
+          t += 1
+        l += 1
+      (x, rank, s)
+
+    /** One-sided (Hestenes) Jacobi on the columns of the column-major r×n `u`, in place, until every pair is orthogonal
+     *  to working precision: returns the column-major n×n rotation `v` that `u` was multiplied by. */
+    private def jacobi(u: Array[Double], r: Int, n: Int): Array[Double] =
+      val v = new Array[Double](n * n)
+      var d = 0
+      while d < n do
+        v(d * n + d) = 1.0
+        d += 1
+      var sweep   = 0
+      var rotated = true
+      while rotated && sweep < 100 do
+        rotated = false
+        var p = 0
+        while p < n - 1 do
+          var q = p + 1
+          while q < n do
+            rotated = rotate(u, v, r, n, p, q) || rotated
+            q += 1
+          p += 1
+        sweep += 1
+      v
+
+    /** One Jacobi rotation of columns `p` and `q` of `u` (r×n) and `v` (n×n); false, and nothing turned, when the two
+     *  columns of `u` are already orthogonal to working precision. */
+    private def rotate(u: Array[Double], v: Array[Double], r: Int, n: Int, p: Int, q: Int): Boolean =
+      val po    = p * r
+      val qo    = q * r
+      var alpha = 0.0
+      var beta  = 0.0
+      var gamma = 0.0
+      var i = 0
+      while i < r do
+        val up = u(po + i)
+        val uq = u(qo + i)
+        alpha += up * up
+        beta += uq * uq
+        gamma += up * uq
+        i += 1
+      if gamma == 0.0 || math.abs(gamma) <= math.ulp(1.0) * math.sqrt(alpha) * math.sqrt(beta) then false
+      else
+        val zeta = (beta - alpha) / (2.0 * gamma)
+        val t    = (if zeta >= 0.0 then 1.0 else -1.0) / (math.abs(zeta) + math.sqrt(1.0 + zeta * zeta))
+        val cos  = 1.0 / math.sqrt(1.0 + t * t)
+        val sin  = cos * t
+        turn(u, po, qo, r, cos, sin)
+        turn(v, p * n, q * n, n, cos, sin)
+        true
+
+    /** Columns at `po` and `qo` of `a`, `len` long, turned by the rotation (cos, sin). */
+    private def turn(a: Array[Double], po: Int, qo: Int, len: Int, cos: Double, sin: Double): Unit =
+      var i = 0
+      while i < len do
+        val ap = a(po + i)
+        val aq = a(qo + i)
+        a(po + i) = cos * ap - sin * aq
+        a(qo + i) = sin * ap + cos * aq
+        i += 1
+
+    /** LAPACK's `gelsd` on the column-major m×n `a` and m×k `b`, both overwritten: `(x row-major n×k, rank, singular
+     *  values descending)`. When m ≥ n, `b` is solved in place, and its rows below n then hold Qᵀb's, whose squares
+     *  are the residuals. A `b` of no columns goes to LAPACK as one column of zeros, which it accepts where it
+     *  refuses an empty one; the singular values and rank do not depend on it. */
+    private def gelsd(a: Array[Double], m: Int, n: Int, b: Array[Double], k: Int, rcond: Double): (Array[Double], Int, Array[Double]) =
+      val ldb    = math.max(m, n)
+      val cols   = math.max(k, 1)
+      val padded =
+        if ldb == m && k > 0 then b
+        else Array.tabulate(ldb * cols)(at => if at % ldb < m && at / ldb < k then b(at / ldb * m + at % ldb) else 0.0)
+      val s      = new Array[Double](math.min(m, n))
+      val rank   =
+        if Mat.lapackViaNetlib then LapackNetlib.dgelsd(m, n, cols, a, padded, ldb, s, rcond)
+        else bundledGelsd(m, n, cols, a, padded, ldb, s, rcond)
+      (Array.tabulate(n * k)(at => padded(at % k * ldb + at / k)), rank, s)
+
+    /** `dgelsd` through the bundled OpenBLAS's Fortran entry, which, as NumPy's call does, leaves a NaN in `b` to the
+     *  solve (LAPACKE's entry refuses one). Returns the rank. */
+    private def bundledGelsd(m: Int, n: Int, k: Int, a: Array[Double], b: Array[Double], ldb: Int, s: Array[Double],
+        rcond: Double): Int =
+      import org.bytedeco.openblas.global.openblas.LAPACK_dgelsd
+      val rank  = new Array[Int](1)
+      val info  = new Array[Int](1)
+      val query = new Array[Double](1)
+      val sized = new Array[Int](1)
+      def call(work: Array[Double], iwork: Array[Int], lwork: Int): Unit =
+        LAPACK_dgelsd(Array(m), Array(n), Array(k), a, Array(m), b, Array(ldb), s, Array(rcond), rank, work, Array(lwork), iwork, info)
+        if info(0) != 0 then throw ArithmeticException(s"dgelsd failed with info=${info(0)}")
+      call(query, sized, -1)
+      val lwork = math.max(1, query(0).toInt)
+      call(new Array[Double](lwork), new Array[Int](math.max(sized(0), LapackNetlib.gelsdIworkLength(m, n))), lwork)
+      rank(0)
 
   /** An array as a `.npy` file holds it: its shape and its elements in row order. */
   final case class NpArray(shape: Vector[Int], data: Array[Double]):

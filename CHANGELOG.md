@@ -35,9 +35,14 @@ run through it with a chosen window.
 `nanstd_ddof`), on arrays and as methods of a matrix or vector, are NumPy's to the bit, NaN when no more than `ddof`
 elements are not NaN. `np.linalg.lstsq(a, b)` and `np.linalg.lstsq(a, b, rcond)` (Rust `np::linalg::lstsq`,
 `lstsq_rcond`) return NumPy's `(x, residuals, rank, s)` with NumPy's default `rcond`, the residuals empty unless `a`
-has more rows than columns and full column rank. They solve through each twin's own SVD, so they agree with NumPy
-and with each other to a relative 1e-10 on a well-conditioned `a`, not to the bit; an `a` holding a NaN or an
-infinity is refused where NumPy raises `LinAlgError`. `Mat.lstsq` is unchanged.
+has more rows than columns and full column rank. Both reduce a tall `a` by a Householder QR first and solve by a
+one-sided Jacobi SVD; Scala keeps Jacobi to square solves of at most 8 columns and otherwise calls LAPACK's `gelsd`
+(NumPy's driver), on the triangle when `a` has at least twice as many rows as columns and at most 200 columns, else
+on the whole of `a`. They agree with NumPy to a relative 1e-10 on a well-conditioned `a`, not to the bit, and with
+each other to the bit where both solve by Jacobi; an `a` holding a NaN or an infinity is refused where NumPy raises
+`LinAlgError`. At 200 x 5, 2000 x 20 and 300 x 300 with two right-hand sides Scala takes 0.5x, 0.4x and 1.0x
+NumPy's time and Rust 0.3x, 0.3x and 19x, the last within a temporary allowance until a bidiagonalising SVD replaces
+the crate's Jacobi. `Mat.lstsq` is unchanged.
 
 **Rust `estimate3prf`.** `uni::estimate3prf(y, x, z, &opts)` is Scala's `estimate3prf`: the four procedures with
 the gap, automatic proxies, `pls`, missing values dropped per regression, a window-constant predictor left out and

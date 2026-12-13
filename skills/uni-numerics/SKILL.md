@@ -116,7 +116,7 @@ other and a process holding both segfaults.
   `np.linalg.lstsq` (`np::linalg::lstsq` / `lstsq_rcond`). The full list is
   the table in `rust/docs/RustCheatSheet.md` and `docs/ReferenceGuide.md`.
   Bit-identical across the twins AND to NumPy / SciPy (1242 reference cases; `nnls` is
-  SciPy's to about 1e-9 and `linalg.lstsq`, through each twin's own SVD, NumPy's to a relative 1e-10), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
+  SciPy's to about 1e-9 and `linalg.lstsq`, by a Householder QR and each twin's own solve of the triangle, NumPy's to a relative 1e-10), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
   `np.sum` is not `MatD.sum` in the last bit. Do not mix the two families inside one statistic.
   Rust's `MatD` also has a snake_case alias of every camelCase method.
 

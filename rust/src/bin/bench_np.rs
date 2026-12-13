@@ -1,7 +1,7 @@
 //! Rust half of the `np` benchmark rows: every function of `uni::np` that has a NumPy, SciPy or
 //! pandas equivalent, timed on the inputs `py/bench_np.py` and `uni.apps.NpBench` draw, and the
 //! `mat.` rows: `MatD`'s sum and std on a matrix, its transpose and its row- and column-range
-//! slices.
+//! slices; and `np.linalg.lstsq` at three shapes.
 //!
 //! `uni.apps.NpBench` joins the three on the row label and reports every row where this column
 //! is slower than NumPy's. An argument limits the run to the rows whose label contains it. Each function is timed at two sizes: `/1k` (the minimum over
@@ -10,7 +10,8 @@
 //! rounds and `WARMUP_MS` of them: a row that streams its input from the shared L3 cache takes up
 //! to 1.5x as long until that path has been busy for a few hundred milliseconds. The `mat.` rows
 //! reduce a 30x33 matrix at `/1k` and a 1000x1000 one at `/1m`, holding the first elements of
-//! `x`. Sizes, counts and times must match the other two halves.
+//! `x`. A `lstsq` row is labelled by its shape. Sizes, counts and times must match the other two
+//! halves.
 
 #![allow(
     clippy::print_stdout,
@@ -130,6 +131,32 @@ fn mat_rows(n: usize, tag: &str, only: &str, x: &[f64]) {
     row("cols1.std", &mut || cols1.std());
 }
 
+/// The shapes (rows, columns of `a`) of the `np.linalg.lstsq` rows, each with `LSTSQ_RHS`
+/// right-hand sides.
+const LSTSQ_SHAPES: [(usize, usize); 3] = [(200, 5), (2000, 20), (300, 300)];
+const LSTSQ_RHS: usize = 2;
+
+/// `np.linalg.lstsq` at each of `LSTSQ_SHAPES`, on a standard-normal `a` and the `LSTSQ_RHS`
+/// right-hand sides drawn after it; a row is timed as `/1k` is when `a` holds at most `SMALL`
+/// elements, else as `/1m`.
+fn lstsq_rows(only: &str) {
+    for (m, n) in LSTSQ_SHAPES {
+        let mut rng = NumPyRng::new(42);
+        let a = MatD::create((0..m * n).map(|_| rng.randn()).collect(), m, n);
+        let b = MatD::create(
+            (0..m * LSTSQ_RHS).map(|_| rng.randn()).collect(),
+            m,
+            LSTSQ_RHS,
+        );
+        timed(
+            &format!("np.linalg.lstsq/{m}x{n}"),
+            m * n <= SMALL,
+            only,
+            &mut || np::linalg::lstsq(&a, &b).0.at(0, 0),
+        );
+    }
+}
+
 fn first(values: &[f64]) -> f64 {
     values.first().copied().unwrap_or(0.0)
 }
@@ -244,4 +271,5 @@ fn main() {
     let only = std::env::args().nth(1).unwrap_or_default();
     rows(SMALL, "1k", &only);
     rows(LARGE, "1m", &only);
+    lstsq_rows(&only);
 }

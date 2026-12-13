@@ -701,3 +701,16 @@ class NpSuite extends FunSuite:
     intercept[IllegalArgumentException](np.linalg.lstsq(Mat.create(Array(1.0, Double.NaN, 2.0, 3.0), 2, 2), b.T))
     intercept[IllegalArgumentException](np.linalg.lstsq(Mat.create(Array(1.0, Double.PositiveInfinity, 2.0, 3.0), 2, 2), b.T))
     intercept[IllegalArgumentException](np.linalg.lstsq(a, b))
+
+  test("lstsq takes an a of extreme magnitude through a power of two, to the bit"):
+    val rng = NumPyRNG.defaultRng(5)
+    for (m, n) <- Seq((30, 4), (40, 12), (12, 12), (5, 9)) do
+      val raw  = rng.randn(m * n)
+      val unit = raw.map(v => math.scalb(v, -math.getExponent(raw.map(math.abs).max)))
+      val b    = Mat.create(rng.randn(m * 2), m, 2)
+      val (x, residuals, rank, s) = np.linalg.lstsq(Mat.create(unit, m, n), b)
+      for e <- Seq(600, -600) do
+        val (xe, residualsE, rankE, sE) = np.linalg.lstsq(Mat.create(unit.map(v => math.scalb(v, e)), m, n), b)
+        assertEquals(bits(cells(xe)), bits(cells(x).map(v => math.scalb(v, -e))), s"$m x $n at 2^$e")
+        assertEquals(bits(sE), bits(s.map(v => math.scalb(v, e))))
+        assertEquals((bits(residualsE), rankE), (bits(residuals), rank))

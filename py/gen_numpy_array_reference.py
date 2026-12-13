@@ -481,6 +481,31 @@ for label, rcond in {"at": 0.5, "below": 0.4999, "one": 1.0, "above": 2.0}.items
 a = np.array([[1.0, 0.0], [0.0, 1e-20], [0.0, 0.0]])
 for label, rcond in {"tiny_zero": 0.0, "tiny_negative": -1.0, "tiny_kept": 1e-30}.items():
     lstsq_case(f"lstsq_rcond#{label}", a, b, rcond)
+# more rows than columns: the twins' QR-first path, then a square solve by Jacobi (at most 8 columns) or gelsd
+for label, (rows, cols, rhs) in {"qr_tall": (40, 3, 2), "qr_one_column": (25, 1, 2), "qr_many_rhs": (15, 2, 5),
+                                 "qr_near_square": (9, 8, 2), "qr_wide_triangle": (40, 12, 2)}.items():
+    lstsq_case(f"lstsq#{label}", floats(rows * cols).reshape(rows, cols), floats(rows * rhs).reshape(rows, rhs))
+lstsq_case("lstsq#qr_no_rhs", floats(18).reshape(6, 3), np.zeros((6, 0)))
+a = rng.integers(-4, 5, (30, 5)).astype(float)
+a[:, 4] = a[:, 1] - a[:, 2]
+lstsq_case("lstsq#qr_deficient", a, floats(60).reshape(30, 2))
+a = rng.integers(-4, 5, (36, 12)).astype(float)
+a[:, 11] = a[:, 0] + a[:, 5]
+lstsq_case("lstsq#qr_deficient_wide_triangle", a, floats(72).reshape(36, 2))
+a = floats(24 * 4).reshape(24, 4)
+a[:, 3] = a[:, 0] + 1e-9 * floats(24)
+lstsq_case("lstsq_rcond#qr_near", a, floats(48).reshape(24, 2), 1e-6)
+# singular values exactly 2, 1 and 2e-12 (one nonzero a column, so every QR is exact), so rcond can sit exactly at
+# the smallest
+a = np.zeros((12, 3))
+a[0, 0], a[4, 1], a[8, 2] = 2.0, 1.0, 2e-12
+for label, rcond in {"qr_at": 1e-12, "qr_below": 0.999e-12}.items():
+    lstsq_case(f"lstsq_rcond#{label}", a, floats(24).reshape(12, 2), rcond)
+# square and wide solves past the twins' Jacobi limit: gelsd in Scala, Jacobi in Rust
+lstsq_case("lstsq#square_large", floats(144).reshape(12, 12), floats(24).reshape(12, 2))
+lstsq_case("lstsq#near_square_large", floats(140).reshape(14, 10), floats(28).reshape(14, 2))
+lstsq_case("lstsq#wide_large", floats(10 * 14).reshape(10, 14), floats(20).reshape(10, 2))
+lstsq_case("lstsq#wide_no_rhs", floats(12).reshape(3, 4), np.zeros((3, 0)))
 
 # files NumPy wrote, for `load`
 NPZ = OUT.parent / "reference.npz"
