@@ -816,6 +816,7 @@ The Rust twin is `uni::np`, same names.
 | `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")`, `v` one value or many; `searchsorted_ord` for any ordered type |
 | `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, each with a `ddof` overload; `variance` where `var` would need backticks |
 | `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
+| `np.nanvar`, `np.nanstd` (and `ddof=`) | `nanvar`, `nanstd`, each with a `ddof` overload; NaN when no more than `ddof` elements are not NaN |
 | `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
 | `np.cumsum`, `np.maximum.accumulate`, `np.minimum.accumulate` | `cumsum`, `maximum_accumulate`, `minimum_accumulate` |
 | `np.add.reduceat`, `np.maximum.reduceat` | `add_reduceat`, `maximum_reduceat` |
@@ -849,6 +850,7 @@ The Rust twin is `uni::np`, same names.
 | `np.roll(x[from:], shift)` on packed bits | `roll_bits(words, len, from, shift)`: `Long` words, bit `i` in word `i / 64` |
 | `np.save`, `np.savez`, `np.load` | `save(path, np.NpArray(x))`, `savez(path, "name" -> np.NpArray(x))`, `load(path)`: a map of `NpArray`; uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(a, b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
+| `np.linalg.lstsq(a, b, rcond=None)`, with `rcond=` | `np.linalg.lstsq(a, b)`, `np.linalg.lstsq(a, b, rcond)` on `Mat[Double]`: `(x, residuals, rank, s)`, `residuals` empty unless `a` has more rows than columns and full column rank; through `Mat.svd`, NumPy's to a relative 1e-10 on a well-conditioned `a`, not to the bit; Rust `np::linalg::lstsq`, `lstsq_rcond`. `A.lstsq(b)` keeps its own rank cut-off, 1e-10 of the largest singular value |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni.time`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(a, b)` |
 
 - **To the bit:** every result is NumPy's own, checked against

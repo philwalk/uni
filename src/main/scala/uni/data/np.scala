@@ -908,6 +908,32 @@ object np:
   def nanmean(x: Array[Double]): Double = nansum(x) / x.count(v => !v.isNaN)
 
   /**
+   * `np.nanvar(x, ddof=ddof)`: the squared deviations of the elements that are not NaN from their mean, summed
+   * over their count less `ddof`. NaN when that is not positive, all-NaN and empty arrays included.
+   */
+  def nanvar(x: Array[Double], ddof: Int): Double =
+    val count = x.count(v => !v.isNaN)
+    if count - ddof <= 0 then Double.NaN
+    else
+      val centre = nansum(x) / count
+      val squares = pairwiseBy(0, x.length): i =>
+        val v = x(i)
+        if v.isNaN then 0.0
+        else
+          val d = v - centre
+          d * d
+      (0.0 + squares) / (count - ddof)
+
+  /** `np.nanvar(x)`: the population variance of the elements that are not NaN. */
+  def nanvar(x: Array[Double]): Double = nanvar(x, 0)
+
+  /** `np.nanstd(x, ddof=ddof)`. */
+  def nanstd(x: Array[Double], ddof: Int): Double = math.sqrt(nanvar(x, ddof))
+
+  /** `np.nanstd(x)`: the population standard deviation of the elements that are not NaN. */
+  def nanstd(x: Array[Double]): Double = nanstd(x, 0)
+
+  /**
    * `x(from) until x(until)` folded under `pick` (the greater or the lesser, which never picks a NaN) on
    * four running values; NaN if the block holds one.
    */
@@ -2054,6 +2080,18 @@ object np:
   /** `np.nanmean` of a matrix or vector: [[NpVecOps]]' `nanmean`. */
   def nanmean(x: Mat[Double]): Double = NpVecOps.nanmean(x)
 
+  /** `np.nanvar` of a matrix or vector: [[NpVecOps]]' `nanvar`. */
+  def nanvar(x: Mat[Double]): Double = NpVecOps.nanvar(x)
+
+  /** `np.nanvar` of a matrix or vector: [[NpVecOps]]' `nanvar`. */
+  def nanvar(x: Mat[Double], ddof: Int): Double = NpVecOps.nanvar(x)(ddof)
+
+  /** `np.nanstd` of a matrix or vector: [[NpVecOps]]' `nanstd`. */
+  def nanstd(x: Mat[Double]): Double = NpVecOps.nanstd(x)
+
+  /** `np.nanstd` of a matrix or vector: [[NpVecOps]]' `nanstd`. */
+  def nanstd(x: Mat[Double], ddof: Int): Double = NpVecOps.nanstd(x)(ddof)
+
   /** `np.nanmax` of a matrix or vector: [[NpVecOps]]' `nanmax`. */
   def nanmax(x: Mat[Double]): Double = NpVecOps.nanmax(x)
 
@@ -2198,6 +2236,59 @@ object np:
 
     val x = enter(new Array[Double](n), Set.empty, limit)
     (x, math.sqrt(residual(x).foldLeft(0.0)((s, v) => s + v * v)))
+
+  /** NumPy's `np.linalg` on matrices: `np.linalg.lstsq(a, b)`. The Rust twin is `uni::np::linalg`. */
+  object linalg:
+
+    /** LAPACK's machine precision, `dlamch('E')`: what `gelsd` takes for an `rcond` outside (0, 1). */
+    private val LapackEps = math.ulp(1.0) / 2
+
+    /** The sum of `at(0) until at(n)`, in order. */
+    private inline def total(n: Int)(inline at: Int => Double): Double =
+      var s = 0.0
+      var i = 0
+      while i < n do
+        s += at(i)
+        i += 1
+      s
+
+    /** `np.linalg.lstsq(a, b)`: the form with `rcond` at NumPy's default, machine epsilon times the larger dimension of `a`. */
+    def lstsq(a: Mat[Double], b: Mat[Double]): (Mat[Double], Array[Double], Int, Array[Double]) =
+      lstsq(a, b, math.ulp(1.0) * math.max(a.rows, a.cols))
+
+    /**
+     * `np.linalg.lstsq(a, b, rcond=rcond)`: `(x, residuals, rank, s)`. `x` minimises `‖a·x − b‖` for each column of
+     * `b`, the least-norm such `x` when `a` lacks full rank; `residuals` holds each column's sum of squared
+     * residuals when `a` has more rows than columns and full column rank, and is empty otherwise; `s` holds the
+     * singular values of `a`, descending. Singular values at or below `rcond` times the largest count as zero; an
+     * `rcond` outside (0, 1) means LAPACK's machine precision, as in NumPy.
+     *
+     * Solved through `Mat.svd`, not LAPACK's `gelsd`: the values agree with NumPy's to a tolerance (a relative 1e-10
+     * on a well-conditioned `a`), not to the bit, and a singular value within rounding of the cut-off may count
+     * differently. An `a` holding a NaN or an infinity throws `IllegalArgumentException` where NumPy raises
+     * `LinAlgError`.
+     */
+    def lstsq(a: Mat[Double], b: Mat[Double], rcond: Double): (Mat[Double], Array[Double], Int, Array[Double]) =
+      val (m, n, k) = (a.rows, a.cols, b.cols)
+      require(b.rows == m, s"lstsq: b has ${b.rows} rows, a has $m")
+      require((0 until m).forall(i => (0 until n).forall(j => java.lang.Double.isFinite(a(i, j)))), "lstsq: a holds a NaN or an infinity")
+      val svd  = Option.when(m > 0 && n > 0)(a.svd)
+      val s    = svd.fold(Array.empty[Double])(_._2)
+      val cut  = (if rcond > 0.0 && rcond < 1.0 then rcond else LapackEps) * s.headOption.getOrElse(0.0)
+      val rank = s.count(_ > cut)
+      val x = svd match
+        case Some((u, _, vt)) =>
+          val scaled = Array.tabulate(rank * k)(at => total(m)(r => u(r, at / k) * b(r, at % k)) / s(at / k))
+          Array.tabulate(n * k)(at => total(rank)(i => vt(i, at / k) * scaled(i * k + at % k)))
+        case None => new Array[Double](n * k)
+      val residuals =
+        if m > n && rank == n then
+          Array.tabulate(k): j =>
+            total(m): r =>
+              val d = total(n)(c => a(r, c) * x(c * k + j)) - b(r, j)
+              d * d
+        else Array.empty[Double]
+      (Mat.create(x, n, k), residuals, rank, s)
 
   /** An array as a `.npy` file holds it: its shape and its elements in row order. */
   final case class NpArray(shape: Vector[Int], data: Array[Double]):

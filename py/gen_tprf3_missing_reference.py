@@ -2,6 +2,7 @@
 """Writes test-data/tprf3-parity/missing_{X,y,Z}.csv and python-missing-reference.txt: a panel whose
 predictors begin at different rows and carry holes, with the results py/tprf3.py gives on it for every
 procedure. Run from the repository root; the Scala suite Tprf3MissingSuite reads the files.
+With `-check-fast` it writes nothing and holds py/tprf3fast.py to py/tprf3.py on the same cases.
 """
 import sys
 import warnings
@@ -56,8 +57,36 @@ def num(v):
     return "NaN" if np.isnan(v) else f"{v:.17e}"
 
 
+def check_fast(X, y, Z):
+    """Hold py/tprf3fast.py to py/tprf3.py on every case; returns the largest difference."""
+    from tprf3fast import estimate3prf_fast
+    worst = 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for tag, kw, z in CASES:
+            Xc = X
+            if tag.startswith("const-"):
+                Xc = X.copy()
+                Xc[:CONST_ROWS, CONST_COL] = CONST_VALUE
+            zz = Z if isinstance(z, str) else z
+            ref, rp, _ = estimate3prf(y, Xc, zz, **kw)
+            got, gp, _ = estimate3prf_fast(y, Xc, zz, **kw)
+            pairs = [(ref, got), (np.array([rp.rsquare, rp.encnew]), np.array([gp.rsquare, gp.encnew]))]
+            if rp.rollfore.shape == gp.rollfore.shape:
+                pairs.append((rp.rollfore, gp.rollfore))
+            for a, b in pairs:
+                assert (np.isnan(a) == np.isnan(b)).all(), f"{tag}: missing values differ"
+                d = float(np.nanmax(np.abs(a - b) / np.maximum(1.0, np.abs(a)), initial=0.0))
+                assert d <= 1e-9, f"{tag}: difference {d}"
+                worst = max(worst, d)
+    return worst
+
+
 def main():
     X, y, Z = panel()
+    if sys.argv[1:] == ["-check-fast"]:
+        print("tprf3fast agrees with tprf3 on", len(CASES), "cases; largest difference", check_fast(X, y, Z))
+        return
     for name, m in (("X", X), ("y", y), ("Z", Z)):
         text = "".join(",".join(num(v) for v in row) + "\n" for row in m)
         (OUT / f"missing_{name}.csv").write_text(text, newline="\n")

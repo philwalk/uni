@@ -341,6 +341,148 @@ def _t3prf_fast(
 
 
 # ---------------------------------------------------------------------------
+# Masked engine: missing values and the pls form
+# ---------------------------------------------------------------------------
+
+def _masked_ols(R: np.ndarray, A: np.ndarray, min_obs: int) -> np.ndarray:
+    """Each column of R regressed on A over the rows where that column and A
+    are present; returns (p, K), a column NaN where fewer than `min_obs` rows.
+
+    One batched solve of K small normal systems replaces K calls of lstsq: the
+    Gram matrix of column k is Aᵀ·diag(m_k)·A, and with the rows of A laid out
+    as their p² products that is one (K, n)·(n, p²) product for every k."""
+    n, p  = A.shape
+    K     = R.shape[1]
+    ok_a  = ~np.isnan(A).any(axis=1)
+    M     = ~np.isnan(R) & ok_a[:, None]
+    A0    = np.where(ok_a[:, None], A, 0.0)
+    R0    = np.where(M, R, 0.0)
+    out   = np.full((p, K), np.nan)
+    good  = M.sum(axis=0) >= min_obs
+    if not good.any():
+        return out
+    Mg    = M[:, good].astype(float)
+    outer = (A0[:, :, None] * A0[:, None, :]).reshape(n, p * p)
+    G     = (Mg.T @ outer).reshape(-1, p, p)
+    b     = R0[:, good].T @ A0
+    try:
+        out[:, good] = np.linalg.solve(G, b[:, :, None])[:, :, 0].T
+    except np.linalg.LinAlgError:
+        # a rank-deficient design: the minimum-norm solution, column by column
+        for k in np.flatnonzero(good):
+            rows = M[:, k]
+            out[:, k] = np.linalg.lstsq(A[rows], R[rows, k], rcond=None)[0]
+    return out
+
+
+def _t3prf_masked(
+    y:       np.ndarray,
+    X:       np.ndarray,
+    Z:       np.ndarray,
+    pls:     bool = False,
+    oos_x:   Optional[np.ndarray] = None,
+    min_obs: int = 10,
+) -> tuple[np.ndarray, float]:
+    """The three passes of tprf3._t3prf, each regression dropping its own
+    incomplete rows, with every pass batched through `_masked_ols`."""
+    T = X.shape[0]
+    if pls:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            Xm = np.nanmean(X, axis=0, keepdims=True)
+        X   = X - Xm
+        P   = _masked_ols(X, Z, min_obs).T                          # Phi, N×L
+        cut = 0
+    else:
+        Phi = _masked_ols(X, np.column_stack([np.ones(T), Z]), min_obs)[1:].T
+        P   = np.column_stack([np.ones(Phi.shape[0]), Phi])
+        cut = 1
+    floor = P.shape[1] + 1          # pass 2 is cross-sectional: identification only
+
+    Sigma = _masked_ols(X.T, P, floor)[cut:].T                      # T×L
+    dS    = np.column_stack([np.ones(T), Sigma])
+    beta  = _masked_ols(y, dS, 1)
+    yhat  = dS @ beta
+
+    yhatt = np.nan
+    if oos_x is not None:
+        row     = (oos_x - Xm) if pls else oos_x
+        sigma_t = _masked_ols(row.T, P, floor)[cut:]
+        yhatt   = float(np.insert(sigma_t.ravel(), 0, 1.0) @ beta.ravel())
+    return yhat, yhatt
+
+
+def _masked_procedure(y, X, Z_mat, autoproxy, L, procedure, window, mintrain,
+                      rollwin, pls, nw):
+    """tprf3.estimate3prf's four procedures on `_t3prf_masked`; returns
+    (forecasts, rollfore, Z_final)."""
+    T = X.shape[0]
+    forecasts = np.full((T, 1), np.nan)
+    rollfore  = np.full((T, 1), np.nan)
+
+    def scaled(Xw, oos):
+        sd = _nanstd_cols(Xw)       # NaN leaves a window-constant column out
+        return Xw / sd, None if oos is None else oos / sd
+
+    if procedure == 'IS Full':
+        Xs, _ = scaled(X, None)
+        if not autoproxy:
+            return _t3prf_masked(y, Xs, Z_mat, pls)[0], rollfore, Z_mat
+        r0 = y.copy(); fore = None; Z_final = None
+        for j in range(L):
+            fore, _ = _t3prf_masked(y, Xs, r0, pls)
+            if j == L - 1:
+                Z_final = r0.copy()
+            r0 = np.hstack([r0, y - fore])
+        return fore, rollfore, Z_final
+
+    def fit(t, rows, min_obs):
+        yt = y[rows]
+        Xt, oos = scaled(X[rows], X[t:t+1])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            rf = float(np.nanmean(yt))
+        if not autoproxy:
+            return t, _t3prf_masked(yt, Xt, Z_mat[rows], pls, oos)[1], rf
+        r0 = yt.copy(); tmpt = np.nan
+        for _ in range(L):
+            tmp, tmpt = _t3prf_masked(yt, Xt, r0, pls, oos, min_obs)
+            r0 = np.hstack([yt - tmp, r0])
+        return t, tmpt, rf
+
+    if procedure == 'OOS Cross Val':
+        def task(t):
+            keep = np.ones(T, dtype=bool)
+            keep[max(t - window[0], 0):max(min(t - window[0] + window[1], T), 0)] = False
+            return fit(t, keep, 10)
+        ts = range(T)
+    elif procedure == 'OOS Recursive':
+        mt, gap = mintrain
+        def task(t):
+            return fit(t, slice(0, t - 1 - gap), mt)
+        ts = range(mt + 1 + gap, T)
+    elif procedure == 'OOS Rolling':
+        win, min_nona, gap = rollwin
+        def task(t):
+            return fit(t, slice(max(t - win - gap, 0), min(t - 1 - gap, T)), min_nona)
+        ts = range(win + 1 + gap, T)
+    else:
+        raise ValueError(
+            f"Unknown procedure: {procedure!r}. "
+            "Choose from 'IS Full', 'OOS Recursive', 'OOS Cross Val', 'OOS Rolling'"
+        )
+
+    if nw > 1:
+        with ThreadPoolExecutor(max_workers=nw) as ex:
+            results = list(ex.map(task, ts))
+    else:
+        results = [task(t) for t in ts]
+    for t, f_t, rf in results:
+        forecasts[t] = f_t; rollfore[t] = rf
+    return forecasts, rollfore, Z_mat
+
+
+# ---------------------------------------------------------------------------
 # Main API
 # ---------------------------------------------------------------------------
 
@@ -362,13 +504,9 @@ def estimate3prf_fast(
       - X is normalised globally once at entry.
       - OOS loops re-normalise each training window (per-window on top of global).
 
-    Raises
-    ------
-    ValueError
-        If X, y or Z contains NaN. The batched solves cannot carry the
-        per-regression NaN masks that tprf3.estimate3prf applies, so NaN input is
-        rejected rather than silently yielding an all-NaN series. Use
-        tprf3.estimate3prf for data with missing values.
+    Missing values (NaN) in y, X or Z are allowed, with tprf3.estimate3prf's
+    rules: each regression drops its own incomplete rows. Such input, and the
+    pls form, run on a masked engine that batches each pass into one solve.
 
     Parameters
     ----------
@@ -403,37 +541,17 @@ def estimate3prf_fast(
 
     window = (abs(int(window[0])), abs(int(window[1])))
 
-    # ── NaN input is rejected, not tolerated ─────────────────────────────────
-    #
-    # tprf3.py drops NaN rows per regression, and each of the N pass-1 fits may
-    # drop a different row set — which is exactly what batching them into single
-    # solves gives up. A NaN here therefore poisons AᵀA and every result derived
-    # from it, and the function used to return an all-NaN series: a caller could
-    # not tell an unsupported input from a model that fitted nothing. Fail
-    # instead, and name the offending array. Use estimate3prf from tprf3.py for
-    # NaN data; the Rust port declines the same way ("inputs must be NaN-free").
-    offending = [(name, int(np.isnan(arr).sum()))
-                 for name, arr in (("X", X), ("y", y), ("Z", Z_mat))
-                 if arr is not None and np.isnan(arr).any()]
-    if offending:
-        found = ", ".join(f"{name} ({n} NaN)" for name, n in offending)
-        raise ValueError(
-            f"estimate3prf_fast does not support NaN input; found NaN in: {found}. "
-            "The vectorized passes batch every per-column and per-row regression "
-            "into one solve, which cannot carry a per-regression NaN mask. "
-            "Use tprf3.estimate3prf, which filters NaN rows per regression."
-        )
-    # Constant from here on. The `has_nan` parameters downstream are kept rather
-    # than stripped: they mark which steps would need a NaN-aware form if this
-    # ever grows one, and `_std_cols`/`_col_mean` are shared with the NaN-aware
-    # `_t3prf_fast` wrapper.
-    has_nan = False
+    # Missing values and the pls form take the masked engine, where every
+    # regression drops its own incomplete rows; complete data without pls keeps
+    # the batched solves and the per-window downdates below.
+    has_nan = any(arr is not None and bool(np.isnan(arr).any()) for arr in (X, y, Z_mat))
+    masked  = has_nan or pls
 
     # ── global normalisation (matches tprf3.py) ──────────────────────────────
     # The out-of-sample procedures read X itself and scale each window by its
     # own std alone, so a forecast's scaling holds nothing from outside its window.
     Xn, _ = _varying(X, None, has_nan)
-    left_out = Xn.shape[1] != N      # alpha and avar are then not defined
+    left_out = has_nan or Xn.shape[1] != N      # alpha and avar are then not defined
 
     forecasts = np.full((T, 1), np.nan)
     rollfore  = np.full((T, 1), np.nan)
@@ -452,8 +570,12 @@ def estimate3prf_fast(
     if (not autoproxy) and (not has_nan) and procedure in ('OOS Recursive', 'OOS Cross Val'):
         full = _full_sample(X, Z_mat)
 
+    if masked:
+        forecasts, rollfore, Z_final = _masked_procedure(
+            y, X, Z_mat, autoproxy, L, procedure, window, mintrain, rollwin, pls, nw)
+
     # ── IS Full ───────────────────────────────────────────────────────────────
-    if procedure == 'IS Full':
+    elif procedure == 'IS Full':
         if autoproxy:
             r0 = y.copy(); fore = None
             for j in range(L):

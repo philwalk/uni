@@ -113,6 +113,7 @@ The Scala twin is `uni.data.np`, same names.
 | `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")` (or `np::Side::Left` / `Right`), `v` one value or many; `searchsorted_ord` for any ordered type |
 | `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, `var_ddof`, `std_ddof` |
 | `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
+| `np.nanvar`, `np.nanstd` (and `ddof=`) | `nanvar`, `nanstd`, `nanvar_ddof`, `nanstd_ddof`; NaN when no more than `ddof` elements are not NaN |
 | `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
 | `np.cumsum`, `np.maximum.accumulate`, `np.minimum.accumulate` | `cumsum`, `maximum_accumulate`, `minimum_accumulate` |
 | `np.add.reduceat`, `np.maximum.reduceat` | `add_reduceat`, `maximum_reduceat` |
@@ -147,6 +148,7 @@ The Scala twin is `uni.data.np`, same names.
 | `np.roll(x[from:], shift)` on packed bits | `roll_bits(&words, len, from, shift)`: `u64` words, bit `i` in word `i / 64` |
 | `np.save`, `np.savez`, `np.load` | `save(path, &x)`, `savez(path, &[("name", (&x).into())])`, `load(path)`: a map of `NpArray` (`shape`, `data`, `to_vec()`, `to_mat()`); uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(&a, &b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
+| `np.linalg.lstsq(a, b, rcond=None)`, with `rcond=` | `np::linalg::lstsq(&a, &b)`, `np::linalg::lstsq_rcond(&a, &b, rcond)` on `MatD`: `(x, residuals, rank, s)`, `residuals` empty unless `a` has more rows than columns and full column rank; through `MatD::svd`, NumPy's and the Scala twin's to a relative 1e-10 on a well-conditioned `a`, not to the bit. `a.lstsq(&b)` keeps its own rank cut-off, 1e-10 of the largest singular value |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni::utime`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(&a, &b)` |
 
 - **To the bit:** every result is NumPy's own, checked against

@@ -6,7 +6,7 @@ values when any cell of `y`, `X` or `Z` was missing. It now drops incomplete row
 `rollwin`'s minimum) is left out of that fit, and a row is forecast when it holds at least L + 2 of the remaining predictors. Results
 on input without missing values are unchanged. `test-data/tprf3-parity/python-missing-reference.txt` (from
 `py/gen_tprf3_missing_reference.py`) pins the Scala results to `py/tprf3.py` on a panel whose predictors begin at
-different rows. The Rust `t3prf` module still requires input without missing values.
+different rows. The Rust `t3prf` module drops them likewise, held to the same file.
 
 **3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
 `py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left
@@ -19,11 +19,37 @@ deviation alone, no longer by the whole sample's first, which moves their result
 parity fixtures' tolerance). With missing values present, dropping later rows leaves every earlier Scala forecast
 unchanged bit for bit; on complete data with given proxies the whole-sample cross products are still downdated
 per window, so later rows reach earlier forecasts near 1e-13. `t3prf`, `tprfClosedForm` and `plsClosedForm` keep a
-constant column unscaled, as does the Rust `t3prf` module.
+constant column unscaled, as do the Rust `tprfClosedForm` and `plsClosedForm`.
+
+**`py/tprf3fast.py` takes missing values and honours `pls`.** `estimate3prf_fast` raised an error on a missing
+value and ran the plain form when `pls` was set. Both now run on a masked engine with `py/tprf3.py`'s rules, each
+pass one batched solve: it agrees with `py/tprf3.py` within 1e-13 on the 14 reference cases
+(`py/gen_tprf3_missing_reference.py -check-fast`) and fits a 1,400 x 60 window with holes in 2.6 ms against 21 ms,
+0.95 ms per window on six threads (`n_jobs`). Complete data without `pls` keeps the earlier path.
 
 **`forecast3prf` takes `rollwin`.** The forecasts-only wrapper in Scala, `py/tprf3.py` and `py/tprf3fast.py` has a
 last parameter `rollwin` (window, minimum count, gap), default (30, 20, 0) as before, so "OOS Rolling" can be
 run through it with a chosen window.
+
+**`np.nanvar`, `np.nanstd` and `np.linalg.lstsq`.** `np.nanvar` and `np.nanstd`, with `ddof` (Rust `nanvar_ddof`,
+`nanstd_ddof`), on arrays and as methods of a matrix or vector, are NumPy's to the bit, NaN when no more than `ddof`
+elements are not NaN. `np.linalg.lstsq(a, b)` and `np.linalg.lstsq(a, b, rcond)` (Rust `np::linalg::lstsq`,
+`lstsq_rcond`) return NumPy's `(x, residuals, rank, s)` with NumPy's default `rcond`, the residuals empty unless `a`
+has more rows than columns and full column rank. They solve through each twin's own SVD, so they agree with NumPy
+and with each other to a relative 1e-10 on a well-conditioned `a`, not to the bit; an `a` holding a NaN or an
+infinity is refused where NumPy raises `LinAlgError`. `Mat.lstsq` is unchanged.
+
+**Rust `estimate3prf`.** `uni::estimate3prf(y, x, z, &opts)` is Scala's `estimate3prf`: the four procedures with
+the gap, automatic proxies, `pls`, missing values dropped per regression, a window-constant predictor left out and
+each out-of-sample window scaled by its own deviation alone. `z` is `Proxies::Auto(L)` (Scala's `Left(L)`) or
+`Proxies::Given(&z)` (`Right(z)`); the defaulted parameters are the fields of `Estimate3prfOpts`, whose `default()`
+holds Scala's defaults. `forecast3prfWith` is Scala's `forecast3prf` with every parameter; `forecast3prf` keeps its
+signature and now takes a gap and "OOS Rolling" with the default `rollwin`. It agrees with `py/tprf3.py` on
+`python-missing-reference.txt` to 2.7e-13. Recursive and Rolling forecasts read no later row, on complete data too.
+A fit with missing values, a left-out predictor, automatic proxies or `pls`, and every Recursive and Rolling fit,
+takes at most 4 proxies; more is an error. `alpha` and `avar` are not ported. `estimate_3prf_is_full`,
+`estimate_3prf_oos_cv` and `estimate_3prf_oos_rec` accept missing values and leave a constant predictor out; the
+two out-of-sample ones scale each window by its own deviation, which moves their results in the last digits.
 
 ## v0.26.1 — 2026-12-11
 

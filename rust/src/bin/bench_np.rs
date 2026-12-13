@@ -163,6 +163,8 @@ fn rows(n: usize, tag: &str, only: &str) {
     row("var", &mut || np::var(x));
     row("std", &mut || np::std(x));
     row("nansum", &mut || np::nansum(x));
+    row("nanvar", &mut || np::nanvar(x));
+    row("nanstd", &mut || np::nanstd(x));
     row("max", &mut || np::max(x));
     row("min", &mut || np::min(x));
     row("argmax", &mut || np::argmax(x) as f64);

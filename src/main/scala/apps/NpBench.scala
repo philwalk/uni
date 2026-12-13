@@ -46,7 +46,8 @@ object NpBench:
 
   /** The functions benchmarked, in display order. */
   val names: Vector[String] = Vector(
-    "sort", "argsort", "unique", "lexsort", "searchsorted", "sum", "mean", "var", "std", "nansum", "max", "min",
+    "sort", "argsort", "unique", "lexsort", "searchsorted", "sum", "mean", "var", "std", "nansum", "nanvar", "nanstd", "max",
+    "min",
     "argmax", "median", "percentile", "cumsum", "maximum_accumulate", "add_reduceat", "diff", "clip", "where",
     "nonzero", "compress", "count_nonzero", "take", "roll", "concatenate", "exp", "log", "log1p", "expm1", "sqrt",
     "abs", "square", "sign", "isfinite", "isnan", "nan_to_num", "maximum", "interp", "rankdata", "corrcoef",
@@ -113,6 +114,8 @@ object NpBench:
       "var"                  -> (() => np.`var`(x)),
       "std"                  -> (() => np.std(x)),
       "nansum"               -> (() => np.nansum(x)),
+      "nanvar"               -> (() => np.nanvar(x)),
+      "nanstd"               -> (() => np.nanstd(x)),
       "max"                  -> (() => np.max(x)),
       "min"                  -> (() => np.min(x)),
       "argmax"               -> (() => np.argmax(x)),

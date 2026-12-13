@@ -21,12 +21,16 @@ pub mod utime;
 
 pub use error::Error;
 pub use numpy_rng::NumPyRng;
+pub use t3prf::Estimate3prfOpts;
 pub use t3prf::Pls3prfModel;
+pub use t3prf::Proxies;
 pub use t3prf::Tprf3Result;
 pub use t3prf::estimate_3prf_is_full;
 pub use t3prf::estimate_3prf_oos_cv;
 pub use t3prf::estimate_3prf_oos_rec;
+pub use t3prf::estimate3prf;
 pub use t3prf::forecast3prf;
+pub use t3prf::forecast3prfWith;
 pub use t3prf::ols_solve;
 pub use t3prf::pls1Fit;
 pub use t3prf::plsClosedForm;

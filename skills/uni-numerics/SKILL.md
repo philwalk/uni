@@ -100,7 +100,7 @@ other and a process holding both segfaults.
 - **`uni.data.np` / `uni::np`**: NumPy's functions under NumPy's names on arrays / slices, for
   porting Python line by line: `where` (`where_` in Rust) `nonzero` `concatenate` `roll` `take`
   `delete` `diff` `clip` `sort` `argsort` `argsort_desc` `unique` `lexsort` `searchsorted` `sum`
-  `mean` `var` `std` `nansum` `nanmean` `max` `min` `argmax` `argmin` `median` `percentile`
+  `mean` `var` `std` `nansum` `nanmean` `nanvar` `nanstd` `max` `min` `argmax` `argmin` `median` `percentile`
   `cumsum` `maximum_accumulate` `minimum_accumulate` `add_reduceat` `maximum_reduceat`
   `nan_to_num` `interp` `rankdata` `corrcoef` `spearmanr` `median_abs_deviation`
   `expanding_median` `expanding_mad` `rolling_median` `rolling_mad` `bisect` `packbits` `unpackbits` (with `bitorder`, and by row) `bitwise_count`
@@ -108,10 +108,11 @@ other and a process holding both segfaults.
   `place`, `stack` `column_stack` `expand_dims`, `maximum` `minimum`, `fsum` `fmean` `quantiles`
   `combinations`, `tobytes`, `save` / `savez` / `load` for uncompressed `.npy` / `.npz`;
   `searchsorted_ord` for any ordered type, `nanmax` `nanmin` `max_initial`, the one-pass
-  `max_drawdown` / `drawdown` / `drawdown_from` (`DrawdownWalk`), `roll_bits`. The full list is
+  `max_drawdown` / `drawdown` / `drawdown_from` (`DrawdownWalk`), `roll_bits`, `nnls`,
+  `np.linalg.lstsq` (`np::linalg::lstsq` / `lstsq_rcond`). The full list is
   the table in `rust/docs/RustCheatSheet.md` and `docs/ReferenceGuide.md`.
-  Bit-identical across the twins AND to NumPy / SciPy (1019 reference cases; `nnls` alone is
-  SciPy's to about 1e-9), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
+  Bit-identical across the twins AND to NumPy / SciPy (1242 reference cases; `nnls` is
+  SciPy's to about 1e-9 and `linalg.lstsq`, through each twin's own SVD, NumPy's to a relative 1e-10), with NumPy's order (NaN last, `-0.0 == 0.0`, stable) and NumPy's pairwise sums, so
   `np.sum` is not `MatD.sum` in the last bit. Do not mix the two families inside one statistic.
   Rust's `MatD` also has a snake_case alias of every camelCase method.
 

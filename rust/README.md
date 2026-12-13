@@ -46,7 +46,7 @@ Every ```rust block with a `fn main` in this file and `docs/` is compiled by
 | `uproc` | `uni.Proc` — `run`, `proc`, `ProcResult`, `ProcBuilder`, `bashExe`/`pythonExe`/`whereInPath`/`uname` | the same routing table by file extension; `where` is `whereExe`, `failFast` is `?` |
 | `uplot` | `uni.plot` — `plot`, `scatter`, `hist`, `bar`, `heatmap`, `boxPlot`, `pairs`, `PlotStyle` | charts rendered to SVG by the crate itself and saved or opened in the browser; byte-identical to the Scala output (98 fixture rows) |
 | `numpy_rng` | `uni.data.NumPyRNG` | bit-identical to `np.random.default_rng` |
-| `t3prf` | `uni.stats.Tprf3` | the crate's original content, and its former name |
+| `t3prf` | `uni.stats.Tprf3` | `estimate3prf` in all four procedures, with the gap, automatic proxies, `pls` and missing values dropped per regression, and the closed forms; the crate's original content, and its former name |
 
 ## Parity
 

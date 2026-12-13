@@ -90,6 +90,10 @@ class NpSuite extends FunSuite:
       case "std_ddof"             => one(np.std(f(0), count(1)))
       case "nansum"               => one(np.nansum(f(0)))
       case "nanmean"              => one(np.nanmean(f(0)))
+      case "nanvar"               => one(np.nanvar(f(0)))
+      case "nanstd"               => one(np.nanstd(f(0)))
+      case "nanvar_ddof"          => one(np.nanvar(f(0), count(1)))
+      case "nanstd_ddof"          => one(np.nanstd(f(0), count(1)))
       case "median"               => one(np.median(f(0)))
       case "max"                  => one(np.max(f(0)))
       case "min"                  => one(np.min(f(0)))
@@ -203,6 +207,10 @@ class NpSuite extends FunSuite:
       case "nnls"                 =>
         val (x, norm) = np.nnls(matrix(a(0), a(1)), f(2))
         fromFloats(x :+ norm)
+      case "lstsq" | "lstsq_rcond" =>
+        val (a0, b0) = (matrix(a(0), a(1)), matrix(a(2), a(3)))
+        val (x, residuals, rank, s) = if function == "lstsq" then np.linalg.lstsq(a0, b0) else np.linalg.lstsq(a0, b0, scalar(4))
+        fromFloats(Array(rank.toDouble) ++ cells(x) ++ residuals ++ s)
       case other                  => fail(s"fixture names function $other, which this test cannot call")
 
   /** How far apart two doubles are, in representable values. */
@@ -213,10 +221,11 @@ class NpSuite extends FunSuite:
   private def agrees(c: Case, got: Array[Long]): Boolean =
     got.length == c.want.length && got.indices.forall: i =>
       val (g, w) = (got(i), c.want(i))
-      def close: Boolean =
+      def close(relative: Double): Boolean =
         val (gv, wv) = (java.lang.Double.longBitsToDouble(g), java.lang.Double.longBitsToDouble(w))
-        math.abs(gv - wv) <= 1e-9 * math.max(math.abs(wv), 1.0)
-      g == w || (c.kind == "~" && g != NaNWord && w != NaNWord && ulpsApart(g, w) <= Ulps) || (c.kind == "t" && close)
+        math.abs(gv - wv) <= relative * math.max(math.abs(wv), 1.0)
+      g == w || (c.kind == "~" && g != NaNWord && w != NaNWord && ulpsApart(g, w) <= Ulps) || (c.kind == "t" && close(1e-9)) ||
+        (c.kind == "l" && close(1e-10))
 
   test("np matches the NumPy reference"):
     assert(cases.length > 400, s"only ${cases.length} cases in the fixture")
@@ -681,3 +690,14 @@ class NpSuite extends FunSuite:
     assertEquals(np.max_drawdown(Array.empty[Double]), 0.0)
     val seen: np.Drawdown = Array(-1.0, 2.0, -0.25).foldLeft(np.DrawdownWalk(0.0, 0.5))(_.push(_)).summary
     assertEquals(seen, np.Drawdown(1.0, 0.75, 1))
+
+  test("lstsq reads a view as its elements and refuses what NumPy refuses"):
+    val a    = Mat.create(Array(2.0, 1.0, 1.0, 3.0, 0.5, -1.0, 4.0, 2.0), 2, 4)
+    val b    = Mat.create(Array(1.0, -2.0, 0.5, 3.0, 2.0, 1.0, -1.0, 0.0), 4, 2)
+    val view = np.linalg.lstsq(a.T, b)
+    val copy = np.linalg.lstsq(Mat.create(a.T.toArray, 4, 2), b)
+    assertEquals(bits(cells(view._1) ++ view._2 ++ view._4), bits(cells(copy._1) ++ copy._2 ++ copy._4))
+    assertEquals(view._3, copy._3)
+    intercept[IllegalArgumentException](np.linalg.lstsq(Mat.create(Array(1.0, Double.NaN, 2.0, 3.0), 2, 2), b.T))
+    intercept[IllegalArgumentException](np.linalg.lstsq(Mat.create(Array(1.0, Double.PositiveInfinity, 2.0, 3.0), 2, 2), b.T))
+    intercept[IllegalArgumentException](np.linalg.lstsq(a, b))

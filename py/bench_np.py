@@ -97,6 +97,8 @@ def rows(n):
         "var": lambda: np.var(x),
         "std": lambda: np.std(x),
         "nansum": lambda: np.nansum(x),
+        "nanvar": lambda: np.nanvar(x),
+        "nanstd": lambda: np.nanstd(x),
         "max": lambda: np.max(x),
         "min": lambda: np.min(x),
         "argmax": lambda: np.argmax(x),
