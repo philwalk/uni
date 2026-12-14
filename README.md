@@ -455,6 +455,11 @@ other and kill the process. `uni` therefore never maps both — `system` uses on
 libraries, `bundled` only bytedeco's — and nothing needs to be purged from the OS.
 (`inverse` is a pure-JVM LU.) `-Duni.blas.verbose=true` prints which backend was bound.
 
+Threads on Windows: the bundled OpenBLAS runs one thread per CPU the process may use, so a
+process confined by its affinity is not slowed by threads it has no CPUs for.
+`OPENBLAS_NUM_THREADS`, `GOTO_NUM_THREADS` or `OMP_NUM_THREADS` sets the count instead, and
+under `-XX:ActiveProcessorCount` OpenBLAS keeps its own count: set one of the variables there.
+
 ## Advanced Usage
 
 * **Quick Start:** [Mat Quick Start Guide](docs/QuickStartGuide.md) — Fast track to NumPy-compatible matrix operations in Scala.

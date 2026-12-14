@@ -408,6 +408,62 @@ uses LAPACK — pinned to tolerance, and eigenvectors are a basis, not a canonic
 
 ---
 
+## Three-Pass Regression Filter (`uni::t3prf`)
+
+| Operation | uni Scala (`uni.stats.Tprf3`) | uni Rust |
+|---|---|---|
+| Full estimation | `estimate3prf(y, X, Right(Z), "OOS Recursive", mintrain = (60, 0))` | `estimate3prf(&y, &x, Proxies::Given(&z), &opts)?`; the defaulted parameters are the fields of `Estimate3prfOpts` |
+| Automatic proxies | `Left(L)` | `Proxies::Auto(L)` |
+| Procedures | `"IS Full"`, `"OOS Recursive"`, `"OOS Cross Val"`, `"OOS Rolling"` | the same strings in `opts.procedure` |
+| Refit interval (Recursive, Rolling) | `refit = k` | `Estimate3prfOpts { refit: k, .. }` |
+| Result | `forecasts`, `residuals`, `rSquared`, `rollfore`, `encnew`, `alpha`, `avar` | the same fields (`r_squared`); `alpha` and `avar` are `Option`s |
+| Forecasts only | `forecast3prf(y, X, Z, ...)` | `forecast3prfWith(&y, &x, z, &opts)?`; `forecast3prf` for given proxies |
+| One fit, many forecasts | `fit3prf(y, X, Z, pls, minObs)`, then `predict(row)`, `predictAll(rows)`, `predictAll(X)` | `fit3prf(&y, &x, z, pls, min_obs)?`, then `predict(&row)`, `predictAll(&rows)`, `predictAllMat(&x)` |
+| Closed forms | `tprfClosedForm`, `t3prf`, `plsClosedForm`, `pls1Fit` | the same names, each a `Result` |
+
+Missing values are NaN: every regression drops its own incomplete rows. A row is forecast
+when it holds at least L + 2 predictors with a loading (L + 1 with `pls`), and a regression
+with fewer rows than coefficients, or of deficient rank, takes `np.linalg.lstsq`'s
+minimum-norm solution. Where Scala throws, Rust returns `Err`.
+
+```rust
+use ndarray::Array2;
+use ndarray::s;
+use uni::Estimate3prfOpts;
+use uni::NumPyRng;
+use uni::Proxies;
+use uni::estimate3prf;
+use uni::fit3prf;
+
+fn main() -> Result<(), uni::Error> {
+    let mut rng = NumPyRng::new(7);
+    let (t, n) = (120, 8);
+    let x = Array2::from_shape_fn((t, n), |_| rng.randn());
+    let y = Array2::from_shape_fn((t, 1), |(i, _)| x[[i, 0]] - 0.5 * x[[i, 1]] + 0.1 * rng.randn());
+
+    // OOS Recursive on one automatic proxy, fitted every fifth row
+    let opts = Estimate3prfOpts {
+        procedure: "OOS Recursive".to_string(),
+        mintrain: (60, 0),
+        refit: 5,
+        ..Estimate3prfOpts::default()
+    };
+    let r = estimate3prf(&y, &x, Proxies::Auto(1), &opts)?;
+    assert_eq!(r.forecasts.dim(), (t, 1));
+    assert!(r.forecasts[[t - 1, 0]].is_finite());
+
+    // one fit on the first 100 rows, then a forecast from a raw row
+    let (y_train, x_train) = (y.slice(s![..100, ..]).to_owned(), x.slice(s![..100, ..]).to_owned());
+    let model = fit3prf(&y_train, &x_train, Proxies::Auto(1), false, 60)?;
+    let f = model.predict(&x.row(101).to_vec());
+    assert!(f.is_finite());
+    println!("R2 {:.3}  last {:.4}  fit {:.4}", r.r_squared, r.forecasts[[t - 1, 0]], f);
+    Ok(())
+}
+```
+
+---
+
 ## Pandas-Style Data Analysis
 
 | Operation | uni Scala | uni Rust | pandas / NumPy |

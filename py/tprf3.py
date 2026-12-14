@@ -475,6 +475,8 @@ def forecast3prf(
 
     Simplified interface that returns only the (T, 1) forecast series.
     See estimate3prf for the full output including point/asymptotic estimates.
+    pls comes before rollwin here, the reverse of estimate3prf: pass rollwin and
+    refit by name.
     """
     forecasts, _, _ = estimate3prf(
         y, X, Z, procedure=procedure,

@@ -31,7 +31,7 @@ object Tprf3 {
         residuals: MatD,
         rSquared:  Double,
         encnew:    Double = Double.NaN,
-        rollfore:  MatD   = MatD.zeros(1, 1),
+        rollfore:  MatD   = MatD.zeros(0, 0),
         X:         MatD   = MatD.zeros(0, 0),
         y:         MatD   = MatD.zeros(0, 0),
         Z:         MatD   = MatD.zeros(0, 0),
@@ -59,6 +59,7 @@ object Tprf3 {
         forecasts = yHat,
         residuals = y - yHat,
         rSquared  = 0.0, // Tests usually check specific values of phi/sigma/beta
+        rollfore  = nanCol(y.rows),
         X = X, y = y, Z = Z,
         phi    = phi,
         sigma  = sigma,
@@ -1430,6 +1431,9 @@ object Tprf3 {
     require(refit >= 1, s"refit must be at least 1, got $refit")
     require(refit == 1 || procedure == "OOS Recursive" || procedure == "OOS Rolling",
       s"refit applies to OOS Recursive and OOS Rolling only; got $refit with '$procedure'")
+    require(y.cols == 1, s"y must be one column, got ${y.cols}")
+    require(X.rows == y.rows, s"X has ${X.rows} rows but y has ${y.rows}")
+    Z.foreach(z => require(z.rows == y.rows, s"Z has ${z.rows} rows but y has ${y.rows}"))
 
     val T = y.rows
     val N = X.cols
@@ -1674,7 +1678,8 @@ object Tprf3 {
       avar = avarests,
     )
 
-  /** Forecasts only — simplified wrapper around estimate3prf. */
+  /** Forecasts only — simplified wrapper around estimate3prf. `pls` comes before `rollwin`
+   *  here, the reverse of [[estimate3prf]]: pass `rollwin` and `refit` by name. */
   def forecast3prf(
     y:         MatD,
     X:         MatD,

@@ -34,6 +34,40 @@ class BundledOpenBlasSuite extends FunSuite:
     assertEquals(threadCap(Map.empty, Seq("-Xmx2g"), 8, 24), Some(8))
   }
 
+  /** The thread variables OpenBLAS reads, and the JVM option variables a child must not inherit a
+   *  processor count from. */
+  private val childUnset = Seq("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS",
+    "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")
+
+  test("a JVM confined to two CPUs holds the bundled OpenBLAS to two threads") {
+    assume(onWindows, "the thread count is held on Windows only")
+    val total = org.bytedeco.javacpp.Loader.totalProcessors
+    assume(total > 2 && Runtime.getRuntime.availableProcessors == total,
+      "needs an unconfined process on more than two CPUs")
+    val report = java.nio.file.Files.createTempFile("openblas-outcome", ".txt")
+    val script = java.nio.file.Files.createTempFile("openblas-confined", ".cmd")
+    java.nio.file.Files.writeString(script,
+      "@start \"\" /b /wait /affinity 3 \"%PROBE_JAVA%\" uni.data.BundledOpenBlasProbe \"%PROBE_REPORT%\"\r\n")
+    val modules = java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments.asScala
+      .filter(_.startsWith("--add-modules"))
+    val builder = ProcessBuilder("cmd", "/c", script.toString).redirectErrorStream(true)
+      .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+    val env = builder.environment()
+    childUnset.foreach(env.remove)
+    env.put("PROBE_JAVA", s"${sys.props("java.home")}${java.io.File.separator}bin${java.io.File.separator}java.exe")
+    env.put("PROBE_REPORT", report.toString)
+    env.put("CLASSPATH", sys.props("java.class.path"))
+    env.put("JDK_JAVA_OPTIONS", modules.mkString(" "))
+    val child = builder.start()
+    try
+      assert(child.waitFor(120, java.util.concurrent.TimeUnit.SECONDS), "the confined JVM did not finish")
+      assertEquals(java.nio.file.Files.readString(report), Outcome.Held(2).toString)
+    finally
+      child.destroyForcibly()
+      java.nio.file.Files.deleteIfExists(report)
+      java.nio.file.Files.deleteIfExists(script)
+  }
+
   test("the outcome follows threadCap on Windows, and nothing is done elsewhere") {
     val expected =
       if !onWindows then Outcome.Elsewhere

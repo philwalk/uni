@@ -23,6 +23,8 @@ predictors (`pls`: L + 1), whether or not a value is missing; 0.26.1 forecast on
 `tprfClosedForm` and `t3prf` throw `IllegalArgumentException` (Rust: an error) unless the predictors and the rows
 each outnumber the proxies, where they returned numbers that were no fit. `scala-reference.txt` holds both twins
 to 277 rows of these cases and of the rank-deficient ones.
+Scala's `estimate3prf` checks its shapes as `fit3prf` does (`y` one column, `X` and `Z` of `y`'s rows), and
+`Tprf3Result.apply`'s `rollfore` defaults to 0×0, as its other absent parts do.
 
 **3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
 `py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left
