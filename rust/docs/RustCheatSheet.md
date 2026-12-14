@@ -113,6 +113,7 @@ The Scala twin is `uni.data.np`, same names.
 | `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")` (or `np::Side::Left` / `Right`), `v` one value or many; `searchsorted_ord` for any ordered type |
 | `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, `var_ddof`, `std_ddof` |
 | `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
+| `np.nanvar`, `np.nanstd` (and `ddof=`) | `nanvar`, `nanstd`, `nanvar_ddof`, `nanstd_ddof`; NaN when no more than `ddof` elements are not NaN |
 | `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
 | `np.cumsum`, `np.maximum.accumulate`, `np.minimum.accumulate` | `cumsum`, `maximum_accumulate`, `minimum_accumulate` |
 | `np.add.reduceat`, `np.maximum.reduceat` | `add_reduceat`, `maximum_reduceat` |
@@ -147,6 +148,7 @@ The Scala twin is `uni.data.np`, same names.
 | `np.roll(x[from:], shift)` on packed bits | `roll_bits(&words, len, from, shift)`: `u64` words, bit `i` in word `i / 64` |
 | `np.save`, `np.savez`, `np.load` | `save(path, &x)`, `savez(path, &[("name", (&x).into())])`, `load(path)`: a map of `NpArray` (`shape`, `data`, `to_vec()`, `to_mat()`); uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(&a, &b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
+| `np.linalg.lstsq(a, b, rcond=None)`, with `rcond=` | `np::linalg::lstsq(&a, &b)`, `np::linalg::lstsq_rcond(&a, &b, rcond)` on `MatD`: `(x, residuals, rank, s)`, `residuals` empty unless `a` has more rows than columns and full column rank; a one-sided Jacobi SVD up to 8 columns (a tall `a` reduced first by a Householder QR), past them a two-stage SVD (Householder bidiagonalisation, implicit-shift QR on the bidiagonal), NumPy's and the Scala twin's to a relative 1e-10 on a well-conditioned `a`, not to the bit (the Scala twin's to the bit where it too solves by Jacobi: up to 8 columns). `a.lstsq(&b)` keeps its own rank cut-off, 1e-10 of the largest singular value |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni::utime`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(&a, &b)` |
 
 - **To the bit:** every result is NumPy's own, checked against
@@ -403,6 +405,62 @@ The pure-loop routines (`inverse` `determinant` `solve` `qrDecomposition` `cov` 
 `trace` `outer` `kron`…) are bit-identical to the JVM; `svd`/`lstsq`/`pinv`/`eig`/`cholesky`
 are the crate's own kernels (Jacobi SVD, EISPACK `hqr2`, Cholesky–Banachiewicz) where Scala
 uses LAPACK — pinned to tolerance, and eigenvectors are a basis, not a canonical one.
+
+---
+
+## Three-Pass Regression Filter (`uni::t3prf`)
+
+| Operation | uni Scala (`uni.stats.Tprf3`) | uni Rust |
+|---|---|---|
+| Full estimation | `estimate3prf(y, X, Right(Z), "OOS Recursive", mintrain = (60, 0))` | `estimate3prf(&y, &x, Proxies::Given(&z), &opts)?`; the defaulted parameters are the fields of `Estimate3prfOpts` |
+| Automatic proxies | `Left(L)` | `Proxies::Auto(L)` |
+| Procedures | `"IS Full"`, `"OOS Recursive"`, `"OOS Cross Val"`, `"OOS Rolling"` | the same strings in `opts.procedure` |
+| Refit interval (Recursive, Rolling) | `refit = k` | `Estimate3prfOpts { refit: k, .. }` |
+| Result | `forecasts`, `residuals`, `rSquared`, `rollfore`, `encnew`, `alpha`, `avar` | the same fields (`r_squared`); `alpha` and `avar` are `Option`s |
+| Forecasts only | `forecast3prf(y, X, Z, ...)` | `forecast3prfWith(&y, &x, z, &opts)?`; `forecast3prf` for given proxies |
+| One fit, many forecasts | `fit3prf(y, X, Z, pls, minObs)`, then `predict(row)`, `predictAll(rows)`, `predictAll(X)` | `fit3prf(&y, &x, z, pls, min_obs)?`, then `predict(&row)`, `predictAll(&rows)`, `predictAllMat(&x)` |
+| Closed forms | `tprfClosedForm`, `t3prf`, `plsClosedForm`, `pls1Fit` | the same names, each a `Result` |
+
+Missing values are NaN: every regression drops its own incomplete rows. A row is forecast
+when it holds at least L + 2 predictors with a loading (L + 1 with `pls`), and a regression
+with fewer rows than coefficients, or of deficient rank, takes `np.linalg.lstsq`'s
+minimum-norm solution. Where Scala throws, Rust returns `Err`.
+
+```rust
+use ndarray::Array2;
+use ndarray::s;
+use uni::Estimate3prfOpts;
+use uni::NumPyRng;
+use uni::Proxies;
+use uni::estimate3prf;
+use uni::fit3prf;
+
+fn main() -> Result<(), uni::Error> {
+    let mut rng = NumPyRng::new(7);
+    let (t, n) = (120, 8);
+    let x = Array2::from_shape_fn((t, n), |_| rng.randn());
+    let y = Array2::from_shape_fn((t, 1), |(i, _)| x[[i, 0]] - 0.5 * x[[i, 1]] + 0.1 * rng.randn());
+
+    // OOS Recursive on one automatic proxy, fitted every fifth row
+    let opts = Estimate3prfOpts {
+        procedure: "OOS Recursive".to_string(),
+        mintrain: (60, 0),
+        refit: 5,
+        ..Estimate3prfOpts::default()
+    };
+    let r = estimate3prf(&y, &x, Proxies::Auto(1), &opts)?;
+    assert_eq!(r.forecasts.dim(), (t, 1));
+    assert!(r.forecasts[[t - 1, 0]].is_finite());
+
+    // one fit on the first 100 rows, then a forecast from a raw row
+    let (y_train, x_train) = (y.slice(s![..100, ..]).to_owned(), x.slice(s![..100, ..]).to_owned());
+    let model = fit3prf(&y_train, &x_train, Proxies::Auto(1), false, 60)?;
+    let f = model.predict(&x.row(101).to_vec());
+    assert!(f.is_finite());
+    println!("R2 {:.3}  last {:.4}  fit {:.4}", r.r_squared, r.forecasts[[t - 1, 0]], f);
+    Ok(())
+}
+```
 
 ---
 

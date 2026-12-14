@@ -322,7 +322,7 @@ object Mat {
         java.lang.System.err.print(s"[uni] os-best on Linux: netlib is $name -> ${if native then "system" else "bundled (no native libblas.so.3 for netlib; apt install libopenblas0)"}\n")
       if native then BlasChoice.System else BlasChoice.Bundled
 
-  private lazy val blasVerbose: Boolean =
+  private[data] lazy val blasVerbose: Boolean =
     sys.props.get("uni.blas.verbose").exists(_.equalsIgnoreCase("true")) || uni.verboseUni
 
   /** BLAS mode is on in any form. */
@@ -1260,7 +1260,8 @@ object Mat {
       r += 1
     (((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7))) + tail
 
-  /** Bytedeco's bundled OpenBLAS, ready to call: loaded, and told to use every core.
+  /** Bytedeco's bundled OpenBLAS, ready to call: loaded, and told to use every core (on
+   *  Windows, every CPU the process may use; see [[BundledOpenBlas]]).
    *
    *  OpenBLAS defaults to all cores, but a bundled build has no way to know it is not the
    *  system's, and on Linux `uni` measured it at 3.7× behind the system OpenBLAS NumPy
@@ -1269,13 +1270,14 @@ object Mat {
    *  `-Duni.blas.verbose=true` the build reports its own configuration, which is how to
    *  tell a single-threaded build (nothing here can fix that) from a mis-set count. */
   private lazy val bundledOpenBlasReady: Unit =
-    import org.bytedeco.openblas.presets.openblas_nolapack.{blas_set_num_threads, blas_get_num_threads, blas_get_vendor}
-    org.bytedeco.javacpp.Loader.load(classOf[org.bytedeco.openblas.global.openblas])
-    val cores  = Runtime.getRuntime.availableProcessors
-    val before = blas_get_num_threads()
-    blas_set_num_threads(cores)
-    if blasVerbose then
-      System.err.print(s"[uni] bundled OpenBLAS: vendor=${blas_get_vendor()} threads=$before -> ${blas_get_num_threads()} (asked $cores)\n")
+    if BundledOpenBlas.outcome == BundledOpenBlas.Outcome.Elsewhere then
+      import org.bytedeco.openblas.presets.openblas_nolapack.{blas_set_num_threads, blas_get_num_threads, blas_get_vendor}
+      org.bytedeco.javacpp.Loader.load(classOf[org.bytedeco.openblas.global.openblas])
+      val cores  = Runtime.getRuntime.availableProcessors
+      val before = blas_get_num_threads()
+      blas_set_num_threads(cores)
+      if blasVerbose then
+        System.err.print(s"[uni] bundled OpenBLAS: vendor=${blas_get_vendor()} threads=$before -> ${blas_get_num_threads()} (asked $cores)\n")
 
   private def blasReady(m: Mat[Double]): Mat[Double] =
     if m.isStandardContiguous && m.offset == 0 then m
@@ -3386,6 +3388,7 @@ object Mat {
       val n     = md.rows
       val aCopy = md.flatten  // row-major copy
       if Mat.lapackViaNetlib then return LapackNetlib.dgeev(n, aCopy, wantVectors = false)._1
+      BundledOpenBlas.ready()
       val wr  = Array.ofDim[Double](n)
       val wi  = Array.ofDim[Double](n)
       val vl  = Array.ofDim[Double](n * n)  // dummy buffers — system LAPACKE requires
@@ -4020,6 +4023,7 @@ object Mat {
       if Mat.lapackViaNetlib then
         val (u, s, vt) = LapackNetlib.dgesddEconomy(nRows, nCols, aCopy)
         return (Mat.create(u, nRows, p), s, Mat.create(vt, p, nCols))
+      BundledOpenBlas.ready()
       val s     = Array.ofDim[Double](p)
       val u     = Array.ofDim[Double](nRows * p)
       val vt    = Array.ofDim[Double](p * nCols)
@@ -4570,6 +4574,7 @@ object Mat {
         val (wr, wi, vr) = LapackNetlib.dgeev(n, aCopy, wantVectors = true)
         return (wr, wi, Mat.create(vr, n, n))
 
+      BundledOpenBlas.ready()
       val wr  = Array.ofDim[Double](n)
       val wi  = Array.ofDim[Double](n)
       val vl  = Array.ofDim[Double](n * n)  // dummy left eigenvectors (required by system LAPACKE even when jobvl='N')
@@ -4831,7 +4836,9 @@ object Mat {
           val aCopy = md.flatten
           val info =
             if Mat.lapackViaNetlib then LapackNetlib.dpotrfLower(n, aCopy)
-            else LAPACKE_dpotrf(LAPACK_ROW_MAJOR, 'L'.toByte, n, aCopy, n)
+            else
+              BundledOpenBlas.ready()
+              LAPACKE_dpotrf(LAPACK_ROW_MAJOR, 'L'.toByte, n, aCopy, n)
           if info > 0 then
             throw ArithmeticException(s"Matrix is not positive definite (info=$info)")
           if info < 0 then

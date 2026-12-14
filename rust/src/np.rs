@@ -36,6 +36,7 @@
 
 mod bits;
 mod io;
+pub mod linalg;
 mod out;
 
 use std::cmp::Ordering;
@@ -872,6 +873,42 @@ pub fn nansum(x: &[f64]) -> f64 {
 pub fn nanmean(x: &[f64]) -> f64 {
     let count = x.iter().filter(|v| !v.is_nan()).count();
     nansum(x) / count as f64
+}
+
+/// `np.nanvar(x)`: the population variance of the elements that are not NaN.
+pub fn nanvar(x: &[f64]) -> f64 {
+    nanvar_ddof(x, 0)
+}
+
+/// `np.nanvar(x, ddof=ddof)`: the squared deviations of the elements that are not NaN from their
+/// mean, summed over their count less `ddof`. NaN when that is not positive, all-NaN and empty
+/// slices included.
+pub fn nanvar_ddof(x: &[f64], ddof: usize) -> f64 {
+    let count = x.iter().filter(|v| !v.is_nan()).count();
+    if count <= ddof {
+        return f64::NAN;
+    }
+    let centre = nansum(x) / count as f64;
+    let squares = pairwise_by(0, x.len(), &|i| {
+        let v = x[i];
+        if v.is_nan() {
+            0.0
+        } else {
+            let d = v - centre;
+            d * d
+        }
+    });
+    (0.0 + squares) / (count - ddof) as f64
+}
+
+/// `np.nanstd(x)`: the population standard deviation of the elements that are not NaN.
+pub fn nanstd(x: &[f64]) -> f64 {
+    nanvar(x).sqrt()
+}
+
+/// `np.nanstd(x, ddof=ddof)`.
+pub fn nanstd_ddof(x: &[f64], ddof: usize) -> f64 {
+    nanvar_ddof(x, ddof).sqrt()
 }
 
 /// `np.maximum(a, b)`: the larger, NaN if either is; of two equal values (the two zeros) the

@@ -10,7 +10,8 @@ Each case is
 
 Kinds: `f` IEEE-754 bits of a float64, `i` a signed 64-bit integer, `b` 0 or 1, and for a
 result only `~`, a float64 the twins match to a few ulps and not to the bit (libm and BLAS
-results), and `t`, one they match to a relative 1e-9 (an iterative solve). Every NaN is written as 7ff8000000000000.
+results), `t`, one they match to a relative 1e-9 (an iterative solve), and `l`, one they match to a relative 1e-10 (a
+least-squares solve through the twins' own SVD). Every NaN is written as 7ff8000000000000.
 
 Run from the repository root with NumPy 2.x and SciPy; rerun only when values are meant to move.
 """
@@ -37,7 +38,7 @@ def iword(v):
 
 def words(kind, values):
     values = np.atleast_1d(np.asarray(values)).ravel()
-    if kind in ("f", "~"):
+    if kind in ("f", "~", "l"):
         return [fword(v) for v in values]
     return [iword(v) for v in values]
 
@@ -412,6 +413,117 @@ for n, windows in ((1, (1, 3)), (7, (1, 2, 7, 9)), (61, (5, 6, 40)), (300, (48,)
                 args = [("f", x), ("i", [window]), ("i", [least])]
                 case(f"rolling_median#{label}{n}_{window}_{least}", args, "f", med)
                 case(f"rolling_mad#{label}{n}_{window}_{least}", args, "f", mad)
+
+# NaN-skipping variance: the squared deviations summed pairwise over the whole length, each NaN as 0; NumPy warns of
+# the degrees of freedom left where the result is NaN
+import warnings
+EDGES = {
+    "empty": [],
+    "allnan": [np.nan] * 5,
+    "one": [3.5],
+    "onekept": [np.nan, 2.0, np.nan],
+    "two": [1.0, np.nan, 4.0],
+    "zeros": [-0.0, -0.0, np.nan],
+    "mixedzeros": [-0.0, 0.0, np.nan, -0.0],
+    "inf": [np.inf, 1.0, np.nan],
+    "infs": [np.inf, -np.inf],
+    "neginf": [-np.inf, np.nan],
+    "overflow": [1e308, -1e308, 1e308, np.nan],
+    "tiny": [5e-324, -5e-324, np.nan, 0.0],
+}
+with np.errstate(all="ignore"), warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    for n in (1, 2, 7, 8, 9, 31, 127, 128, 129, 300, 1000, 10000):
+        x = floats(n, wild=True)
+        holes = np.where(rng.random(n) < 0.3, np.nan, x)
+        series = [("holes", holes)] if n == 10000 else [("plain", x), ("every5", with_nans(x)), ("holes", holes)]
+        for label, v in series:
+            case(f"nanvar#{label}{n}", [("f", v)], "f", np.nanvar(v))
+            case(f"nanstd_ddof#{label}{n}", [("f", v), ("i", [1])], "f", np.nanstd(v, ddof=1))
+            if n < 10000:
+                case(f"nanstd#{label}{n}", [("f", v)], "f", np.nanstd(v))
+                case(f"nanvar_ddof#{label}{n}", [("f", v), ("i", [1])], "f", np.nanvar(v, ddof=1))
+    for label, v in EDGES.items():
+        v = np.array(v, dtype=float)
+        case(f"nanvar#{label}", [("f", v)], "f", np.nanvar(v))
+        case(f"nanstd#{label}", [("f", v)], "f", np.nanstd(v))
+        for ddof in (1, 2):
+            case(f"nanvar_ddof#{label}_{ddof}", [("f", v), ("i", [ddof])], "f", np.nanvar(v, ddof=ddof))
+            case(f"nanstd_ddof#{label}_{ddof}", [("f", v), ("i", [ddof])], "f", np.nanstd(v, ddof=ddof))
+
+
+# least squares through each twin's own SVD, held to a relative 1e-10 (kind l): a row-major and its shape, b
+# row-major and its shape, then rcond for lstsq_rcond; out is the rank, x row-major, the residuals, the singular values
+def lstsq_case(name, a, b, rcond=None):
+    x, residuals, rank, s = np.linalg.lstsq(a, b, rcond=rcond)
+    args = [("f", a), ("i", a.shape), ("f", b), ("i", b.shape)] + ([("f", [rcond])] if rcond is not None else [])
+    case(name, args, "l", np.concatenate([[float(rank)], x.ravel(), residuals, s]))
+
+
+for label, (rows, cols, rhs) in {"tall": (9, 4, 1), "tall_multi": (12, 3, 3), "square": (5, 5, 2), "wide": (3, 6, 2)}.items():
+    lstsq_case(f"lstsq#{label}", floats(rows * cols).reshape(rows, cols), floats(rows * rhs).reshape(rows, rhs))
+a = rng.integers(-4, 5, (8, 4)).astype(float)
+a[:, 3] = a[:, 0] + a[:, 1]
+lstsq_case("lstsq#deficient", a, floats(16).reshape(8, 2))
+a = rng.integers(-4, 5, (4, 7)).astype(float)
+a[3] = a[0] - a[2]
+lstsq_case("lstsq#deficient_wide", a, floats(8).reshape(4, 2))
+lstsq_case("lstsq#zero", np.zeros((3, 2)), np.ones((3, 2)))
+lstsq_case("lstsq#rows0", np.zeros((0, 3)), np.zeros((0, 2)))
+lstsq_case("lstsq#cols0", np.zeros((3, 0)), floats(6).reshape(3, 2))
+a = floats(28).reshape(7, 4)
+a[:, 3] = a[:, 0] + 1e-9 * floats(7)
+lstsq_case("lstsq_rcond#near", a, floats(14).reshape(7, 2), 1e-6)
+a = np.array([[1.0, 0.0], [0.0, 0.5], [0.0, 0.0]])
+b = np.array([[1.0], [1.0], [1.0]])
+for label, rcond in {"at": 0.5, "below": 0.4999, "one": 1.0, "above": 2.0}.items():
+    lstsq_case(f"lstsq_rcond#{label}", a, b, rcond)
+a = np.array([[1.0, 0.0], [0.0, 1e-20], [0.0, 0.0]])
+for label, rcond in {"tiny_zero": 0.0, "tiny_negative": -1.0, "tiny_kept": 1e-30}.items():
+    lstsq_case(f"lstsq_rcond#{label}", a, b, rcond)
+# more rows than columns: the twins' QR-first path, then a square solve by Jacobi (at most 8 columns) or gelsd
+for label, (rows, cols, rhs) in {"qr_tall": (40, 3, 2), "qr_one_column": (25, 1, 2), "qr_many_rhs": (15, 2, 5),
+                                 "qr_near_square": (9, 8, 2), "qr_wide_triangle": (40, 12, 2)}.items():
+    lstsq_case(f"lstsq#{label}", floats(rows * cols).reshape(rows, cols), floats(rows * rhs).reshape(rows, rhs))
+lstsq_case("lstsq#qr_no_rhs", floats(18).reshape(6, 3), np.zeros((6, 0)))
+a = rng.integers(-4, 5, (30, 5)).astype(float)
+a[:, 4] = a[:, 1] - a[:, 2]
+lstsq_case("lstsq#qr_deficient", a, floats(60).reshape(30, 2))
+a = rng.integers(-4, 5, (36, 12)).astype(float)
+a[:, 11] = a[:, 0] + a[:, 5]
+lstsq_case("lstsq#qr_deficient_wide_triangle", a, floats(72).reshape(36, 2))
+a = floats(24 * 4).reshape(24, 4)
+a[:, 3] = a[:, 0] + 1e-9 * floats(24)
+lstsq_case("lstsq_rcond#qr_near", a, floats(48).reshape(24, 2), 1e-6)
+# singular values exactly 2, 1 and 2e-12 (one nonzero a column, so every QR is exact), so rcond can sit exactly at
+# the smallest
+a = np.zeros((12, 3))
+a[0, 0], a[4, 1], a[8, 2] = 2.0, 1.0, 2e-12
+for label, rcond in {"qr_at": 1e-12, "qr_below": 0.999e-12}.items():
+    lstsq_case(f"lstsq_rcond#{label}", a, floats(24).reshape(12, 2), rcond)
+# square and wide solves past the twins' Jacobi limit: gelsd in Scala, the two-stage SVD in Rust
+lstsq_case("lstsq#square_large", floats(144).reshape(12, 12), floats(24).reshape(12, 2))
+lstsq_case("lstsq#near_square_large", floats(140).reshape(14, 10), floats(28).reshape(14, 2))
+lstsq_case("lstsq#wide_large", floats(10 * 14).reshape(10, 14), floats(20).reshape(10, 2))
+lstsq_case("lstsq#wide_no_rhs", floats(12).reshape(3, 4), np.zeros((3, 0)))
+# the two-stage SVD on more columns: rank-deficient square, tall and wide systems, tall ones bidiagonalised whole
+# (fewer than 1.6 times as many rows as columns) and after the QR, a wide one, graded columns, extreme magnitudes
+a = floats(32 * 32).reshape(32, 32)
+a[:, 28:] = a[:, :4]
+lstsq_case("lstsq#bidiagonal_square_deficient", a, floats(64).reshape(32, 2))
+a = floats(44 * 36).reshape(44, 36)
+a[:, 33:] = a[:, 5:8]
+lstsq_case("lstsq#bidiagonal_tall_deficient", a, floats(88).reshape(44, 2))
+a = floats(20 * 48).reshape(20, 48)
+a[17:] = a[:3]
+lstsq_case("lstsq#bidiagonal_wide_deficient", a, floats(40).reshape(20, 2))
+lstsq_case("lstsq#bidiagonal_tall", floats(50 * 36).reshape(50, 36), floats(100).reshape(50, 2))
+lstsq_case("lstsq#bidiagonal_tall_qr", floats(100 * 30).reshape(100, 30), floats(200).reshape(100, 2))
+lstsq_case("lstsq#bidiagonal_wide", floats(28 * 41).reshape(28, 41), floats(56).reshape(28, 2))
+lstsq_case("lstsq#bidiagonal_graded", floats(40 * 30).reshape(40, 30) * 10.0 ** np.linspace(-2, 2, 30),
+           floats(80).reshape(40, 2))
+lstsq_case("lstsq#bidiagonal_tiny", floats(33 * 33).reshape(33, 33) * 1e-300, floats(66).reshape(33, 2))
+lstsq_case("lstsq#bidiagonal_huge", floats(36 * 29).reshape(36, 29) * 1e300, floats(72).reshape(36, 2))
 
 # files NumPy wrote, for `load`
 NPZ = OUT.parent / "reference.npz"

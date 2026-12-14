@@ -2,7 +2,7 @@
 package uni.apps
 
 //> using scala 3.9.0
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 // MARKET SIMULATOR — a testbed for COMPARING exposure strategies over long horizons.
 //

@@ -147,3 +147,4 @@ push2quadd.sh
 
 # transient release-notes file (release-and-publish.sh)
 uni-relnotes-*
+pr-description.md

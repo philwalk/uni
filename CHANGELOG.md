@@ -1,3 +1,125 @@
+## v0.26.2 — 2026-12-14
+
+**3PRF with missing values.** Scala `Tprf3.estimate3prf` without `pls` returned a forecast series of missing
+values when any cell of `y`, `X` or `Z` was missing. It now drops incomplete rows regression by regression, as
+`py/tprf3.py` and its own `pls` form do, in all four procedures: a predictor with fewer than the minimum count of rows in a window (10; under autoproxy `mintrain`'s size or
+`rollwin`'s minimum) is left out of that fit, and a row is forecast when it holds at least L + 2 of the remaining predictors. Results
+on input without missing values are unchanged. `test-data/tprf3-parity/python-missing-reference.txt` (from
+`py/gen_tprf3_missing_reference.py`) pins the Scala results to `py/tprf3.py` on a panel whose predictors begin at
+different rows. The Rust `t3prf` module drops them likewise, held to the same file.
+`python-edge-reference.txt` puts each floor at its edge on two small one-proxy panels: a pass-1 count one under
+the minimum and at it (with a given proxy the minimum stays 10 under any `mintrain`), forecast rows one predictor
+short of pass 2's floor and at it (`pls` included), a window whose pass 3 has one row, and predictors left out of
+a window for holding no value, one value or equal values; Scala, Rust and `py/tprf3fast.py` hold all six cases.
+A regression with fewer rows than coefficients (a pass 3 on one row; a pass 1 on no more rows than proxies; in
+`tprfClosedForm`'s passes 1 and 2, a predictor with at most L values or a row with at most L predictors), or whose
+normal equations are rank deficient to working precision (a repeated proxy), takes `lstsq`'s minimum-norm solution
+in every form, `Lm` included, in both twins, on complete data as with missing values; Scala's gave an arbitrary
+forecast or threw there. One left with no row throws (Rust: an error), and IS Full on rank-deficient proxies without
+a missing value throws likewise: its `alpha` is not defined.
+
+**3PRF: the floors hold on complete data.** `estimate3prf` forecasts no row of a panel with fewer than L + 2
+predictors (`pls`: L + 1), whether or not a value is missing; 0.26.1 forecast one with L + 1 when it was complete.
+`tprfClosedForm` and `t3prf` throw `IllegalArgumentException` (Rust: an error) unless the predictors and the rows
+each outnumber the proxies, where they returned numbers that were no fit. `scala-reference.txt` holds both twins
+to 277 rows of these cases and of the rank-deficient ones.
+Scala's `estimate3prf` checks its shapes as `fit3prf` does (`y` one column, `X` and `Z` of `y`'s rows), and
+`Tprf3Result.apply`'s `rollfore` defaults to 0×0, as its other absent parts do.
+
+**3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
+`py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left
+out of that window's fit, exactly as if it were missing there; constancy is judged by the values, not by a
+computed deviation of zero. Before, such a column was kept unscaled, and could be divided by a deviation near
+1e-16 of its level: `py/tprf3.py` gave forecasts near 1.5e16 with one column held at 2.0 for 50 rows. In "IS
+Full" a predictor constant over the whole sample is left out, and `alpha` and `avar` are then missing values, as
+they are when any input value is missing. The out-of-sample procedures also scale each window by its own
+deviation alone, no longer by the whole sample's first, which moves their results in the last digits (within the
+parity fixtures' tolerance). With missing values present, dropping later rows leaves every earlier Scala forecast
+unchanged bit for bit; on complete data with given proxies the whole-sample cross products are still downdated
+per window, so later rows reach earlier forecasts near 1e-13. `t3prf`, `tprfClosedForm` and `plsClosedForm` keep a
+constant column unscaled, as do the Rust `tprfClosedForm` and `plsClosedForm`.
+
+**`py/tprf3fast.py` takes missing values and honours `pls`.** `estimate3prf_fast` raised an error on a missing
+value and ran the plain form when `pls` was set. Both now run on a masked engine with `py/tprf3.py`'s rules, each
+pass one batched solve: it agrees with `py/tprf3.py` within 1e-13 on the 14 reference cases
+(`py/gen_tprf3_missing_reference.py -check-fast`) and fits a 1,400 x 60 window with holes in 2.6 ms against 21 ms,
+0.95 ms per window on six threads (`n_jobs`). Complete data without `pls` keeps the earlier path.
+
+**`forecast3prf` takes `rollwin`.** The forecasts-only wrapper in Scala, `py/tprf3.py` and `py/tprf3fast.py` has a
+last parameter `rollwin` (window, minimum count, gap), default (30, 20, 0) as before, so "OOS Rolling" can be
+run through it with a chosen window.
+
+**3PRF: a fitted model and a refit interval.** Scala `Tprf3.fit3prf(y, X, Z, pls, minObs)` fits the three passes
+once on a window, as the out-of-sample procedures fit theirs, and returns a `Tprf3Model`: `predict(row)` and
+`predictAll` take raw predictor rows, scaled by the window's column deviation, a missing value left out of that
+row's pass-2 regression, NaN when fewer than L + 2 (pls: L + 1) predictors with a loading are present; `phi` (a NaN
+row for a predictor left out), `beta` and `colStd` are copies. On a forecast row's training window
+`fit3prf(...).predict(row)` is `estimate3prf`'s forecast of that row: the same bits where the window holds a missing
+value, to about 1e-12 relative where the batched or downdated solves give it. `estimate3prf` and `forecast3prf` take
+`refit` (default 1; "OOS Recursive" and "OOS Rolling" only, 1 required elsewhere): the first forecast row and every
+`refit`-th row after it are fitted and forecast exactly as with 1, and each row between is forecast by the last of
+those fits on its own raw predictors at that fit's scale. A predictor without a loading there stays out until the
+next refit, and a refit fit with no loadings leaves its rows without forecasts. `rollfore`, and so R²'s benchmark,
+is each row's own training mean for any interval; R² and ENC-NEW count the rows between as ordinary forecasts. With
+1 the results are unchanged bit for bit. On a 3,000 x 60 panel with holes, "OOS Recursive" (2000, 21) with one
+automatic proxy takes 0.19 s at 1, 0.040 s at 5 and 0.012 s at 21 (`pls`: 0.89, 0.18 and 0.045 s). `py/tprf3.py` has
+`fit3prf` (its `Tprf3Model` with `predict` and `predict_all`) and `refit`, `py/tprf3fast.py` has `refit` (within
+1e-13 of `py/tprf3.py`); `test-data/tprf3-parity/python-refit-reference.txt` holds Scala to `py/tprf3.py` on 15 refit
+cases, on the panel with missing values and on a complete one, and on five `fit3prf` windows. Rust has both:
+`t3prf::fit3prf(y, x, z, pls, min_obs)` returns a `Tprf3Model` with `predict`, `predictAll` (over `&[Vec<f64>]`),
+`predictAllMat` (a matrix in, a column out) and `phi`, `beta` and `colStd` as fields, and `Estimate3prfOpts::refit` defaults to 1, with an error in place of
+Scala's exception. Rust fits every Recursive and Rolling window regression by regression, so `predict` on a forecast
+row's training window is `estimate3prf`'s forecast of that row to the bit on any input, and a refit row's forecast
+and every `rollfore` are the same bits for any interval; both are held to `py/tprf3.py` on the same file, all 20
+cases (largest difference 2.3e-13). The same 3,000 x 60 run takes 0.020 s at 1, 0.0062 s at 5 and 0.0028 s at 21
+(one thread: 0.27, 0.055 and 0.015 s).
+
+**`np.nanvar`, `np.nanstd` and `np.linalg.lstsq`.** `np.nanvar` and `np.nanstd`, with `ddof` (Rust `nanvar_ddof`,
+`nanstd_ddof`), on arrays and as methods of a matrix or vector, are NumPy's to the bit, NaN when no more than `ddof`
+elements are not NaN. `np.linalg.lstsq(a, b)` and `np.linalg.lstsq(a, b, rcond)` (Rust `np::linalg::lstsq`,
+`lstsq_rcond`) return NumPy's `(x, residuals, rank, s)` with NumPy's default `rcond`, the residuals empty unless `a`
+has more rows than columns and full column rank. Up to 8 columns both solve by a one-sided Jacobi SVD, a tall `a`
+reduced first by a Householder QR to its triangle (Scala's Jacobi takes square solves only). Past that Scala calls
+LAPACK's `gelsd` (NumPy's driver), on the triangle when `a` has at least twice as many rows as columns and at most
+200 columns, else on the whole of `a`; Rust takes its own two-stage SVD, a Householder bidiagonalisation (of the QR's
+triangle when `a` has at least 1.6 times as many rows as columns, of `aᵀ`'s when it is wide) and implicit-shift QR
+on the bidiagonal, `x` back-substituted through the bidiagonal when every singular value clears the cut-off. They
+agree with NumPy to a relative 1e-10 on a well-conditioned `a`, not to the bit, and with each other to the bit where
+both solve by Jacobi; an `a` holding a NaN or an infinity is refused where NumPy raises `LinAlgError`. At 200 x 5,
+2000 x 20 and 300 x 300 with two right-hand sides Scala takes 0.5x, 0.4x and 1.0x NumPy's time and Rust 0.3x, 0.2x
+and 0.6x. `Mat.lstsq` is unchanged.
+
+**Rust `estimate3prf`.** `uni::estimate3prf(y, x, z, &opts)` is Scala's `estimate3prf`: the four procedures with
+the gap, automatic proxies, `pls`, missing values dropped per regression, a window-constant predictor left out and
+each out-of-sample window scaled by its own deviation alone. `z` is `Proxies::Auto(L)` (Scala's `Left(L)`) or
+`Proxies::Given(&z)` (`Right(z)`); the defaulted parameters are the fields of `Estimate3prfOpts`, whose `default()`
+holds Scala's defaults. `forecast3prfWith` is Scala's `forecast3prf` with every parameter; `forecast3prf` keeps its
+signature and now takes a gap and "OOS Rolling" with the default `rollwin`. It agrees with `py/tprf3.py` on
+`python-missing-reference.txt` to 2.7e-13. Recursive and Rolling forecasts read no later row, on complete data too.
+Any number of proxies: five and six, given and automatic, are held to `py/tprf3.py` on
+`python-manyproxy-reference.txt` in both twins (Rust to 3.7e-9). IS Full returns `alpha` and, with
+`computeAvar`, `avar` (`AvarEstimates`), as Scala does. `estimate_3prf_is_full`, `estimate_3prf_oos_cv` and
+`estimate_3prf_oos_rec` accept missing values and leave a constant predictor out; the two out-of-sample ones
+scale each window by its own deviation, which moves their results in the last digits.
+
+**Rust `t3prf` and the pass state.** `t3prf(y, x, z)` is Scala's `t3prf`: the three passes as batched solves,
+`x` scaled internally, a missing value carried through as Scala carries it. It and `tprfClosedForm` fill the new
+`Tprf3Result` fields `phi` (N×L), `sigma` (T×L), `phiHat` ((L+1)×N) and `beta3` ((L+1)×1) as Scala's do; the
+procedures leave them 0×0 and `None`, as Scala's do. Both are held to new `scala-reference.txt` rows (to 2.4e-13
+relative). Both also carry `X` (the predictors as scaled), `y` and `Z`, the result has Scala's derived members as
+methods (`y_hat`, `n`, `df`, `rss`, `adjRsq`, `coefficients`, `intercept`, `pass1columnsRsquared`, `estimateYhat`,
+`degreesOfFreedom`; `Display` is `toString`), and `uni::Lm` is Scala's `Lm`. `tprfClosedForm` takes a missing value as
+Scala's does, every forecast missing and passes 1 and 2 fitted over each regression's complete rows, where it returned
+an error. In both twins `tprfClosedForm` and `t3prf` return `rollfore` as a T×1 column of NaN (Scala's was a 1×1 zero):
+the closed forms compute no rolling benchmark.
+
+**Windows: the bundled OpenBLAS runs no more threads than the process has CPUs.** OpenBLAS on Windows starts a
+thread for every processor of the machine, so in a process confined to fewer CPUs by its affinity `svd`, `eig`, `eigenvalues`, `cholesky`, `np.linalg.lstsq` and bundled `matmul` ran many
+times slower (`svd` of 300 x 300 on 8 of 24 CPUs: 205 ms, now 11 ms; on one: 9.3 s, now 10 ms); it now runs one
+thread per CPU the process may use unless `OPENBLAS_NUM_THREADS`, `GOTO_NUM_THREADS` or `OMP_NUM_THREADS` sets the
+count, or the JVM runs with `-XX:ActiveProcessorCount`, which leaves OpenBLAS's own count standing. Results follow that count in the last bits, as they follow any OpenBLAS thread count; an unconfined process,
+Linux and macOS are unchanged.
+
 ## v0.26.1 — 2026-12-11
 
 **The gap's direction, and the 0.26.1 sets re-solved.** Four world keys, unset (0) in every earlier recipe and

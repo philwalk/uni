@@ -91,6 +91,25 @@ fn a_vectors_reductions_are_nps_functions_of_its_elements() {
             np::nanmin(&XS)
         ])
     );
+    let holed: Vec<f64> = XS
+        .iter()
+        .map(|&v| if v.is_infinite() { 1.0 } else { v })
+        .collect();
+    let hv = CVecD::apply(&holed);
+    assert_eq!(
+        bits(&[
+            hv.nanvar(),
+            hv.nanvar_ddof(1),
+            hv.T().nanstd(),
+            hv.T().nanstd_ddof(1)
+        ]),
+        bits(&[
+            np::nanvar(&holed),
+            np::nanvar_ddof(&holed, 1),
+            np::nanstd(&holed),
+            np::nanstd_ddof(&holed, 1)
+        ])
+    );
     let finite: Vec<f64> = XS.iter().copied().filter(|v| v.is_finite()).collect();
     let fv = CVecD::apply(&finite);
     assert_eq!(
@@ -249,6 +268,20 @@ fn a_matrix_keeps_its_shape_and_a_view_reads_as_its_own_elements() {
         bits(&np::log1p(&turned.toArray()))
     );
     assert_eq!(one(turned.nansum()), one(np::nansum(&turned.toArray())));
+    assert_eq!(
+        bits(&[
+            m.nanvar(),
+            turned.nanvar_ddof(1),
+            m.nanstd(),
+            turned.nanstd_ddof(1)
+        ]),
+        bits(&[
+            np::nanvar(&m.toArray()),
+            np::nanvar_ddof(&turned.toArray(), 1),
+            np::nanstd(&m.toArray()),
+            np::nanstd_ddof(&turned.toArray(), 1)
+        ])
+    );
     let window = MatD::create((0..20).map(f64::from).collect(), 4, 5).slice(1..3, 2..5);
     assert_eq!(
         bits(&window.expm1().toArray()),

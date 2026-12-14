@@ -35,6 +35,10 @@ class NpVecSuite extends FunSuite:
     assertEquals(bits(cv.expanding_median(2).toArray), bits(np.expanding_median(xs, 2)))
     assertEquals(bits(cv.expanding_mad(2).toArray), bits(np.expanding_mad(xs, 2)))
     assertEquals(bits(Array(cv.nansum, cv.nanmean, cv.nanmax, cv.nanmin)), bits(Array(np.nansum(xs), np.nanmean(xs), np.nanmax(xs), np.nanmin(xs))))
+    val holed = xs.map(v => if v.isInfinite then 1.0 else v)
+    val hv    = CVec(holed)
+    assertEquals(bits(Array(hv.nanvar, hv.nanvar(1), hv.T.nanstd, hv.T.nanstd(1))),
+      bits(Array(np.nanvar(holed), np.nanvar(holed, 1), np.nanstd(holed), np.nanstd(holed, 1))))
     val finite = xs.filter(v => !v.isNaN && !v.isInfinite)
     val fv     = CVec(finite)
     assertEquals(bits(Array(fv.fsum, fv.fmean)), bits(Array(np.fsum(finite), np.fmean(finite))))
@@ -85,6 +89,8 @@ class NpVecSuite extends FunSuite:
     val turned = m.T
     assertEquals(bits(turned.nan_to_num.toArray), bits(np.nan_to_num(turned.toArray)))
     assertEquals(bits(Array(turned.nansum)), bits(Array(np.nansum(turned.toArray))))
+    assertEquals(bits(Array(m.nanvar, turned.nanvar(1), m.nanstd, turned.nanstd(1))),
+      bits(Array(np.nanvar(m.toArray), np.nanvar(turned.toArray, 1), np.nanstd(m.toArray), np.nanstd(turned.toArray, 1))))
     assertEquals(turned.nan_to_num.shape, (3, 2))
     intercept[IllegalArgumentException](m.rankdata)
     val before = m.toArray.clone
@@ -110,6 +116,9 @@ class NpVecSuite extends FunSuite:
     assertEquals(bits(np.maximum_accumulate(cv).toArray), bits(np.maximum_accumulate(xs)))
     assertEquals(bits(np.rolling_median(cv, 3, 2).toArray), bits(np.rolling_median(xs, 3, 2)))
     assertEquals(bits(Array(np.nansum(cv), np.nanmax(rv))), bits(Array(np.nansum(xs), np.nanmax(xs))))
+    val holed = CVec(xs.map(v => if v.isInfinite then 1.0 else v))
+    assertEquals(bits(Array(np.nanvar(holed), np.nanvar(holed.T, 1), np.nanstd(holed), np.nanstd(holed.T, 1))),
+      bits(Array(holed.nanvar, holed.nanvar(1), holed.nanstd, holed.nanstd(1))))
     assertEquals(np.count_nonzero(cv), np.count_nonzero(xs))
     val sorted = CVec(Array(-2.0, 0.0, 0.0, 1.5, 4.0))
     assertEquals(np.searchsorted(sorted, 0.0, "right"), 3)

@@ -56,6 +56,18 @@ object NpVecOps:
     /** `np.nanmean(v)`. */
     def nanmean: Double = np.nanmean(flat(v))
 
+    /** `np.nanvar(v)`. */
+    def nanvar: Double = np.nanvar(flat(v))
+
+    /** `np.nanvar(v, ddof=ddof)`. */
+    def nanvar(ddof: Int): Double = np.nanvar(flat(v), ddof)
+
+    /** `np.nanstd(v)`. */
+    def nanstd: Double = np.nanstd(flat(v))
+
+    /** `np.nanstd(v, ddof=ddof)`. */
+    def nanstd(ddof: Int): Double = np.nanstd(flat(v), ddof)
+
     /** `np.nanmax(v)`. */
     def nanmax: Double = np.nanmax(flat(v))
 

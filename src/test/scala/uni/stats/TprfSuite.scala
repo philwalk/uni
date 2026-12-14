@@ -352,6 +352,6 @@ class TprfSuite extends FunSuite:
     assert(r.beta3.isEmpty)
     assert(r.alpha.isEmpty)
     assert(r.avar.isEmpty)
-    assertEquals(r.rollfore.shape, (1, 1))
+    assertEquals(r.rollfore.shape, (0, 0))
     assertEqualsDouble(r.rSquared, 0.42, 1e-12)
   }

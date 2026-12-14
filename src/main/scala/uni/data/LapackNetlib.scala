@@ -4,16 +4,16 @@ import dev.ludovic.netlib.lapack.LAPACK
 import org.netlib.util.intW
 
 /**
- * The three LAPACK routines `Mat` needs (`dgeev`, `dgesvd`, `dpotrf`), through netlib's
+ * The LAPACK routines `Mat` needs (`dgeev`, `dgesvd`, `dpotrf`) and `np.linalg.lstsq`'s `dgelsd`, through netlib's
  * LAPACK instead of bytedeco's LAPACKE — used when the bundled OpenBLAS must not be
  * loaded (`-Duni.mat.blas=system` on Linux, see `Mat.blasChoice`). netlib resolves the
  * system `liblapack.so.3` (`JNILAPACK`; on Ubuntu with `libopenblas0` that is the same
  * OpenBLAS already serving matmul, so one library stays resident) and otherwise falls
  * back to `F2jLAPACK`, its pure-Java translation — slower, never absent.
  *
- * Every entry point takes and returns row-major buffers with exactly the semantics of the
+ * Every entry point but `dgelsd` takes and returns row-major buffers with exactly the semantics of the
  * LAPACKE `LAPACK_ROW_MAJOR` calls in `Mat`, so the two backends are interchangeable at
- * the call site. Fortran LAPACK is column-major, so operands are transposed on the way
+ * the call site; `dgelsd` is column-major, as `np.linalg` lays its operands out. Fortran LAPACK is column-major, so operands are transposed on the way
  * in and results on the way out — the same copies LAPACKE makes internally.
  */
 private[data] object LapackNetlib:
@@ -90,6 +90,28 @@ private[data] object LapackNetlib:
     lapack.dgesvd("S", "S", m, n, a, math.max(1, m), s, u, ldu, vt, ldvt, work, lwork, info)
     if info.`val` != 0 then throw ArithmeticException(s"dgesvd failed with info=${info.`val`}")
     (toRowMajor(u, m, p, ldu), s, toRowMajor(vt, p, n, ldvt))
+
+  /** `dgelsd` on the column-major m×n `a` and the column-major `b` of `k` columns with leading dimension
+   *  `ldb` ≥ max(m, n), both overwritten as LAPACK does (the solution in `b`'s first n rows), the singular
+   *  values into `s` (min(m, n) long). Already column-major, so no transposes. Returns the rank. */
+  def dgelsd(m: Int, n: Int, k: Int, a: Array[Double], b: Array[Double], ldb: Int, s: Array[Double], rcond: Double): Int =
+    val rank  = new intW(0)
+    val info  = new intW(0)
+    val query = new Array[Double](1)
+    val iwork = new Array[Int](gelsdIworkLength(m, n))
+    lapack.dgelsd(m, n, k, a, math.max(1, m), b, ldb, s, rcond, rank, query, -1, iwork, info)
+    if info.`val` != 0 then throw ArithmeticException(s"dgelsd workspace query failed with info=${info.`val`}")
+    val lwork = math.max(1, query(0).toInt)
+    lapack.dgelsd(m, n, k, a, math.max(1, m), b, ldb, s, rcond, rank, new Array[Double](lwork), lwork, iwork, info)
+    if info.`val` != 0 then throw ArithmeticException(s"dgelsd failed with info=${info.`val`}")
+    rank.`val`
+
+  /** The integer workspace `dgelsd` needs for an m×n matrix: 3·p·levels + 11·p for p = min(m, n), `levels` the
+   *  divide-and-conquer tree's depth over LAPACK's 25-row leaves. */
+  def gelsdIworkLength(m: Int, n: Int): Int =
+    val p      = math.min(m, n)
+    val levels = math.max((math.log(p / 26.0) / math.log(2.0)).toInt + 1, 0)
+    math.max(1, 3 * p * levels + 11 * p)
 
   /** `dpotrf` with `uplo = 'L'` on a row-major symmetric n×n matrix, in place: on return
    *  the lower triangle of `aRowMajor` holds L with A = L·Lᵀ; the strict upper triangle

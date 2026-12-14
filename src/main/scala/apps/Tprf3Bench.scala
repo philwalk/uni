@@ -3,7 +3,7 @@ package uni.apps
 
 //> using jvm 22
 //> using scala 3.9.0
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.*
 import uni.data.*

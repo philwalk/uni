@@ -20,6 +20,7 @@
 14. [Scalar Extraction](#scalar-extraction)
 15. [NumPy on Arrays (`np`)](#numpy-on-arrays-np)
 16. [Pandas-Style Data Analysis](#pandas-style-data-analysis)
+17. [Three-Pass Regression Filter](#three-pass-regression-filter)
 
 ---
 
@@ -31,7 +32,7 @@
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -48,7 +49,7 @@ println(m)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -64,7 +65,7 @@ println(m)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -81,7 +82,7 @@ println(m)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -99,7 +100,7 @@ println(m)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -114,7 +115,7 @@ println(m)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -128,7 +129,7 @@ println(v)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -144,7 +145,7 @@ println(v)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -160,7 +161,7 @@ println(v)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -186,7 +187,7 @@ val e = MatD.empty            // 0x0
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -203,7 +204,7 @@ val e = MatD(2, 3, Array(1.0, 2.0, 3.0, 4.0, 5.0, 6.0))  // 2x3 from flat row-ma
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -251,7 +252,7 @@ element access — an inherent JVM-erasure cost.)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -295,7 +296,7 @@ binds tighter — parenthesize when mixing: `(A ~^ 2) *@ B`.
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -340,7 +341,7 @@ NumPy broadcasting rules: dimensions must match or be 1; size-1 axes are stretch
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -369,7 +370,7 @@ decompositions); other element types use pure-Scala fallbacks.
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -407,7 +408,7 @@ column, 1×cols), `axis = 1` over columns (rows×1).
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -451,7 +452,7 @@ Transcendental helpers (`sin`, `cos`, `tanh`, `log10`, `floor`, `ceil`, `trunc`)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -493,7 +494,7 @@ for large `Mat[Double]` inputs.
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -518,7 +519,7 @@ The generator is a bit-for-bit faithful PCG64 — with the same seed, `rand` / `
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -557,7 +558,7 @@ work use `spawn` or `withKey`, never `seed + k`.
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -606,7 +607,7 @@ cannot return `Mat[Boolean]`. All comparisons return `Mat[Boolean]`.
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -649,7 +650,7 @@ val near = m.allclose(m, rtol = 1e-5, atol = 1e-8)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -676,7 +677,7 @@ Their `*@` overloads dispatch entirely on static types — no `asInstanceOf` or 
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -692,7 +693,7 @@ val w: RVecD = RVec(arr)             // 1×3
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -708,7 +709,7 @@ println(s"${z.shape} ${o.sum} ${v.sum} ${c.shape}")   // (5,1) 5.0 6.0 (3,1)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -744,7 +745,7 @@ All of these **copy** — the vector shares no storage with the source array. Se
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -761,7 +762,7 @@ val q: Double = y.T *@ X *@ y   // = 50.0
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -791,7 +792,7 @@ val norm  = a.norm          // Euclidean norm
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -816,6 +817,7 @@ The Rust twin is `uni::np`, same names.
 | `np.searchsorted(a, v, side)` | `searchsorted(a, v, "left" \| "right")`, `v` one value or many; `searchsorted_ord` for any ordered type |
 | `np.sum`, `np.mean`, `np.var`, `np.std` (and `ddof=`) | `sum`, `mean`, `var`, `std`, each with a `ddof` overload; `variance` where `var` would need backticks |
 | `np.nansum`, `np.nanmean`, `np.max`, `np.min`, `np.argmax`, `np.argmin` | the same names |
+| `np.nanvar`, `np.nanstd` (and `ddof=`) | `nanvar`, `nanstd`, each with a `ddof` overload; NaN when no more than `ddof` elements are not NaN |
 | `np.median`, `np.percentile(x, q)` | `median`, `percentile` |
 | `np.cumsum`, `np.maximum.accumulate`, `np.minimum.accumulate` | `cumsum`, `maximum_accumulate`, `minimum_accumulate` |
 | `np.add.reduceat`, `np.maximum.reduceat` | `add_reduceat`, `maximum_reduceat` |
@@ -849,6 +851,7 @@ The Rust twin is `uni::np`, same names.
 | `np.roll(x[from:], shift)` on packed bits | `roll_bits(words, len, from, shift)`: `Long` words, bit `i` in word `i / 64` |
 | `np.save`, `np.savez`, `np.load` | `save(path, np.NpArray(x))`, `savez(path, "name" -> np.NpArray(x))`, `load(path)`: a map of `NpArray`; uncompressed only, a `savez_compressed` file is refused |
 | `scipy.optimize.nnls(a, b)` | `nnls(a, b)`: `(x, residual norm)`, SciPy's to about 1e-9, not to the bit |
+| `np.linalg.lstsq(a, b, rcond=None)`, with `rcond=` | `np.linalg.lstsq(a, b)`, `np.linalg.lstsq(a, b, rcond)` on `Mat[Double]`: `(x, residuals, rank, s)`, `residuals` empty unless `a` has more rows than columns and full column rank; a tall `a` reduced first by a Householder QR, then a one-sided Jacobi SVD up to 8 columns and LAPACK's `gelsd` (NumPy's driver) past them, NumPy's to a relative 1e-10 on a well-conditioned `a`, not to the bit; Rust `np::linalg::lstsq`, `lstsq_rcond`. `A.lstsq(b)` keeps its own rank cut-off, 1e-10 of the largest singular value |
 | `np.datetime64(s)`, `+ np.timedelta64(n, "D")`, the difference in days | `uni.time`: `parseDate(s)`, `.plusDays(n)`, `daysBetween(a, b)` |
 
 - **To the bit:** every result is NumPy's own, checked against
@@ -914,7 +917,7 @@ All methods are defined on `Mat[T]` and work with `MatD`, `MatF`, and `MatB`.
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -929,7 +932,7 @@ m.head(2)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -948,7 +951,7 @@ m.tail(2)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -961,7 +964,7 @@ m.idxmin(1)   // 3x1 — row minimums at cols:    (1, 0, 1)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -978,7 +981,7 @@ m.idxmax(1)   // 3x1 — row maximums at cols:    (0, 1, 0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -994,7 +997,7 @@ m.cummax(0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1014,7 +1017,7 @@ m.cummin(0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1026,7 +1029,7 @@ m.nlargest(3)   // 1x3: (5.0, 4.0, 3.0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1042,7 +1045,7 @@ m.nsmallest(3)  // 1x3: (0.0, 1.0, 2.0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1062,7 +1065,7 @@ m.between(2.0, 6.0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1074,7 +1077,7 @@ m.nunique   // 3
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1090,7 +1093,7 @@ m.valueCounts   // Array((2.0, 2), (1.0, 2), (3.0, 2)) — ties broken by order
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1106,7 +1109,7 @@ m.shift(1, Double.NaN)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1126,7 +1129,7 @@ prices.pct_change()
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1145,7 +1148,7 @@ m.fillna(0.0)
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1163,7 +1166,7 @@ val (labels, stats) = m.describe
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.data.*
 
@@ -1188,7 +1191,7 @@ Available aggregations: `.mean`, `.sum`, `.min`, `.max`, `.std`
 ```scala
 #!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
 
-//> using dep org.vastblue:uni_3:0.26.1
+//> using dep org.vastblue:uni_3:0.26.2
 
 import uni.*
 import uni.data.*
@@ -1207,6 +1210,47 @@ val dbl = loadSmart(csv, _.toDouble)                    // MatResult[Double]
 val prices: ColVec[Double] = dbl("Price")
 println(s"${col.sum} ${maybeQ.isDefined} $idx ${prices.sum}")  // 25.24 true Map(Price -> 0, Qty -> 1) 25.24
 csv.delete()
+```
+
+---
+
+## Three-Pass Regression Filter
+
+`uni.stats.Tprf3` is Kelly and Pruitt's three-pass regression filter. `estimate3prf` runs "IS Full",
+"OOS Recursive", "OOS Cross Val" or "OOS Rolling"; `Z` is `Right(proxies)` or `Left(L)` for L automatic
+proxies built from the target. Missing values (NaN) are dropped regression by regression, and each
+out-of-sample window is scaled by its own column deviation.
+
+`fit3prf(y, X, Z, pls, minObs)` fits one window and returns a `Tprf3Model`, whose `predict` takes a raw
+predictor row: on a forecast row's training window it gives `estimate3prf`'s forecast of that row.
+`refit = k` (Recursive and Rolling only) fits the first forecast row and every k-th row after it and
+forecasts each row between from the last fit, so the work falls about k-fold; a refit row's forecast, and
+every row's training mean (`rollfore`), are the same for any k.
+
+```scala
+#!/usr/bin/env -S scala-cli shebang -Wunused:imports -Wunused:locals -deprecation
+
+//> using dep org.vastblue:uni_3:0.26.2
+
+import uni.data.*
+import uni.stats.Tprf3
+
+Mat.setSeed(7)
+val f = MatD.randn(300, 1)                              // one latent factor
+val X = f *@ MatD.randn(1, 20) + MatD.randn(300, 20)    // 20 predictors it drives
+val y = f * 0.7 + MatD.randn(300, 1) * 0.5
+X(5, 2) = Double.NaN                                    // missing: dropped per regression
+
+// Recursive out of sample with the target as proxy: rows 151, 161, 171, ... are
+// fitted; a row between is forecast by the last fit, on its own raw predictors
+val r = Tprf3.estimate3prf(y, X, Left(1), "OOS Recursive", mintrain = (150, 0), refit = 10)
+
+// fit once, forecast many: the window [0, 200) is the one row 201 is fitted on
+val m    = Tprf3.fit3prf(y(0 until 200, ::), X(0 until 200, ::), Left(1), minObs = 150)
+val f201 = m.predict(Array.tabulate(X.cols)(j => X(201, j)))   // raw row, NaN = missing
+val all  = m.predictAll(X)                                     // 300x1
+val phi  = m.phi                                               // 20x1 pass-1 loadings
+println(f"R² ${r.rSquared}%.3f  row 201 $f201%.4f  ${all.rows} forecasts  phi ${phi.rows}x${phi.cols}")
 ```
 
 ---

@@ -60,6 +60,21 @@ class LapackNetlibSuite extends FunSuite:
       assert(maxAbsDiff(utu.flatten, MatD.eye(p).flatten) < 1e-9, s"$m x $n U orthonormal")
   }
 
+  test("dgelsd (column-major) solves as np.linalg.lstsq does: square, wide and tall") {
+    for (m, n) <- List((12, 12), (10, 14), (20, 11)) do
+      MatD.setSeed(m * 100 + n)
+      val a   = MatD.randn(m, n)
+      val b   = MatD.randn(m, 2)
+      val ldb = math.max(m, n)
+      val cb  = Array.tabulate(ldb * 2)(at => if at % ldb < m then b(at % ldb, at / ldb) else 0.0)
+      val s   = new Array[Double](math.min(m, n))
+      val rank = LapackNetlib.dgelsd(m, n, 2, a.T.flatten, cb, ldb, s, math.ulp(1.0) * ldb)
+      val (x, _, rankRef, sRef) = np.linalg.lstsq(a, b)
+      assertEquals(rank, rankRef, s"$m x $n rank")
+      assert(maxAbsDiff(s, sRef) < 1e-9, s"$m x $n singular values")
+      assert(maxAbsDiff(Array.tabulate(n * 2)(at => cb(at % 2 * ldb + at / 2)), x.flatten) < 1e-9, s"$m x $n solution")
+  }
+
   test("dpotrf lower: L Lt reconstructs A, matches bytedeco cholesky, and rejects indefinite") {
     MatD.setSeed(3)
     val r = MatD.randn(6, 6)

@@ -140,6 +140,31 @@ macro_rules! np_methods {
                 np::nanmean(&elements(self.mat()))
             }
 
+            /// `np.nanvar(m)`: the population variance of the elements that are not NaN.
+            #[must_use]
+            pub fn nanvar(&self) -> f64 {
+                np::nanvar(&elements(self.mat()))
+            }
+
+            /// `np.nanvar(m, ddof=ddof)`.
+            #[must_use]
+            pub fn nanvar_ddof(&self, ddof: usize) -> f64 {
+                np::nanvar_ddof(&elements(self.mat()), ddof)
+            }
+
+            /// `np.nanstd(m)`: the population standard deviation of the elements that are not
+            /// NaN.
+            #[must_use]
+            pub fn nanstd(&self) -> f64 {
+                np::nanstd(&elements(self.mat()))
+            }
+
+            /// `np.nanstd(m, ddof=ddof)`.
+            #[must_use]
+            pub fn nanstd_ddof(&self, ddof: usize) -> f64 {
+                np::nanstd_ddof(&elements(self.mat()), ddof)
+            }
+
             /// `np.nanmax(m)`: the largest element that is not NaN.
             ///
             /// # Panics

@@ -31,7 +31,7 @@ object Tprf3 {
         residuals: MatD,
         rSquared:  Double,
         encnew:    Double = Double.NaN,
-        rollfore:  MatD   = MatD.zeros(1, 1),
+        rollfore:  MatD   = MatD.zeros(0, 0),
         X:         MatD   = MatD.zeros(0, 0),
         y:         MatD   = MatD.zeros(0, 0),
         Z:         MatD   = MatD.zeros(0, 0),
@@ -59,6 +59,7 @@ object Tprf3 {
         forecasts = yHat,
         residuals = y - yHat,
         rSquared  = 0.0, // Tests usually check specific values of phi/sigma/beta
+        rollfore  = nanCol(y.rows),
         X = X, y = y, Z = Z,
         phi    = phi,
         sigma  = sigma,
@@ -195,8 +196,13 @@ object Tprf3 {
    *    ŷ = J(T)Xα̂
    *
    *  where Wxz = J(N)·X'·J(T)·Z,  Sxx = X'·J(T)·X,  J(k) = I_k − (1/k)·1·1'
-   *  Pass-1 (Phi) and pass-2 (Sigma) are still computed for phi/sigma fields. */
+   *  Pass-1 (Phi) and pass-2 (Sigma) are still computed for phi/sigma fields, one [[Lm]] per
+   *  regression over its complete rows; one left with fewer rows than coefficients takes the
+   *  minimum-norm solution, as in [[estimate3prf]]. `rollfore` is a column of NaN, as in
+   *  [[t3prf]]: neither computes a rolling benchmark. Throws `IllegalArgumentException` unless
+   *  X has more columns and more rows than Z has columns: the formula is not identified there. */
   def tprfClosedForm(y: MatD, X: MatD, Z: MatD): Tprf3Result =
+    requireIdentified("tprfClosedForm", X, Z)
     val Xn   = X / nanStdCols(X)
     val T    = Xn.rows; val N = Xn.cols
     // J(T)/J(N) products expressed as centering — no dense T×T matrix
@@ -244,6 +250,7 @@ object Tprf3 {
       forecasts = y_hat_val,
       residuals = resids,
       rSquared  = rsq,
+      rollfore  = nanCol(T),
       X = Xn, y = y, Z = Z,
       beta3  = Some(beta3),
       phi    = phi,
@@ -256,8 +263,12 @@ object Tprf3 {
   /** Vectorized 3PRF: K&P t3prf with batch matrix solves replacing N+T OLS loops.
    *  Normalizes X internally (nanStdCols). Produces identical results to tprfClosedForm.
    *  Pass-3: beta = [iota(T) Sigma] \ y,  ŷ = [iota(T) Sigma]·beta
-   *  (cf. tprfClosedForm closed form: α̂ = Wxz(Wxz'SxxWxz)⁻¹Wxz'X'J(T)y, ŷ = J(T)Xα̂) */
+   *  (cf. tprfClosedForm closed form: α̂ = Wxz(Wxz'SxxWxz)⁻¹Wxz'X'J(T)y, ŷ = J(T)Xα̂)
+   *  This is the batched form and carries a missing value through as NaN; [[tprfClosedForm]]
+   *  and [[estimate3prf]] are the forms that drop incomplete rows. Throws
+   *  `IllegalArgumentException` unless X has more columns and more rows than Z has columns. */
   def t3prf(y: MatD, X: MatD, Z: MatD): Tprf3Result = {
+    requireIdentified("t3prf", X, Z)
     val Xn        = X / nanStdCols(X)
     val designZ   = withIntercept(Z)
     val B1        = (designZ.T *@ designZ).inverse *@ (designZ.T *@ Xn)
@@ -278,6 +289,7 @@ object Tprf3 {
       forecasts = y_hat_val,
       residuals = resids,
       rSquared  = rsq,
+      rollfore  = nanCol(Xn.rows),
       X         = Xn,
       y         = y,
       Z         = Z,
@@ -400,11 +412,122 @@ object Tprf3 {
     // caller's arrays — MatD(rows, cols, data) would have aliased `y`.
     plsClosedForm(y.toCVec, x.toMat)
 
+  // ── Fitted model ───────────────────────────────────────────────────────────
+
+  /** A three-pass filter fitted on one window: what a forecast of any row needs.
+   *
+   *  Built by [[fit3prf]]. [[predict]] takes a raw predictor row: each value is
+   *  scaled by the window's column deviation, a missing value (NaN) is left out of
+   *  that row's pass-2 regression, and a predictor with no loading never enters it.
+   *  The fields are copies; changing them does not change the forecasts. */
+  final class Tprf3Model private[Tprf3] (
+    design:  MatD,              // pass-2 design: [1 | Phi], or Phi alone for pls
+    beta3:   MatD,
+    invSd:   Array[Double],     // reciprocal window std; NaN for a predictor left out
+    stdRow:  MatD,
+    meanRow: Option[MatD],      // pls: column means of the scaled window
+  ):
+    private val n = design.rows
+    private val l = beta3.rows - 1
+    private val minPresent = design.cols + 1
+
+    /** (N×L) pass-1 loadings; a NaN row marks a predictor left out of the fit. */
+    val phi: MatD =
+      if meanRow.isDefined then design.copy else design(0 until n, 1 until design.cols)
+
+    /** (L+1 × 1) pass-3 coefficients: the intercept, then one slope per factor. */
+    val beta: MatD = beta3.copy
+
+    /** (1×N) column std over the window; NaN for a predictor constant there or with
+     *  fewer than two values. */
+    val colStd: MatD = stdRow.copy
+
+    /** Forecast for one raw predictor row (NaN = missing). NaN when the row holds
+     *  fewer than L + 2 (pls: L + 1) of the predictors that have a loading. */
+    def predict(row: Array[Double]): Double =
+      require(row.length == n, s"row length ${row.length} != $n predictors")
+      forecast(row(_))
+
+    /** Forecast for each raw predictor row. */
+    def predictAll(rows: Array[Array[Double]]): Array[Double] =
+      val out = Array.ofDim[Double](rows.length)
+      var i = 0
+      while i < rows.length do { out(i) = predict(rows(i)); i += 1 }
+      out
+
+    /** Forecast for each row of a raw predictor matrix (rows × N), as a column. */
+    def predictAll(X: MatD): MatD =
+      require(X.cols == n, s"X has ${X.cols} columns, the model $n predictors")
+      val out = Array.ofDim[Double](X.rows)
+      var i = 0
+      while i < X.rows do
+        val r = i
+        out(i) = forecast(X.atD(r, _))
+        i += 1
+      Mat.create(out, X.rows, 1)
+
+    /** Passes 2 and 3 for one row read through `x`, in the operations the
+     *  procedures' own forecast of that row takes. */
+    private[Tprf3] def forecast(x: Int => Double): Double = meanRow match
+      case None =>
+        olsDropNan(n, k => x(k) * invSd(k), design, minPresent) match
+          case None => Double.NaN
+          case Some(b) =>
+            var acc = beta3(0, 0)
+            var j = 0
+            while j < l do { acc += b.atD(j + 1, 0) * beta3(j + 1, 0); j += 1 }
+            acc
+      case Some(mean) =>
+        val xc = scaleCols(Mat.create(Array.tabulate(n)(x), 1, n), Some(invSd)) - mean
+        nanOls(xc.T, design, minPresent, hasNan = true) match
+          case None        => Double.NaN
+          case Some(sigma) => (MatD.hstack(MatD.ones(1, 1), sigma.T) *@ beta3)(0, 0)
+
+  /** A model from one of the procedures' fits and its window's reciprocal std. */
+  private def modelOf(f: Fitted, invSd: Array[Double]): Tprf3Model =
+    Tprf3Model(f.design, f.beta, invSd, Mat.create(invSd.map(1.0 / _), 1, invSd.length), f.colMean)
+
+  /** Fits the three passes once on (y, X, Z), for forecasting any number of rows.
+   *
+   *  As in [[estimate3prf]]'s out-of-sample procedures: X is scaled by its own
+   *  column deviation, every regression drops its own incomplete rows, a predictor
+   *  constant over the window or with fewer than `minObs` values has no loading,
+   *  and automatic proxies (`Left(L)`) are built from the target and the residuals.
+   *  `pls` applies to automatic proxies only. On a forecast row's training window,
+   *  `fit3prf(...).predict(row)` is [[estimate3prf]]'s forecast of that row: the same
+   *  bits where that forecast is fitted regression by regression on a window scaled
+   *  directly (any window holding a missing value; any Rolling window that leaves a
+   *  predictor out), within about 1e-12 relative where it comes from the batched or
+   *  downdated solves.
+   *
+   *  @param minObs pass-1 minimum count per predictor; the procedures use 10 with
+   *                given proxies and, under automatic proxies, `mintrain`'s size
+   *                (Recursive) or `rollwin`'s minimum (Rolling)
+   */
+  def fit3prf(y: MatD, X: MatD, Z: Either[Int, MatD], pls: Boolean = false, minObs: Int = 10): Tprf3Model =
+    require(y.cols == 1, s"y must be one column, got ${y.cols}")
+    require(X.rows == y.rows, s"X has ${X.rows} rows but y has ${y.rows}")
+    Z match
+      case Right(z) => require(z.rows == y.rows, s"Z has ${z.rows} rows but y has ${y.rows}")
+      case Left(l)  => require(l >= 1, s"automatic proxies need L >= 1, got $l")
+    val std = stdCols(X, anyNan(X), Double.NaN)
+    val inv = Array.tabulate(std.cols)(j => 1.0 / std.atD(0, j))
+    val fit = Z match
+      case Right(z) => t3prfDropNan(y, X, Some(inv), z, None, minObs)
+      case Left(l)  =>
+        autoproxyFit(y, l, r0 =>
+          if pls then runT3prf(y, X, Some(inv), r0, pls = true, None, minObs, hasNan = true)
+          else t3prfDropNan(y, X, Some(inv), r0, None, minObs))
+    val f = fit.fitted
+    Tprf3Model(f.design, f.beta, inv, std, f.colMean)
+
   // ── NaN-aware OLS ──────────────────────────────────────────────────────────
 
   /** OLS with silent NaN-row filtering.
    *  Rows where y or any X column is NaN are dropped before fitting.
-   *  All downstream members (coef_, rSquared, etc.) reflect the filtered data. */
+   *  All downstream members (coef_, rSquared, etc.) reflect the filtered data.
+   *  Fewer rows kept than coefficients take the minimum-norm solution, as `np.linalg.lstsq`
+   *  gives; no row kept, with a coefficient to fit, throws `ArithmeticException`. */
   class Lm(y: MatD, X: MatD, addIntercept: Boolean = true):
     private val validIdx: Seq[Int] = (0 until X.rows).filter { i =>
       !y(i, 0).isNaN && (0 until X.cols).forall(j => !X(i, j).isNaN)
@@ -416,9 +539,8 @@ object Tprf3 {
     private val Xaug: MatD =
       if addIntercept then MatD.hstack(MatD.ones(nObs, 1), Xf) else Xf
     val nParams: Int = Xaug.cols
-    private val XtX: MatD   = Xaug.T *@ Xaug
-    private val Xty: MatD   = Xaug.T *@ yf
-    private[uni] val beta: MatD  = XtX.inverse *@ Xty
+    private[uni] val beta: MatD =
+      if nObs == 0 then (Xaug.T *@ Xaug).inverse *@ (Xaug.T *@ yf) else solveOls(yf, Xaug)
     val intercept_ : Double = if addIntercept then beta(0, 0) else 0.0
     val coef_      : MatD   = if addIntercept then beta(1 until nParams, ::) else beta
     private val yHatLm:   MatD = Xaug *@ beta
@@ -434,6 +556,41 @@ object Tprf3 {
       else 1.0 - (1.0 - rSquared) * (nObs - 1.0) / dfResid
 
   // ── Private helpers ────────────────────────────────────────────────────────
+
+  /** A Cholesky pivot at or under this share of its diagonal marks normal equations as
+   *  rank deficient; the Rust twin's floor. */
+  private val PivotFloor = 64.0 * math.ulp(1.0)
+
+  /** True when the symmetric `a` is not positive definite to working precision: its
+   *  Cholesky factorisation meets a pivot at or under `PivotFloor` of its diagonal. */
+  private def deficient(a: MatD): Boolean =
+    val k = a.rows
+    val l = Array.ofDim[Double](k * k)
+    var bad = false
+    var i = 0
+    while i < k && !bad do
+      var j = 0
+      while j <= i && !bad do
+        var sum = a.atD(i, j)
+        var q = 0
+        while q < j do { sum -= l(i * k + q) * l(j * k + q); q += 1 }
+        if i != j then l(i * k + j) = sum / l(j * k + j)
+        else if isNan(sum) || sum <= a.atD(i, i) * PivotFloor then bad = true
+        else l(i * k + i) = math.sqrt(sum)
+        j += 1
+      i += 1
+    bad
+
+  /** The inverse of normal equations `a`; `ArithmeticException` when they are rank
+   *  deficient, which the callers answer with the minimum-norm solution. */
+  private def inverseOfNormal(a: MatD): MatD =
+    if deficient(a) then throw ArithmeticException("normal equations are rank deficient")
+    else a.inverse
+
+  /** The closed forms need more predictors and more rows than proxies. */
+  private def requireIdentified(form: String, X: MatD, Z: MatD): Unit =
+    require(X.cols > Z.cols && X.rows > Z.cols,
+      s"$form needs more predictors and more rows than proxies; got ${X.cols} predictors, ${X.rows} rows, ${Z.cols} proxies")
 
   /** Primitive NaN test. `x.isNaN` on a `Double` routes through `Predef.double2Double`,
    *  which BOXES x into a java.lang.Double just to call its instance `isNaN` — defeating
@@ -462,20 +619,28 @@ object Tprf3 {
   private def centerRows(m: MatD): MatD =
     m - (m.sum(1) / m.cols.toDouble)
 
-  /** Column std-dev ignoring NaN; returns (1×N). Zero/degenerate columns → 1.
+  /** Column std-dev ignoring NaN; returns (1×N). A constant column, or one with
+   *  fewer than two values, reads `constAs`: 1 keeps it unscaled, NaN marks it
+   *  for leaving out of the fit (see estimate3prf).
+   *  A column is constant when its values are equal, not when its computed
+   *  deviation is zero: the mean of equal values need not round back to them.
    *  Row-major sweep (i outer, j inner): each column accumulates in the same i=0..rows
    *  order as a column-outer loop, so the result is bit-identical — but memory is touched
    *  sequentially over the row-major backing array instead of striding cols*8 bytes/step. */
-  private def nanStdCols(m: MatD): MatD =
+  private def nanStdCols(m: MatD, constAs: Double = 1.0): MatD =
     val rows = m.rows; val cols = m.cols
     val n    = Array.ofDim[Int](cols)
     val sum  = Array.ofDim[Double](cols)
+    val head = Array.ofDim[Double](cols)
+    val vary = Array.ofDim[Boolean](cols)
     var i = 0
     while i < rows do
       var j = 0
       while j < cols do
         val v = m.atD(i, j)
-        if !isNan(v) then { n(j) += 1; sum(j) += v }
+        if !isNan(v) then
+          if n(j) == 0 then head(j) = v else if v != head(j) then vary(j) = true
+          n(j) += 1; sum(j) += v
         j += 1
       i += 1
     val mu = Array.ofDim[Double](cols)
@@ -494,10 +659,10 @@ object Tprf3 {
     j = 0
     while j < cols do
       arr(j) =
-        if n(j) > 1 then
+        if n(j) > 1 && vary(j) then
           val sd = math.sqrt(ss(j) / (n(j) - 1))
-          if sd == 0.0 then 1.0 else sd
-        else 1.0
+          if sd == 0.0 then constAs else sd
+        else constAs
       j += 1
     Mat.create(arr, 1, cols)
 
@@ -547,15 +712,20 @@ object Tprf3 {
   /** Column std-dev (1×N). When `hasNan` is false, skips the per-element NaN
    *  test and per-column count of nanStdCols (every column has `rows` obs),
    *  giving bit-identical results via the same accumulation order. */
-  private def stdCols(m: MatD, hasNan: Boolean): MatD =
-    if hasNan then nanStdCols(m)
+  private def stdCols(m: MatD, hasNan: Boolean, constAs: Double = 1.0): MatD =
+    if hasNan then nanStdCols(m, constAs)
     else
       val rows = m.rows; val cols = m.cols
       val sum  = Array.ofDim[Double](cols)
+      val vary = Array.ofDim[Boolean](cols)
       var i = 0
       while i < rows do
         var j = 0
-        while j < cols do { sum(j) += m.atD(i, j); j += 1 }
+        while j < cols do
+          val v = m.atD(i, j)
+          if v != m.atD(0, j) then vary(j) = true
+          sum(j) += v
+          j += 1
         i += 1
       val mu = Array.ofDim[Double](cols)
       var j = 0
@@ -570,10 +740,10 @@ object Tprf3 {
       j = 0
       while j < cols do
         arr(j) =
-          if rows > 1 then
+          if rows > 1 && vary(j) then
             val sd = math.sqrt(ss(j) / (rows - 1))
-            if sd == 0.0 then 1.0 else sd
-          else 1.0
+            if sd == 0.0 then constAs else sd
+          else constAs
         j += 1
       Mat.create(arr, 1, cols)
 
@@ -609,7 +779,7 @@ object Tprf3 {
    *  `window` may be a zero-copy `slice` view; it is read through stride-safe
    *  `atD` and nothing the size of the window is allocated. */
   private def invStdCols(window: MatD, hasNan: Boolean): Array[Double] =
-    val stds = stdCols(window, hasNan)
+    val stds = stdCols(window, hasNan, Double.NaN)
     Array.tabulate(stds.cols)(j => 1.0 / stds.atD(0, j))
 
   /** Multiply column j of `m` by `f(j)`; identity when `f` is absent.
@@ -679,37 +849,44 @@ object Tprf3 {
       i += 1
     Mat.create(out, n, cols)
 
-  /** Column std-devs over the rows of `m` outside [lo, hi), without
-   *  materializing that subset. Zero/degenerate columns → 1. */
-  private def stdColsExcluding(m: MatD, lo: Int, hi: Int): Array[Double] =
-    val rows = m.rows; val cols = m.cols
-    val a = math.max(lo, 0); val b = math.min(hi, rows)
-    val drop = if b > a then b - a else 0
-    val keep = rows - drop
-    val out  = Array.fill(cols)(1.0)
-    if keep <= 1 then out
+  /** Std-dev of column `j` of `m` over the rows outside [a, a + drop), NaN for a
+   *  column constant there. `keep` is the number of rows read. */
+  private def sdExcluding(m: MatD, j: Int, a: Int, drop: Int, keep: Int): Double =
+    if keep <= 1 then Double.NaN
     else
-      val sum = Array.ofDim[Double](cols)
+      val head = m.atD(if a > 0 then 0 else drop, j)
+      var vary = false
+      var sum  = 0.0
       var i = 0
       while i < keep do
-        val r = if i < a then i else i + drop        // skip the dropped block
-        var j = 0
-        while j < cols do { sum(j) += m.atD(r, j); j += 1 }
+        val v = m.atD(if i < a then i else i + drop, j)      // skip the dropped block
+        if v != head then vary = true
+        sum += v
         i += 1
-      val mu = Array.tabulate(cols)(j => sum(j) / keep)
-      val ss = Array.ofDim[Double](cols)
-      i = 0
-      while i < keep do
-        val r = if i < a then i else i + drop
-        var j = 0
-        while j < cols do { val d = m.atD(r, j) - mu(j); ss(j) += d * d; j += 1 }
-        i += 1
-      var j = 0
-      while j < cols do
-        val s = math.sqrt(ss(j) / (keep - 1))
-        out(j) = if s == 0.0 then 1.0 else s
-        j += 1
-      out
+      if !vary then Double.NaN
+      else
+        val mu = sum / keep
+        var ss = 0.0
+        i = 0
+        while i < keep do
+          val d = m.atD(if i < a then i else i + drop, j) - mu
+          ss += d * d
+          i += 1
+        val sd = math.sqrt(ss / (keep - 1))
+        if sd == 0.0 then Double.NaN else sd
+
+  /** Column std-devs over the rows of `m` outside [lo, hi), without
+   *  materializing that subset. Constant columns → NaN. */
+  private def stdColsExcluding(m: MatD, lo: Int, hi: Int): Array[Double] =
+    val rows = m.rows
+    val a = math.max(lo, 0); val b = math.min(hi, rows)
+    val drop = if b > a then b - a else 0
+    Array.tabulate(m.cols)(j => sdExcluding(m, j, a, drop, rows - drop))
+
+  /** Share of a column's whole-sample squared spread under which the downdate in
+   *  invStdDropRows is recomputed directly: the downdate carries a relative error
+   *  near 1e-16 of the whole-sample figure, so above this share it keeps eight digits. */
+  private val DowndateFloor = 1e-8
 
   /** Reciprocal column std-devs for the window that drops rows [lo, hi).
    *
@@ -753,9 +930,12 @@ object Tprf3 {
           val muLoo = (fullSum(j) - dropSum(j)) / keep
           val shift = muLoo - mu
           val ss0   = (fullSsd(j) - dropSsd(j)) - keep.toDouble * shift * shift
-          val ss    = if ss0 > 0.0 then ss0 else 0.0     // clamp tiny negative from rounding
-          val s     = math.sqrt(ss / (keep - 1))
-          inv(j) = 1.0 / (if s == 0.0 then 1.0 else s)
+          // a kept spread this far under the whole column's is all cancellation,
+          // and a column constant over the kept rows must read as constant
+          val s =
+            if ss0 <= DowndateFloor * fullSsd(j) then sdExcluding(src, j, a, drop, keep)
+            else math.sqrt(ss0 / (keep - 1))
+          inv(j) = if s == 0.0 then Double.NaN else 1.0 / s
           j += 1
         inv
       case _ if hasNan =>
@@ -807,7 +987,7 @@ object Tprf3 {
   private def nanOls(y: MatD, X: MatD, minObs: Int, hasNan: Boolean): Option[MatD] =
     if !hasNan then
       if y.rows < minObs then None
-      else Some((X.T *@ X).inverse *@ (X.T *@ y))
+      else Some(solveOls(y, X))
     else
       val validBuf = Array.newBuilder[Int]
       var i = 0
@@ -823,11 +1003,20 @@ object Tprf3 {
       val valid = validBuf.result()
       if valid.length < minObs then None
       else if valid.length == y.rows then
-        Some((X.T *@ X).inverse *@ (X.T *@ y))   // nothing filtered — skip the copies
+        Some(solveOls(y, X))   // nothing filtered — skip the copies
       else
         val yv  = selectRows(y, valid.toIndexedSeq)
         val Xv  = selectRows(X, valid.toIndexedSeq)
-        Some((Xv.T *@ Xv).inverse *@ (Xv.T *@ yv))
+        Some(solveOls(yv, Xv))
+
+  /** Normal equations; with fewer rows than coefficients (a pass 3 on one row), or
+   *  normal equations that are singular, the minimum-norm solution, as
+   *  `np.linalg.lstsq` gives. */
+  private def solveOls(y: MatD, X: MatD): MatD =
+    if X.rows < X.cols then np.linalg.lstsq(X, y)._1
+    else
+      try inverseOfNormal(X.T *@ X) *@ (X.T *@ y)
+      catch case _: ArithmeticException => np.linalg.lstsq(X, y)._1
 
   /** Prepend an intercept column: [1 | X]. Writes the augmented matrix into a
    *  single buffer (intercept slot + row copy) instead of allocating a `ones`
@@ -891,12 +1080,12 @@ object Tprf3 {
   ): TailResult = {
     val T = y.rows
     if T < minObs then
-      TailResult(Mat.create(Array.fill(T)(Double.NaN), T, 1), Double.NaN)
+      TailResult(Mat.create(Array.fill(T)(Double.NaN), T, 1), Double.NaN, noFit(X.cols, Z.cols))
     else
       // Pass 1: batch OLS — all N columns of X on Z simultaneously
       val designZ = withIntercept(Z)
       val ZtX     = scaleCols(designZ.T *@ X, invSd)    // == designZ'·(X·D⁻¹)
-      val B1      = (designZ.T *@ designZ).inverse *@ ZtX
+      val B1      = inverseOfNormal(designZ.T *@ designZ) *@ ZtX
       t3prfTail(y, X, invSd, withIntercept(B1(1 until B1.rows, ::).T), oosX, hasNan)
     }
 
@@ -904,8 +1093,23 @@ object Tprf3 {
    *  fitted series, while every OOS window reads just `yhatt` — materialising
    *  yhat there would cost a matmul and a T×1 allocation per window, discarded
    *  immediately. */
-  private class TailResult(mkYhat: => MatD, val yhatt: Double):
+  private class TailResult(mkYhat: => MatD, val yhatt: Double, mkFitted: => Fitted):
     lazy val yhat: MatD = mkYhat
+    /** What forecasting another row needs; built only when a model is asked for. */
+    lazy val fitted: Fitted = mkFitted
+
+  /** A fit's forecasting state: the pass-2 design ([1 | Phi], or Phi alone for
+   *  pls), the pass-3 coefficients and, for pls, the scaled window's column means. */
+  private case class Fitted(design: MatD, beta: MatD, colMean: Option[MatD])
+
+  /** The state of a window too short to fit: every forecast from it is NaN. */
+  private def noFit(n: Int, l: Int): Fitted =
+    Fitted(nanMat(n, l + 1), nanMat(l + 1, 1), None)
+
+  private def nanMat(r: Int, c: Int): MatD =
+    val a = new Array[Double](r * c)
+    java.util.Arrays.fill(a, Double.NaN)
+    Mat.create(a, r, c)
 
   /** Passes 2 and 3 plus the optional out-of-sample forecast, given the pass-1
    *  design `designPhi = [1 | Phi]`. Shared by the direct pass-1 path above and
@@ -921,7 +1125,7 @@ object Tprf3 {
     val L = designPhi.cols - 1
 
     // Pass 2: batch OLS — all T rows of X on Phi simultaneously
-    val PtPinv   = (designPhi.T *@ designPhi).inverse
+    val PtPinv   = inverseOfNormal(designPhi.T *@ designPhi)
     val dpScaled = scaleRows(designPhi, invSd)        // == D⁻¹·designPhi
     val Sigma    = ((X *@ dpScaled) *@ PtPinv.T)(::, 1 until L + 1)   // T×L
 
@@ -940,7 +1144,7 @@ object Tprf3 {
         while j < L do { acc += bo(0, j + 1) * beta(j + 1, 0); j += 1 }
         acc
 
-    TailResult(Xaug *@ beta, yhatt)
+    TailResult(Xaug *@ beta, yhatt, Fitted(designPhi, beta, None))
 
   /** t3prfFast with pass 1 taken from a downdate of `fs` rather than computed
    *  from the window: the window keeps every row but the contiguous block
@@ -961,11 +1165,141 @@ object Tprf3 {
   ): TailResult =
     val T = y.rows
     if T < minObs then
-      TailResult(Mat.create(Array.fill(T)(Double.NaN), T, 1), Double.NaN)
+      TailResult(Mat.create(Array.fill(T)(Double.NaN), T, 1), Double.NaN, noFit(X.cols, fs.designZ.cols - 1))
     else
       val (ztz, ztx) = fs.pass1Downdated(lo, hi, invSd)
-      val B1 = ztz.inverse *@ ztx
+      val B1 = inverseOfNormal(ztz) *@ ztx
       t3prfTail(y, X, invSd, withIntercept(B1(1 until B1.rows, ::).T), oosX, hasNan)
+
+  /** OLS of `resp(0 until n)` on the rows of `design`, over the rows where the
+   *  response and every design entry are present. None under `minObs` such rows, or
+   *  with none. Fewer rows than coefficients, or singular normal equations, take the
+   *  minimum-norm solution, as `np.linalg.lstsq` gives. */
+  private def olsDropNan(n: Int, resp: Int => Double, design: MatD, minObs: Int): Option[MatD] =
+    val p   = design.cols
+    val xtx = Array.ofDim[Double](p * p)
+    val xty = Array.ofDim[Double](p)
+    val row = Array.ofDim[Double](p)
+    var used = 0
+    var i = 0
+    while i < n do
+      val r = resp(i)
+      var ok = !isNan(r)
+      var j = 0
+      while j < p && ok do
+        val v = design.atD(i, j)
+        if isNan(v) then ok = false else row(j) = v
+        j += 1
+      if ok then
+        used += 1
+        var a = 0
+        while a < p do
+          val ra = row(a)
+          xty(a) += ra * r
+          var b = 0
+          while b < p do { xtx(a * p + b) += ra * row(b); b += 1 }
+          a += 1
+      i += 1
+    def minNorm: MatD =
+      val a = Array.ofDim[Double](used * p)
+      val b = Array.ofDim[Double](used)
+      var at = 0
+      var k = 0
+      while k < n do
+        val r = resp(k)
+        var ok = !isNan(r)
+        var j = 0
+        while j < p && ok do
+          val v = design.atD(k, j)
+          if isNan(v) then ok = false else a(at * p + j) = v
+          j += 1
+        if ok then { b(at) = r; at += 1 }
+        k += 1
+      np.linalg.lstsq(Mat.create(a, used, p), Mat.create(b, used, 1))._1
+    if used < math.max(minObs, 1) then None
+    else if used < p then Some(minNorm)
+    else
+      try Some(inverseOfNormal(Mat.create(xtx, p, p)) *@ Mat.create(xty, p, 1))
+      catch case _: ArithmeticException => Some(minNorm)
+
+  /** The three passes with missing values: every regression drops its own
+   *  incomplete rows. A predictor with fewer than `minObs` rows in pass 1 has no
+   *  loading and leaves pass 2; a row of X then loads on the predictors present
+   *  in it, and needs two more of them than there are proxies. */
+  private def t3prfDropNan(
+    y:      MatD,
+    X0:     MatD,
+    invSd:  Option[Array[Double]],
+    Z:      MatD,
+    oosX0:  Option[MatD],
+    minObs: Int,
+  ): TailResult =
+    val X = scaleCols(X0, invSd)
+    val T = y.rows
+    val N = X.cols
+    val L = Z.cols
+
+    // Pass 1
+    val designZ = withIntercept(Z)
+    val phi     = Array.fill(N * L)(Double.NaN)
+    var i = 0
+    while i < N do
+      val col = i
+      olsDropNan(T, t => X.atD(t, col), designZ, minObs).foreach { b =>
+        var j = 0
+        while j < L do { phi(col * L + j) = b.atD(j + 1, 0); j += 1 }
+      }
+      i += 1
+
+    // Pass 2
+    val designPhi   = withIntercept(Mat.create(phi, N, L))
+    val pass2MinObs = L + 2
+    def factors(x: MatD, r: Int): Option[MatD] =
+      olsDropNan(N, k => x.atD(r, k), designPhi, pass2MinObs)
+    val sigma = Array.fill(T * L)(Double.NaN)
+    var t = 0
+    while t < T do
+      factors(X, t).foreach { b =>
+        var j = 0
+        while j < L do { sigma(t * L + j) = b.atD(j + 1, 0); j += 1 }
+      }
+      t += 1
+
+    // Pass 3
+    val Xaug = withIntercept(Mat.create(sigma, T, L))
+    val beta = nanOls(y, Xaug, minObs = 1, hasNan = true).getOrElse(
+      Mat.create(Array.fill(L + 1)(Double.NaN), L + 1, 1))
+
+    val yhatt = oosX0.map(xt => scaleCols(xt, invSd)).flatMap(factors(_, 0)) match
+      case None => Double.NaN
+      case Some(b) =>
+        var acc = beta(0, 0)
+        var j = 0
+        while j < L do { acc += b.atD(j + 1, 0) * beta(j + 1, 0); j += 1 }
+        acc
+
+    TailResult(Xaug *@ beta, yhatt, Fitted(designPhi, beta, None))
+
+  /** True when X has fewer columns than pass 2's floor, two more than the proxies. */
+  private def belowFloor(X: MatD, l: Int): Boolean = X.cols < l + 2
+
+  /** True when a window's scaling marks a column for leaving out (see invStdCols). */
+  private def leavesOut(invSd: Option[Array[Double]]): Boolean =
+    invSd.exists { sd =>
+      var j = 0
+      while j < sd.length && !isNan(sd(j)) do j += 1
+      j < sd.length
+    }
+
+  /** The out-of-sample autoproxy loop: `l` fits, the first with the target as its
+   *  proxy and each later one with the previous fit's residual added as the leading
+   *  proxy. The last fit is the window's. */
+  private def autoproxyFit(yt: MatD, l: Int, fit: MatD => TailResult): TailResult =
+    @annotation.tailrec
+    def go(r0: MatD, k: Int): TailResult =
+      val r = fit(r0)
+      if k >= l then r else go(MatD.hstack(yt - r.yhat, r0), k + 1)
+    go(yt * 1.0, 1)
 
   /** Three-pass OLS with hoisted design matrices and NaN tolerance.
    *  Dispatches to t3prfFast for the non-PLS case (eliminates N+T loops).
@@ -980,11 +1314,22 @@ object Tprf3 {
     minObs: Int          = 10,
     hasNan: Boolean,
   ): TailResult =
-    if !pls then t3prfFast(y, X0, invSd, Z, oosX0, minObs, hasNan)
+    if !pls then
+      // the batched solves cannot carry a per-regression mask, so a window
+      // holding a missing value or a left-out column takes the
+      // regression-by-regression path; so does one with fewer predictors than
+      // pass 2's floor, and one whose batched normal equations are singular
+      if leavesOut(invSd) || belowFloor(X0, Z.cols) ||
+          hasNan && (anyNan(X0) || anyNan(y) || anyNan(Z) || oosX0.exists(anyNan)) then
+        t3prfDropNan(y, X0, invSd, Z, oosX0, minObs)
+      else
+        try t3prfFast(y, X0, invSd, Z, oosX0, minObs, hasNan)
+        catch case _: ArithmeticException => t3prfDropNan(y, X0, invSd, Z, oosX0, minObs)
     else
       // The pls branch centres X and fits column-by-column, so it cannot fold
       // the scaling into a small operand the way t3prfFast does — materialize
       // the scaled window here instead.
+      val masked = hasNan || leavesOut(invSd)
       val X    = scaleCols(X0, invSd)
       val oosX = oosX0.map(xt => scaleCols(xt, invSd))
       val T = y.rows
@@ -1000,7 +1345,7 @@ object Tprf3 {
       // Pass 1
       val designZ = Z
       for i <- 0 until N do
-        nanOls(xCentered(::, i), designZ, minObs, hasNan) match
+        nanOls(xCentered(::, i), designZ, minObs, masked) match
           case Some(phi) => Phi(i until i+1, ::) = phi.T
           case None      => ()
 
@@ -1013,13 +1358,13 @@ object Tprf3 {
       val pass2MinObs = L + 1
       val designPhi = Phi
       for t <- 0 until T do
-        nanOls(xCentered(t, ::).T, designPhi, pass2MinObs, hasNan) match
+        nanOls(xCentered(t, ::).T, designPhi, pass2MinObs, masked) match
           case Some(sigma) => Sigma(t until t+1, ::) = sigma.T
           case None        => ()
 
       // Pass 3
       val Xaug = withIntercept(Sigma)
-      val beta  = nanOls(y, Xaug, minObs = 1, hasNan).getOrElse(
+      val beta  = nanOls(y, Xaug, minObs = 1, masked).getOrElse(
         Mat.create(Array.fill(L + 1)(Double.NaN), L + 1, 1))
 
       val yhatt = oosX match
@@ -1031,17 +1376,29 @@ object Tprf3 {
           // branch reachable — nanOls previously rejected every call.
           val xc = xt - colMeans
           // Same cross-sectional fit as pass 2 — see pass2MinObs above.
-          nanOls(xc.T, designPhi, pass2MinObs, hasNan) match
+          nanOls(xc.T, designPhi, pass2MinObs, masked) match
             case None      => Double.NaN
             case Some(sigma) =>
               (MatD.hstack(MatD.ones(1, 1), sigma.T) *@ beta)(0, 0)
 
-      TailResult(Xaug *@ beta, yhatt)
+      TailResult(Xaug *@ beta, yhatt, Fitted(Phi, beta, Some(colMeans)))
 
   // ── Main API ───────────────────────────────────────────────────────────────
 
   /**
    * Three-Pass Regression Filter — full estimation.
+   *
+   * Missing values (NaN) in y, X or Z are allowed: each regression drops its own
+   * incomplete rows, so predictors may begin at different rows or carry holes. A
+   * predictor with fewer than the minimum count of rows in a window (10; under
+   * autoproxy the training minimum or the rolling minimum) is left out of that fit, and a row is
+   * forecast when it holds at least L + 2 of the predictors that remain. A
+   * predictor whose values in a window are all equal is left out of that fit
+   * likewise. `alpha` and `avar` are NaN when a predictor is left out of the
+   * whole sample or a value is missing. A regression with fewer rows than
+   * coefficients, or rank deficient to working precision, takes the minimum-norm
+   * solution, as `np.linalg.lstsq` gives; with fewer than L + 2 predictors (pls: L + 1)
+   * no row is forecast.
    *
    * @param y           (T×1) target time series
    * @param X           (T×N) predictor matrix (normalised to unit variance internally)
@@ -1052,6 +1409,12 @@ object Tprf3 {
    * @param rollwin     (winSize, minNonmissing, gap) for OOS Rolling
    * @param pls         PLS variant (no intercept in passes 1 & 2; autoproxy only)
    * @param computeAvar compute asymptotic variance (IS Full only)
+   * @param refit       refit interval for OOS Recursive and OOS Rolling (1 elsewhere):
+   *                    the first forecast row and every `refit`-th row after it are
+   *                    fitted and forecast as with 1; a row between them is forecast by
+   *                    the last of those fits, applied to its own raw predictors at that
+   *                    fit's window scale ([[Tprf3Model.predict]]). `rollfore` is each
+   *                    row's own training mean whatever the interval.
    */
   def estimate3prf(
     y:           MatD,
@@ -1063,7 +1426,14 @@ object Tprf3 {
     rollwin:     (Int, Int, Int) = (30, 20, 0),
     pls:         Boolean         = false,
     computeAvar: Boolean         = false,
+    refit:       Int             = 1,
   ): Tprf3Result =
+    require(refit >= 1, s"refit must be at least 1, got $refit")
+    require(refit == 1 || procedure == "OOS Recursive" || procedure == "OOS Rolling",
+      s"refit applies to OOS Recursive and OOS Rolling only; got $refit with '$procedure'")
+    require(y.cols == 1, s"y must be one column, got ${y.cols}")
+    require(X.rows == y.rows, s"X has ${X.rows} rows but y has ${y.rows}")
+    Z.foreach(z => require(z.rows == y.rows, s"Z has ${z.rows} rows but y has ${y.rows}"))
 
     val T = y.rows
     val N = X.cols
@@ -1077,19 +1447,46 @@ object Tprf3 {
     val mt                  = if mintrain._1 < 0 then (T / 2, mintrain._2) else mintrain
     val (win, minNona, gap) = rollwin
 
-    val hasNan    = anyNan(X) || anyNan(y) || zMat.exists(anyNan)
-    val Xstd      = stdCols(X, hasNan)
+    val inputNan  = anyNan(X) || anyNan(y) || zMat.exists(anyNan)
+    val Xstd      = stdCols(X, inputNan, Double.NaN)
+    // a column left out of the whole sample is a missing column from here on
+    val hasNan    = inputNan || anyNan(Xstd)
     val Xn        = X / Xstd
     val forecasts = nanCol(T)
     val rollfore  = nanCol(T)
     var zFinal    = zMat
+    // The out-of-sample procedures read X itself and scale each window by its own
+    // std alone, so a forecast's scaling holds nothing from outside its window.
 
     // Pass-1 cross products can be downdated per window only when the proxy
     // matrix is the same for every window — autoproxy rebuilds Z from each
     // window's own residuals, and the pls branch does not use them at all.
     lazy val fullSample: Option[FullSample] =
       if autoproxy || effPls || hasNan then None
-      else zMat.map(z => FullSample(Xn, z))
+      else zMat.map(z => FullSample(X, z))
+
+    /** Rows [first, T) of a Recursive or Rolling run. `fitAt(t)` is row t's fit and
+     *  its window's reciprocal std, `trainMean(t)` its training mean. With `refit` > 1
+     *  only `first` and every `refit`-th row after it are fitted; the rows between
+     *  take the last fit's model. */
+    def forecastRows(
+      first:     Int,
+      fitAt:     Int => (Option[TailResult], Array[Double]),
+      trainMean: Int => Double,
+    ): Unit =
+      if refit == 1 then
+        (first until T).toVector.par.foreach: t =>
+          forecasts(t, 0) = fitAt(t)._1.fold(Double.NaN)(_.yhatt)
+          rollfore(t, 0)  = trainMean(t)
+      else
+        (first until T by refit).toVector.par.foreach: r =>
+          val (fit, inv) = fitAt(r)
+          forecasts(r, 0) = fit.fold(Double.NaN)(_.yhatt)
+          rollfore(r, 0)  = trainMean(r)
+          val model = fit.map(f => modelOf(f.fitted, inv))
+          for t <- r + 1 until math.min(r + refit, T) do
+            forecasts(t, 0) = model.fold(Double.NaN)(_.forecast(X.atD(t, _)))
+            rollfore(t, 0)  = trainMean(t)
 
     procedure match
 
@@ -1113,29 +1510,28 @@ object Tprf3 {
         // precompute full-data column stats once (clean case); each window's std
         // is then an O(drop·N) downdate. NaN case keeps the per-window recompute.
         val cvStats: Option[(Array[Double], Array[Double])] =
-          if hasNan then None else Some(fullColStats(Xn))
+          if hasNan then None else Some(fullColStats(X))
         (0 until T).toVector.par.foreach { t =>
           // dropped block is contiguous [lo, hi)
           val lo   = math.max(t - window._1, 0)
           val hi   = math.min(t - window._1 + window._2, T)
           val yt   = dropRows(y, lo, hi)
-          val kri  = keptRowsInvStd(Xn, lo, hi, cvStats, hasNan)
+          val kri  = keptRowsInvStd(X, lo, hi, cvStats, hasNan)
           val Xt   = kri._1
           val inv  = Some(kri._2)
           // raw row: the window's scaling rides on `inv` (see t3prfTail)
-          val oos  = Some(Xn(t, ::))
+          val oos  = Some(X(t, ::))
           val tmpt =
             if autoproxy then
-              var r0 = yt * 1.0; var tp = Double.NaN
-              for _ <- 0 until l do
-                val r = runT3prf(yt, Xt, inv, r0, effPls, oos, hasNan = hasNan)
-                val tmp = r.yhat; val t2 = r.yhatt
-                r0 = MatD.hstack(yt - tmp, r0); tp = t2
-              tp
+              if l < 1 then Double.NaN
+              else autoproxyFit(yt, l, runT3prf(yt, Xt, inv, _, effPls, oos, hasNan = hasNan)).yhatt
             else fullSample match
               // dropped block is the interior [lo, hi)
-              case Some(fs) => t3prfDowndated(yt, Xt, inv, fs, lo, hi, oos, 10, hasNan).yhatt
-              case None =>
+              case Some(fs) if !leavesOut(inv) && !belowFloor(X, l) =>
+                def direct = runT3prf(yt, Xt, inv, dropRows(zMat.get, lo, hi), effPls, oos, hasNan = hasNan)
+                (try t3prfDowndated(yt, Xt, inv, fs, lo, hi, oos, 10, hasNan)
+                 catch case _: ArithmeticException => direct).yhatt
+              case _ =>
                 runT3prf(yt, Xt, inv, dropRows(zMat.get, lo, hi), effPls, oos, hasNan = hasNan).yhatt
           forecasts(t, 0) = tmpt
           rollfore(t, 0)  = colMean(yt, hasNan)
@@ -1147,56 +1543,49 @@ object Tprf3 {
         // from downdating that block — cheaper than a direct pass for every
         // window past the halfway point, with a direct fallback below it.
         val recStats: Option[(Array[Double], Array[Double])] =
-          if hasNan then None else Some(fullColStats(Xn))
-        (mt._1 + 1 + mt._2 until T).toVector.par.foreach { t =>
+          if hasNan then None else Some(fullColStats(X))
+        def recFit(t: Int): (Option[TailResult], Array[Double]) =
           val end = t - 1 - mt._2
           val yt  = y(0 until end, ::)
           // zero-copy view; nothing window-sized is allocated for X, since the
           // scaling folds into an (L+1)-column operand inside t3prfTail
-          val Xt  = Xn.slice(0 until end, 0 until Xn.cols)
-          val inv = Some(invStdDropRows(Xn, end, T, recStats, hasNan))
-          val oos = Some(Xn(t, ::))
-          val tmpt =
+          val Xt  = X.slice(0 until end, 0 until X.cols)
+          val sd  = invStdDropRows(X, end, T, recStats, hasNan)
+          val inv = Some(sd)
+          val oos = Some(X(t, ::))
+          val fit =
             if autoproxy then
-              var r0 = yt * 1.0; var tp = Double.NaN
-              for _ <- 0 until l do
-                val r = runT3prf(yt, Xt, inv, r0, effPls, oos, mt._1, hasNan)
-                val tmp = r.yhat; val t2 = r.yhatt
-                r0 = MatD.hstack(yt - tmp, r0); tp = t2
-              tp
+              Option.when(l >= 1)(autoproxyFit(yt, l, runT3prf(yt, Xt, inv, _, effPls, oos, mt._1, hasNan)))
             else fullSample match
               // dropped block is the suffix [end, T)
-              case Some(fs) => t3prfDowndated(yt, Xt, inv, fs, end, T, oos, 10, hasNan).yhatt
-              case None =>
-                runT3prf(yt, Xt, inv, zMat.get(0 until end, ::), effPls, oos, hasNan = hasNan).yhatt
-          forecasts(t, 0) = tmpt
-          rollfore(t, 0)  = colMean(yt, hasNan)
-        }
+              case Some(fs) if !leavesOut(inv) && !belowFloor(X, l) =>
+                def direct = runT3prf(yt, Xt, inv, zMat.get(0 until end, ::), effPls, oos, hasNan = hasNan)
+                Some(try t3prfDowndated(yt, Xt, inv, fs, end, T, oos, 10, hasNan)
+                     catch case _: ArithmeticException => direct)
+              case _ =>
+                Some(runT3prf(yt, Xt, inv, zMat.get(0 until end, ::), effPls, oos, hasNan = hasNan))
+          (fit, sd)
+        forecastRows(mt._1 + 1 + mt._2, recFit, t => colMean(y(0 until t - 1 - mt._2, ::), hasNan))
 
       case "OOS Rolling" =>
-        (win + 1 + gap until T).toVector.par.foreach { t =>
-          // rolling window is a contiguous index range [lo, hi): slice is a view
-          // when wide enough; otherwise the layout guard materializes it (no
-          // worse than a copy). standardize emits a fresh contiguous Xt either way.
-          val lo  = math.max(t - win - gap, 0)
-          val hi  = math.min(t - 1 - gap, T)
-          val yt  = y(lo until hi, ::)
-          val Xt  = Xn.slice(lo until hi, 0 until Xn.cols)
-          val inv = Some(invStdCols(Xt, hasNan))
-          val oos = Some(Xn(t, ::))
-          val tmpt =
+        // rolling window is a contiguous index range [lo, hi): slice is a view
+        // when wide enough; otherwise the layout guard materializes it (no
+        // worse than a copy). standardize emits a fresh contiguous Xt either way.
+        def span(t: Int): Range = math.max(t - win - gap, 0) until math.min(t - 1 - gap, T)
+        def rollFit(t: Int): (Option[TailResult], Array[Double]) =
+          val rows = span(t)
+          val yt   = y(rows, ::)
+          val Xt   = X.slice(rows, 0 until X.cols)
+          val sd   = invStdCols(Xt, hasNan)
+          val inv  = Some(sd)
+          val oos  = Some(X(t, ::))
+          val fit =
             if autoproxy then
-              var r0 = yt * 1.0; var tp = Double.NaN
-              for _ <- 0 until l do
-                val r = runT3prf(yt, Xt, inv, r0, effPls, oos, minNona, hasNan)
-                val tmp = r.yhat; val t2 = r.yhatt
-                r0 = MatD.hstack(yt - tmp, r0); tp = t2
-              tp
+              Option.when(l >= 1)(autoproxyFit(yt, l, runT3prf(yt, Xt, inv, _, effPls, oos, minNona, hasNan)))
             else
-              runT3prf(yt, Xt, inv, zMat.get(lo until hi, ::), effPls, oos, hasNan = hasNan).yhatt
-          forecasts(t, 0) = tmpt
-          rollfore(t, 0)  = colMean(yt, hasNan)
-        }
+              Some(runT3prf(yt, Xt, inv, zMat.get(rows, ::), effPls, oos, hasNan = hasNan))
+          (fit, sd)
+        forecastRows(win + 1 + gap, rollFit, t => colMean(y(span(t), ::), hasNan))
 
       case other =>
         throw IllegalArgumentException(
@@ -1238,7 +1627,8 @@ object Tprf3 {
       else Double.NaN
 
     val alpha: Option[MatD] =
-      if procedure == "IS Full" then
+      if procedure == "IS Full" && hasNan then zFinal.map(_ => nanMat(N, 1))
+      else if procedure == "IS Full" then
         zFinal.map { zf =>
           // J(T)/J(N) products expressed as centering — the former dense T×T
           // jMat matmul here dominated the whole IS Full timing
@@ -1251,7 +1641,9 @@ object Tprf3 {
 
     // ── Asymptotic variance (IS Full only) ───────────────────────────────────
     val avarests: Option[AvarEstimates] =
-      if computeAvar && procedure == "IS Full" then
+      if computeAvar && procedure == "IS Full" && hasNan then
+        zFinal.map(_ => AvarEstimates(nanMat(N, N), nanMat(T, T)))
+      else if computeAvar && procedure == "IS Full" then
         zFinal.map { zf =>
           // Every J(T)/J(N) factor expressed as centering (see jMat identity note);
           // groupings preserve the original left-to-right evaluation order
@@ -1286,7 +1678,8 @@ object Tprf3 {
       avar = avarests,
     )
 
-  /** Forecasts only — simplified wrapper around estimate3prf. */
+  /** Forecasts only — simplified wrapper around estimate3prf. `pls` comes before `rollwin`
+   *  here, the reverse of [[estimate3prf]]: pass `rollwin` and `refit` by name. */
   def forecast3prf(
     y:         MatD,
     X:         MatD,
@@ -1295,8 +1688,10 @@ object Tprf3 {
     window:    (Int, Int) = (0, 1),
     mintrain:  (Int, Int) = (-1, 0),
     pls:       Boolean    = false,
+    rollwin:   (Int, Int, Int) = (30, 20, 0),
+    refit:     Int        = 1,
   ): MatD =
-    estimate3prf(y, X, Z, procedure, window, mintrain, pls = pls).forecasts
+    estimate3prf(y, X, Z, procedure, window, mintrain, rollwin, pls, refit = refit).forecasts
 
   // ── Smoke test ──────────────────────────────────────────────────────────────
   def main(args: Array[String]): Unit =

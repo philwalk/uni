@@ -33,7 +33,8 @@ struct Case {
     name: String,
     args: Vec<Vec<u64>>,
     approximate: bool,
-    tolerant: bool,
+    /// The relative tolerance of a `t` or `l` result; 0 for one held to the bit.
+    relative: f64,
     want: Vec<u64>,
 }
 
@@ -53,7 +54,7 @@ fn load() -> Vec<Case> {
                 name: field.next().expect("a case name").to_owned(),
                 args: Vec::new(),
                 approximate: false,
-                tolerant: false,
+                relative: 0.0,
                 want: Vec::new(),
             });
             continue;
@@ -67,7 +68,11 @@ fn load() -> Vec<Case> {
             "arg" => case.args.push(words),
             "out" => {
                 case.approximate = kind == "~";
-                case.tolerant = kind == "t";
+                case.relative = match kind {
+                    "t" => 1e-9,
+                    "l" => 1e-10,
+                    _ => 0.0,
+                };
                 case.want = words;
             }
             other => panic!("unknown record {other}: {line}"),
@@ -193,6 +198,10 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
         "std_ddof" => one(np::std_ddof(&f(0), count(1))),
         "nansum" => one(np::nansum(&f(0))),
         "nanmean" => one(np::nanmean(&f(0))),
+        "nanvar" => one(np::nanvar(&f(0))),
+        "nanstd" => one(np::nanstd(&f(0))),
+        "nanvar_ddof" => one(np::nanvar_ddof(&f(0), count(1))),
+        "nanstd_ddof" => one(np::nanstd_ddof(&f(0), count(1))),
         "median" => one(np::median(&f(0))),
         "max" => one(np::max(&f(0))),
         "min" => one(np::min(&f(0))),
@@ -368,6 +377,15 @@ fn compute(function: &str, tag: &str, a: &[Vec<u64>]) -> Vec<u64> {
             let (x, norm) = np::nnls(&matrix(&a[0], &a[1]), &f(2));
             from_floats(np::append(&x, norm))
         }
+        "lstsq" | "lstsq_rcond" => {
+            let (a0, b0) = (matrix(&a[0], &a[1]), matrix(&a[2], &a[3]));
+            let (x, residuals, rank, s) = if function == "lstsq" {
+                np::linalg::lstsq(&a0, &b0)
+            } else {
+                np::linalg::lstsq_rcond(&a0, &b0, scalar(4))
+            };
+            from_floats([vec![rank as f64], x.toArray(), residuals, s].concat())
+        }
         other => panic!("fixture names function {other}, which this test cannot call"),
     }
 }
@@ -403,7 +421,7 @@ fn agrees(case: &Case, got: &[u64]) -> bool {
         let (gv, wv) = (f64::from_bits(g), f64::from_bits(w));
         g == w
             || (case.approximate && g != NAN_WORD && w != NAN_WORD && ulps_apart(g, w) <= ULPS)
-            || (case.tolerant && (gv - wv).abs() <= 1e-9 * wv.abs().max(1.0))
+            || (case.relative > 0.0 && (gv - wv).abs() <= case.relative * wv.abs().max(1.0))
     })
 }
 
@@ -1063,4 +1081,54 @@ fn shapes_flags_and_in_place_forms() {
         (stored.to_vec(), stored.to_mat().cols()),
         (vec![1.0, 2.0], 2)
     );
+}
+
+#[test]
+fn lstsq_reads_a_view_as_its_elements() {
+    let a = MatD::create(vec![2.0, 1.0, 1.0, 3.0, 0.5, -1.0, 4.0, 2.0], 2, 4);
+    let b = MatD::create(vec![1.0, -2.0, 0.5, 3.0, 2.0, 1.0, -1.0, 0.0], 4, 2);
+    let view = np::linalg::lstsq(&a.T(), &b);
+    let copy = np::linalg::lstsq(&MatD::create(a.T().toArray(), 4, 2), &b);
+    assert_eq!(bits(&view.0.toArray()), bits(&copy.0.toArray()));
+    assert_eq!(
+        (bits(&view.1), view.2, bits(&view.3)),
+        (bits(&copy.1), copy.2, bits(&copy.3))
+    );
+}
+
+#[test]
+fn lstsq_takes_an_a_of_extreme_magnitude_through_a_power_of_two() {
+    let pow2 = |e: i64| f64::from_bits(((1023 + e) as u64) << 52);
+    let mut rng = uni::NumPyRng::new(5);
+    for (m, n) in [(30, 4), (40, 12), (12, 12), (5, 9)] {
+        let raw: Vec<f64> = (0..m * n).map(|_| rng.randn()).collect();
+        let top = raw.iter().fold(0.0_f64, |t, v| t.max(v.abs()));
+        let floor = f64::from_bits(top.to_bits() & 0x7ff0_0000_0000_0000);
+        let unit: Vec<f64> = raw.iter().map(|v| v / floor).collect();
+        let b = MatD::create((0..m * 2).map(|_| rng.randn()).collect(), m, 2);
+        let (x, residuals, rank, s) = np::linalg::lstsq(&MatD::create(unit.clone(), m, n), &b);
+        for e in [600, -600] {
+            let scaled = MatD::create(unit.iter().map(|v| v * pow2(e)).collect(), m, n);
+            let (xe, residuals_e, rank_e, s_e) = np::linalg::lstsq(&scaled, &b);
+            let x_back: Vec<f64> = x.toArray().iter().map(|v| v * pow2(-e)).collect();
+            let s_up: Vec<f64> = s.iter().map(|v| v * pow2(e)).collect();
+            assert_eq!(bits(&xe.toArray()), bits(&x_back), "{m} x {n} at 2^{e}");
+            assert_eq!(bits(&s_e), bits(&s_up));
+            assert_eq!((bits(&residuals_e), rank_e), (bits(&residuals), rank));
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "lstsq: a holds a NaN or an infinity")]
+fn lstsq_refuses_a_nan() {
+    let a = MatD::create(vec![1.0, f64::NAN, 2.0, 3.0], 2, 2);
+    let _solved = np::linalg::lstsq(&a, &MatD::create(vec![1.0, 2.0], 2, 1));
+}
+
+#[test]
+#[should_panic(expected = "lstsq: b has 3 rows, a has 2")]
+fn lstsq_refuses_b_of_other_rows() {
+    let a = MatD::create(vec![1.0, 0.0, 2.0, 3.0], 2, 2);
+    let _solved = np::linalg::lstsq(&a, &MatD::create(vec![1.0, 2.0, 3.0], 3, 1));
 }
