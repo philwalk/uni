@@ -1,6 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Releases the version in build.sbt through a pull request, in two runs of this one command:
+#
+#   ./release-and-publish.sh     run 1: the local gates, then a pull request for the release
+#                                commit and its CI. It stops there: review the pull request
+#                                and merge it on GitHub, by merge commit, squash or rebase.
+#   ./release-and-publish.sh     run 2: sees the merge, tags it, creates the GitHub release,
+#                                waits for the Release workflow and publishes the crate.
+#
+#   ./release-and-publish.sh --merge | --squash | --rebase
+#                                both in one run, without the review: once CI passes on the
+#                                pull request the script merges it itself, by a merge commit,
+#                                as one squashed commit, or by rebasing its commits onto main.
+#
+# A run that finds its pull request still open reports that and changes nothing.
+MERGE_METHOD=""
+for arg in "$@"; do
+  case "$arg" in
+    --merge|--squash|--rebase)
+      [ -z "$MERGE_METHOD" ] || { echo "ERROR: one of --merge, --squash, --rebase at most"; exit 1; }
+      MERGE_METHOD=${arg#--} ;;
+    *) echo "usage: $0 [--merge | --squash | --rebase]"; exit 1 ;;
+  esac
+done
+
 # Read version from build.sbt — no hardcoding required
 VERSION=$(grep -E 'ThisBuild\s*/\s*version\s*:=\s*"[^"]+"' build.sbt | grep -oE '"[^"]+"' | tr -d '"')
 TAG="v$VERSION"
@@ -139,10 +163,37 @@ if [ -n "$REMOTE_TAG_REF" ]; then
   echo "    new work exists — the tag will be moved forward to re-trigger the publish."
 fi
 
-# 3. Must be on main and not behind origin
+# 3. Must be on main. A pull request merged on GitHub is picked up here.
 [ "$(git branch --show-current)" = "main" ] || { echo "ERROR: not on main branch"; exit 1; }
 git fetch --quiet origin main
-git status --porcelain --branch | grep -q "behind" && { echo "ERROR: branch is behind origin/main"; exit 1; }
+AHEAD=$(git rev-list --count origin/main..HEAD)
+BEHIND=$(git rev-list --count HEAD..origin/main)
+RELEASE_BRANCH="release/$TAG"
+if [ "$AHEAD" -gt 0 ] && [ "$BEHIND" -gt 0 ]; then
+  # A squash or a rebase merge puts the release on origin/main as new commits, so local
+  # main still holds the originals. When every local commit is in the merged pull request
+  # and nothing is modified, local main has nothing origin/main lacks and follows it.
+  MERGED_PR=$(gh pr list --head "$RELEASE_BRANCH" --base main --state merged --json number,mergedAt \
+                -q 'sort_by(.mergedAt) | last // empty | .number')
+  if [ -n "$MERGED_PR" ] && git diff --cached --quiet \
+     && ! git diff --stat | grep -v "| 0" | grep -q . \
+     && git fetch --quiet origin "pull/$MERGED_PR/head" \
+     && git merge-base --is-ancestor HEAD FETCH_HEAD; then
+    echo "==> Pull request #$MERGED_PR was merged by squash or rebase: main moves from"
+    echo "    $(git rev-parse --short HEAD) to origin/main (the original commits stay on any branch that has them)"
+    git reset --hard origin/main
+    AHEAD=0
+    BEHIND=0
+  else
+    echo "ERROR: main and origin/main have diverged ($AHEAD ahead, $BEHIND behind), and local main"
+    echo "       holds work that is not in a merged release pull request. Reconcile them and re-run."
+    exit 1
+  fi
+fi
+if [ "$BEHIND" -gt 0 ]; then
+  echo "==> Fast-forwarding main to origin/main..."
+  git merge --ff-only origin/main
+fi
 
 # 4. No unstaged content changes (mode-only diffs are OK)
 git diff --stat | grep -v "| 0" | grep -q . && { echo "ERROR: unstaged content changes present"; exit 1; }
@@ -171,30 +222,61 @@ stale=$(grep -rn "using dep org.vastblue:uni_3:" README.md docs/*.md | grep -v "
   exit 1
 }
 
-# 6. Clean build and all tests must pass
-echo "==> Running clean test..."
-sbt clean test
+# 5d. Which run this is. With commits (or staged changes) that origin/main lacks, the
+#     release is still to be proposed: a pull request. With none, main already holds it
+#     and the release is finished from here.
+PR_URL=""
+MERGED_HEAD=""
+if [ "$AHEAD" -gt 0 ] || ! git diff --cached --quiet; then PHASE=propose; else PHASE=finish; fi
 
-# 6b. The Rust crate publishes from this same commit (step 12), so it gates the
-#     release too — the same lint and test commands rust.yml runs, one
-#     definition, in the Makefile.
-echo "==> Running Rust lint and tests..."
-(cd rust && make lint && make test)
+#     The local gates below ran in the run that opened the pull request, and CI ran on it,
+#     so they are not repeated for the same content: a pull request already open for this
+#     very commit, or a merged one whose content is what main now holds.
+GATED=false
+if [ "$PHASE" = "propose" ] && git diff --cached --quiet; then
+  OPEN=$(gh pr list --head "$RELEASE_BRANCH" --base main --state open --json url,headRefOid \
+           -q '.[0] // empty | "\(.url) \(.headRefOid)"')
+  if [ "${OPEN##* }" = "$(git rev-parse HEAD)" ]; then
+    GATED=true
+    PR_URL=${OPEN%% *}
+  fi
+elif [ "$PHASE" = "finish" ]; then
+  MERGED_HEAD=$(gh pr list --head "$RELEASE_BRANCH" --base main --state merged --json headRefOid,mergedAt \
+                  -q 'sort_by(.mergedAt) | last // empty | .headRefOid')
+  if [ -n "$MERGED_HEAD" ] && git cat-file -e "$MERGED_HEAD^{tree}" 2>/dev/null \
+     && [ "$(git rev-parse "$MERGED_HEAD^{tree}")" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+    GATED=true
+  fi
+fi
 
-# 6c. The example code in README.md and docs/*.md must compile AND run — every ```scala
-#     block is a shebang-led script, extracted, compiled with -Wunused:imports -Werror and
-#     run by checkDocScripts.sh, so a stale example (or a redundant import) cannot ship. The
-#     blocks resolve the dependency at $VERSION, which is not published yet, so the
-#     library is published to the local ivy repo first (cheap after `sbt test`).
-echo "==> Publishing $VERSION locally and compiling+running the doc scripts..."
-sbt publishLocal
-bash checkDocScripts.sh
+if [ "$GATED" = "true" ]; then
+  echo "==> The local gates already passed on this content — not repeated"
+else
+  # 6. Clean build and all tests must pass
+  echo "==> Running clean test..."
+  sbt clean test
 
-# 6d. The Rust examples embedded in rust/docs/*.md and rust/README.md must compile too:
-#     checkRustDocs.sh builds every ```rust block with a `fn main` in the
-#     uni-doc-examples crate, warnings denied.
-echo "==> Compiling the Rust doc examples..."
-bash checkRustDocs.sh
+  # 6b. The Rust crate publishes from this same commit (step 13), so it gates the
+  #     release too — the same lint and test commands rust.yml runs, one
+  #     definition, in the Makefile.
+  echo "==> Running Rust lint and tests..."
+  (cd rust && make lint && make test)
+
+  # 6c. The example code in README.md and docs/*.md must compile AND run — every ```scala
+  #     block is a shebang-led script, extracted, compiled with -Wunused:imports -Werror and
+  #     run by checkDocScripts.sh, so a stale example (or a redundant import) cannot ship. The
+  #     blocks resolve the dependency at $VERSION, which is not published yet, so the
+  #     library is published to the local ivy repo first (cheap after `sbt test`).
+  echo "==> Publishing $VERSION locally and compiling+running the doc scripts..."
+  sbt publishLocal
+  bash checkDocScripts.sh
+
+  # 6d. The Rust examples embedded in rust/docs/*.md and rust/README.md must compile too:
+  #     checkRustDocs.sh builds every ```rust block with a `fn main` in the
+  #     uni-doc-examples crate, warnings denied.
+  echo "==> Compiling the Rust doc examples..."
+  bash checkRustDocs.sh
+fi
 
 # 7. Commit if anything is staged
 if git diff --cached --quiet; then
@@ -202,13 +284,84 @@ if git diff --cached --quiet; then
 else
   git commit -m "Release $TAG"
 fi
+HEAD_SHA=$(git rev-parse HEAD)
 
-# 8. Tag locally (-f overwrites any local tag; remote is protected by check #2)
+# Waits for the checks of pull request $1 to start, then for all of them to finish; fails
+# when none starts within five minutes or any of them fails.
+await_pr_checks() {
+  local count tries=0
+  while :; do
+    count=$(gh pr checks "$1" --json name -q 'length' 2>/dev/null || true)
+    [ "${count:-0}" -gt 0 ] && break
+    tries=$((tries + 1))
+    [ "$tries" -le 30 ] || { echo "ERROR: no CI check started on the pull request within 5 minutes"; return 1; }
+    sleep 10
+  done
+  gh pr checks "$1" --watch --interval 30
+}
+
+# 8. The pull request gate: nothing reaches main, a tag or a registry until CI has passed on
+#    this exact commit, and the pull request is where a failure is recorded and discussed.
+#    The commit goes to release/$TAG (the script's own branch, so it is overwritten freely)
+#    and a pull request into main is opened with the release notes, or the open one reused.
+#    A failure stops here with nothing published: commit the fix on main and re-run, which
+#    updates the same pull request.
+if [ "$PHASE" = "propose" ]; then
+  if [ -z "$PR_URL" ]; then
+    echo "==> Pushing $RELEASE_BRANCH and opening its pull request..."
+    git push --force origin "HEAD:refs/heads/$RELEASE_BRANCH"
+    PR_URL=$(gh pr list --head "$RELEASE_BRANCH" --base main --state open --json url -q '.[0].url // empty')
+    if [ -z "$PR_URL" ]; then
+      # A pull request body holds 65536 characters; a longer section is cut, and the
+      # GitHub release (step 11) carries it whole.
+      NOTES_FILE=$(notes_file)
+      head -c 60000 "$NOTES_FILE" | iconv -c -f UTF-8 -t UTF-8 > "$NOTES_FILE.pr"
+      PR_URL=$(gh pr create --base main --head "$RELEASE_BRANCH" --title "uni $VERSION" --body-file "$NOTES_FILE.pr")
+      rm -f "$NOTES_FILE" "$NOTES_FILE.pr"
+    fi
+  fi
+  echo "==> Waiting for CI on $PR_URL ..."
+  if ! await_pr_checks "$RELEASE_BRANCH"; then
+    echo "ERROR: CI did not pass on $PR_URL"
+    echo "       Nothing is tagged or published. Record the cause on the pull request, commit the"
+    echo "       fix on main and re-run: the pull request is updated and checked again."
+    exit 1
+  fi
+
+  if [ -z "$MERGE_METHOD" ]; then
+    echo "==> CI passed on $PR_URL"
+    echo "    Review it and merge it there (merge commit, squash or rebase), then run this"
+    echo "    script again: it tags the merge and publishes."
+    exit 0
+  fi
+
+  # 9. --merge, --squash or --rebase: GitHub merges the pull request that way, and local main
+  #    follows it. The merge is refused unless the pull request still ends at the commit CI
+  #    checked, and main moves only when origin/main then holds exactly that content.
+  echo "==> Merging $PR_URL (--$MERGE_METHOD) ..."
+  gh pr merge "$PR_URL" "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA"
+  git fetch --quiet origin main
+  if [ "$(git rev-parse 'origin/main^{tree}')" != "$(git rev-parse "$HEAD_SHA^{tree}")" ]; then
+    echo "ERROR: origin/main does not hold the content of $HEAD_SHA after the merge."
+    echo "       Nothing is tagged or published. Reconcile main with origin/main and re-run."
+    exit 1
+  fi
+  MERGED_HEAD=$HEAD_SHA
+  git reset --hard origin/main
+  HEAD_SHA=$(git rev-parse HEAD)
+fi
+
+# The release branch has served once main holds its commits, as they are or through the
+# merged pull request. (GitHub may have deleted it at the merge.)
+REMOTE_BRANCH_SHA=$(git ls-remote --heads origin "$RELEASE_BRANCH" | cut -f1)
+if [ -n "$REMOTE_BRANCH_SHA" ] && { [ "$REMOTE_BRANCH_SHA" = "$MERGED_HEAD" ] \
+     || git merge-base --is-ancestor "$REMOTE_BRANCH_SHA" HEAD 2>/dev/null; }; then
+  git push origin --delete "$RELEASE_BRANCH"
+fi
+
+# 10. Tag (-f overwrites any local tag; remote is protected by check #2) and push the tag
 git tag -f "$TAG"
-
-# 9. Push main and tag
-echo "==> Pushing main and $TAG..."
-git push origin main
+echo "==> Pushing $TAG..."
 if [ "$MODE" = "resume" ]; then
   # Moving the tag is what re-triggers release.yml. The lease pins the remote to
   # the ref inspected in check #2, so a tag pushed by someone else in the interim
@@ -218,7 +371,7 @@ else
   git push origin "$TAG"
 fi
 
-# 10. Extract this version's changelog section and create or refresh the GitHub release
+# 11. Extract this version's changelog section and create or refresh the GitHub release
 NOTES_FILE=$(notes_file)
 if [ "$MODE" = "resume" ]; then
   echo "==> Updating GitHub release $TAG..."
@@ -231,8 +384,29 @@ rm -f "$NOTES_FILE"
 
 echo "==> Done: https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/releases/tag/$TAG"
 
-# 11. Sonatype publish is triggered automatically by .github/workflows/release.yml
-#     when the tag push (step 9) is received by GitHub — no manual sbt step needed.
+# 12. Sonatype publish is triggered automatically by .github/workflows/release.yml
+#     when the tag push (step 10) is received by GitHub — no manual sbt step needed.
+#     The crate waits for it: a version on crates.io is immutable, so it is published
+#     only after that workflow's tests and its Sonatype publish have succeeded for this
+#     commit.
+await_release_workflow() {
+  local id tries=0
+  while :; do
+    id=$(gh run list --workflow=release.yml --branch "$TAG" --limit 5 --json databaseId,headSha \
+           -q "[.[] | select(.headSha == \"$HEAD_SHA\")][0].databaseId // empty" 2>/dev/null || true)
+    [ -n "$id" ] && break
+    tries=$((tries + 1))
+    [ "$tries" -le 30 ] || { echo "ERROR: the Release workflow did not start for $TAG within 5 minutes"; return 1; }
+    sleep 10
+  done
+  gh run watch "$id" --exit-status --interval 30
+}
+echo "==> Waiting for the Release workflow of $TAG..."
+if ! await_release_workflow; then
+  echo "ERROR: the Release workflow did not succeed for $TAG — the crate is NOT published."
+  echo "       Fix the failure, commit on main and re-run: the tag moves to the new commit."
+  exit 1
+fi
 
-# 12. Publish the Rust crate ($CRATE_VERSION == $VERSION, asserted in check #5b).
+# 13. Publish the Rust crate ($CRATE_VERSION == $VERSION, asserted in check #5b).
 publish_crate
