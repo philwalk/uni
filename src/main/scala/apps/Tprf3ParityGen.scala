@@ -278,6 +278,44 @@ object Tprf3ParityGen {
     appendRoll(sb, s"$tag/closed-hole", Tprf3.tprfClosedForm(y, withHole(X), Z))
     appendRoll(sb, s"$tag/t3prf", Tprf3.t3prf(y, X, Z))
 
+  /** The procedures of the degenerate cases, by tag. */
+  val procedures: Seq[(String, String)] = Seq(
+    "isfull" -> "IS Full", "oosrec" -> "OOS Recursive", "ooscv" -> "OOS Cross Val", "oosroll" -> "OOS Rolling")
+
+  /** The first `cols` columns of `m`. */
+  def leftCols(m: MatD, cols: Int): MatD =
+    Mat.create(Array.tabulate(m.rows * cols)(k => m(k / cols, k % cols)), m.rows, cols)
+
+  /** `Z` with its last column a copy of its first: a rank-deficient proxy matrix. */
+  def withRepeat(Z: MatD): MatD =
+    Mat.create(Array.tabulate(Z.rows * Z.cols)(k =>
+      Z(k / Z.cols, if k % Z.cols == Z.cols - 1 then 0 else k % Z.cols)), Z.rows, Z.cols)
+
+  /** Degenerate designs. `few` keeps L + 1 predictors, one under pass 2's floor, so no row is
+   *  forecast, with a missing value (`few-hole`) or without. `dup` repeats the first proxy as the
+   *  last: the out-of-sample procedures take the minimum-norm solution, and so does IS Full with
+   *  a missing value (`dup-hole`), while IS Full without one throws on its `alpha`. `p1short`
+   *  leaves column 3 a value every twelfth row under L automatic proxies and a rolling minimum of
+   *  2: a pass 1 with fewer rows than coefficients. The closed forms refuse as many proxies as
+   *  predictors (`wide`), and `lm-dup` is `Lm` on the repeated proxy. */
+  def appendDegenerate(sb: StringBuilder, tag: String, X: MatD, y: MatD, Z: MatD): Unit =
+    val (t, l) = (X.rows, Z.cols)
+    def run(xx: MatD, z: Either[Int, MatD], procedure: String, rollwin: (Int, Int, Int) = (30, 20, 0)) =
+      Tprf3.estimate3prf(y, xx, z, procedure = procedure, mintrain = (t / 2, 0), rollwin = rollwin)
+    val few  = leftCols(X, l + 1)
+    val zDup = withRepeat(Z)
+    for (name, procedure) <- procedures do
+      appendBrief(sb, s"$tag/few-$name", run(few, Right(Z), procedure))
+      appendBrief(sb, s"$tag/few-hole-$name", run(withMissing(few, Seq((5, 1))), Right(Z), procedure))
+      orThrows(sb, s"$tag/dup-$name")(run(X, Right(zDup), procedure))(appendBrief(sb, s"$tag/dup-$name", _))
+      appendBrief(sb, s"$tag/dup-hole-$name", run(withHole(X), Right(zDup), procedure))
+    val xShort = withMissing(X, (0 until t).filter(_ % 12 != 0).map(r => (r, 3)))
+    appendBrief(sb, s"$tag/p1short-oosroll", run(xShort, Left(l), "OOS Rolling", (30, 2, 0)))
+    val wide = leftCols(X, l)
+    orThrows(sb, s"$tag/closed-wide")(Tprf3.tprfClosedForm(y, wide, Z))(appendBrief(sb, s"$tag/closed-wide", _))
+    orThrows(sb, s"$tag/t3prf-wide")(Tprf3.t3prf(y, wide, Z))(appendBrief(sb, s"$tag/t3prf-wide", _))
+    appendLm(sb, s"$tag/lm-dup", Tprf3.Lm(y, zDup))
+
   def main(args: Array[String]): Unit =
     var out = ""
     eachArg(args.toSeq, usage):
@@ -320,8 +358,9 @@ object Tprf3ParityGen {
         appendState(sb, s"$tag/$name", r)
       appendMissing(sb, tag, X, y, Z)
       appendUnderdetermined(sb, tag, X, y, Z)
+      appendDegenerate(sb, tag, X, y, Z)
       println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha + pass state + t3prf" +
-        " + derived members + missing values + Lm + underdetermined regressions + rollfore")
+        " + derived members + missing values + Lm + underdetermined regressions + rollfore + degenerate designs")
 
     java.nio.file.Files.writeString(s"$dir/scala-reference.txt".asPath, sb.toString)
     println(s"wrote $dir/scala-reference.txt")

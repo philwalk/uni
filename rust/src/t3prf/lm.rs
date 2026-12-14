@@ -4,14 +4,16 @@
 use ndarray::Array2;
 use ndarray::s;
 
+use super::batched::Chol;
 use crate::error::Error;
 use crate::np::linalg::lstsq;
 use crate::udata::MatD;
 
 /// Scala's `Lm(y, X, addIntercept)`: OLS of `y` on `x` (with a leading column of ones when
 /// `addIntercept`), fitted by the normal equations `(X'X)⁻¹·X'y` over the rows where column 0 of
-/// `y` and every column of `x` hold a value. Fewer rows kept than coefficients take the
-/// minimum-norm solution, [`np::linalg::lstsq`](crate::np::linalg::lstsq), as Scala's does. Every
+/// `y` and every column of `x` hold a value. Fewer rows kept than coefficients, or normal
+/// equations rank deficient to working precision, take the minimum-norm solution,
+/// [`np::linalg::lstsq`](crate::np::linalg::lstsq), as Scala's does. Every
 /// member describes that fit, in Scala's operations and order.
 #[derive(Debug, Clone)]
 pub struct Lm {
@@ -82,7 +84,9 @@ impl Lm {
             xf
         };
         let n_params = xaug.cols();
-        let beta = if n_obs > 0 && n_obs < n_params {
+        let xtx = xaug.T().matmul(&xaug);
+        let deficient = n_obs > 0 && (n_obs < n_params || Chol::new(arr(&xtx).view()).is_err());
+        let beta = if deficient {
             if xaug.flatten().iter().any(|v| !v.is_finite()) {
                 return Err(Error::InvalidInput(
                     "lstsq: a holds a NaN or an infinity".to_string(),
@@ -90,7 +94,6 @@ impl Lm {
             }
             lstsq(&xaug, &yf).0
         } else {
-            let xtx = xaug.T().matmul(&xaug);
             let xty = xaug.T().matmul(&yf);
             xtx.inverse()?.matmul(&xty)
         };

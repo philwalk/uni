@@ -11,10 +11,18 @@ different rows. The Rust `t3prf` module drops them likewise, held to the same fi
 the minimum and at it (with a given proxy the minimum stays 10 under any `mintrain`), forecast rows one predictor
 short of pass 2's floor and at it (`pls` included), a window whose pass 3 has one row, and predictors left out of
 a window for holding no value, one value or equal values; Scala, Rust and `py/tprf3fast.py` hold all six cases.
-A regression with fewer rows than coefficients (a pass 3 on one row; in `tprfClosedForm`'s passes 1 and 2, a
-predictor with at most L values or a row with at most L predictors) takes `lstsq`'s minimum-norm solution in every
-form, `Lm` included, in both twins; Scala's gave an arbitrary forecast or threw there. One left with no row throws
-(Rust: an error).
+A regression with fewer rows than coefficients (a pass 3 on one row; a pass 1 on no more rows than proxies; in
+`tprfClosedForm`'s passes 1 and 2, a predictor with at most L values or a row with at most L predictors), or whose
+normal equations are rank deficient to working precision (a repeated proxy), takes `lstsq`'s minimum-norm solution
+in every form, `Lm` included, in both twins, on complete data as with missing values; Scala's gave an arbitrary
+forecast or threw there. One left with no row throws (Rust: an error), and IS Full on rank-deficient proxies without
+a missing value throws likewise: its `alpha` is not defined.
+
+**3PRF: the floors hold on complete data.** `estimate3prf` forecasts no row of a panel with fewer than L + 2
+predictors (`pls`: L + 1), whether or not a value is missing; 0.26.1 forecast one with L + 1 when it was complete.
+`tprfClosedForm` and `t3prf` throw `IllegalArgumentException` (Rust: an error) unless the predictors and the rows
+each outnumber the proxies, where they returned numbers that were no fit. `scala-reference.txt` holds both twins
+to 277 rows of these cases and of the rank-deficient ones.
 
 **3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
 `py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left

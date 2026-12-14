@@ -52,6 +52,18 @@ pub(super) fn check_shapes(
     Ok(())
 }
 
+/// The closed forms need more predictors and more rows than proxies: Scala's `require`.
+fn check_identified(form: &str, x: &Array2<f64>, z: &Array2<f64>) -> Result<(), Error> {
+    let (t, n, l) = (x.nrows(), x.ncols(), z.ncols());
+    if n > l && t > l {
+        return Ok(());
+    }
+    Err(Error::InvalidInput(format!(
+        "{form} needs more predictors and more rows than proxies; got {n} predictors, {t} rows, \
+         {l} proxies"
+    )))
+}
+
 /// In-sample R² against the full-sample mean of `y`.
 fn is_r2(y: &Array2<f64>, residuals: &Array2<f64>, ybar: f64) -> f64 {
     let ssy: f64 = y.iter().map(|v| (v - ybar) * (v - ybar)).sum();
@@ -87,8 +99,9 @@ fn is_r2(y: &Array2<f64>, residuals: &Array2<f64>, ybar: f64) -> f64 {
 /// computes a rolling benchmark.
 ///
 /// # Errors
-/// A shape mismatch, or a design whose elimination meets an exactly zero pivot (where Scala
-/// throws), among them a regression of passes 1 or 2 left with no row.
+/// A shape mismatch, no more predictors or no more rows than proxies, or a design whose
+/// elimination meets an exactly zero pivot (where Scala throws), among them a regression of
+/// passes 1 or 2 left with no row.
 pub fn tprfClosedForm(
     y: &Array2<f64>,
     x: &Array2<f64>,
@@ -96,6 +109,7 @@ pub fn tprfClosedForm(
 ) -> Result<Tprf3Result, Error> {
     let t = x.nrows();
     check_shapes(t, y, Some(z))?;
+    check_identified("tprfClosedForm", x, z)?;
     let xn = x / &nan_std_cols(x.view());
     if !(complete(x) && complete(z)) {
         let passes = Passes::dropping(y, &xn, z)?;
@@ -127,10 +141,12 @@ fn complete(m: &Array2<f64>) -> bool {
 ///
 /// Missing values are not dropped, as in Scala: one in `x` leaves its predictor's row of `phi`
 /// (and column of `phiHat`) missing and every factor, coefficient and forecast after it; one in
-/// `z` leaves the whole result missing. A shape mismatch, or a design whose elimination meets
-/// an exactly zero pivot (where Scala throws), is an error.
+/// `z` leaves the whole result missing. A shape mismatch, no more predictors or no more rows
+/// than proxies, or a design whose elimination meets an exactly zero pivot (where Scala throws),
+/// is an error.
 pub fn t3prf(y: &Array2<f64>, x: &Array2<f64>, z: &Array2<f64>) -> Result<Tprf3Result, Error> {
     check_shapes(x.nrows(), y, Some(z))?;
+    check_identified("t3prf", x, z)?;
     let xn = x / &nan_std_cols(x.view());
     let passes = Passes::new(y, &xn, z)?;
     let forecasts = passes.design.dot(&passes.beta3);

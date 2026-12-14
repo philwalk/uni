@@ -15,6 +15,10 @@ use crate::error::Error;
 // exactly the condition for the fit to be identified — so Cholesky both suits
 // the structure and detects rank deficiency, with half the work of an LU.
 
+/// A pivot at or under this share of its diagonal marks the design as rank deficient: the
+/// per-regression solves' floor, and the Scala twin's.
+const PIVOT_FLOOR: f64 = 64.0 * f64::EPSILON;
+
 /// Lower-triangular Cholesky factor of a small symmetric positive-definite
 /// matrix, held row-major in a flat buffer.
 pub(super) struct Chol {
@@ -33,8 +37,8 @@ impl Chol {
                     sum -= l[i * k + p] * l[j * k + p];
                 }
                 if i == j {
-                    // non-positive or NaN pivot ⇒ the design is rank deficient
-                    if sum <= 0.0 || sum.is_nan() {
+                    // a pivot lost to rounding, or NaN ⇒ the design is rank deficient
+                    if sum.is_nan() || sum <= a[[i, i]] * PIVOT_FLOOR {
                         return Err(Error::SingularMatrix(format!(
                             "normal equations not positive definite at pivot {i}"
                         )));

@@ -155,7 +155,8 @@ pub(super) fn cholesky_solve<S: Scratch>(scratch: S, a: &[f64], k: usize, b: &mu
 }
 
 /// Minimum-norm solution of the normal equations `g·x = b` (`g` = `AᵀA` of a design with
-/// `rows` rows), eigenvalues below the Gram matrix's rounding level taken as zero.
+/// `rows` rows), eigenvalues below the Gram matrix's rounding level taken as zero: at or under
+/// [`PIVOT_FLOOR`] of the largest, the share a computed zero eigenvalue stays within.
 fn pinv_solve<S: Scratch>(scratch: S, g: &[f64], k: usize, rows: usize, b: &mut [f64]) {
     let w = scratch.stride();
     let mut a = scratch.matrix();
@@ -168,7 +169,7 @@ fn pinv_solve<S: Scratch>(scratch: S, g: &[f64], k: usize, rows: usize, b: &mut 
     }
     jacobi(a.as_mut(), v.as_mut(), w, k);
     let lmax = (0..k).map(|i| a[i * w + i]).fold(0.0_f64, f64::max);
-    let cutoff = lmax * f64::EPSILON * rows.max(k) as f64;
+    let cutoff = lmax * PIVOT_FLOOR.max(f64::EPSILON * rows.max(k) as f64);
     let mut x = scratch.vector(0.0);
     for e in 0..k {
         let lambda = a[e * w + e];
@@ -252,9 +253,14 @@ impl<S: Scratch> Centred<S> {
         }
     }
 
-    /// Slopes into `slopes[..k]`; returns the intercept.
+    /// Slopes into `slopes[..k]`; returns the intercept. Fewer observations than coefficients
+    /// take the minimum-norm solution by their count: with the pivots before it small, the last
+    /// pivot of such a design can pass the Cholesky floor on rounding alone.
     pub(super) fn solve(&self, slopes: &mut [f64]) -> f64 {
         let (k, w) = (self.k, self.scratch.stride());
+        if self.n <= k {
+            return self.solve_min_norm(slopes);
+        }
         let mut a = self.scratch.matrix();
         for i in 0..k {
             for j in 0..k {
@@ -313,7 +319,8 @@ impl<S: Scratch> Raw<S> {
         }
     }
 
-    /// Coefficients into `out[..k]`.
+    /// Coefficients into `out[..k]`; fewer observations than coefficients take the minimum-norm
+    /// solution by their count, as [`Centred::solve`] does.
     pub(super) fn solve(&self, out: &mut [f64]) {
         let (k, w) = (self.k, self.scratch.stride());
         let mut a = self.scratch.matrix();
@@ -323,7 +330,7 @@ impl<S: Scratch> Raw<S> {
             }
         }
         let mut b = self.r.clone();
-        if !cholesky_solve(self.scratch, a.as_ref(), k, b.as_mut()) {
+        if self.n < k || !cholesky_solve(self.scratch, a.as_ref(), k, b.as_mut()) {
             b.clone_from(&self.r);
             pinv_solve(self.scratch, a.as_ref(), k, self.n, b.as_mut());
         }

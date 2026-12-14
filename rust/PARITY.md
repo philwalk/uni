@@ -50,8 +50,8 @@ every cell of `X` printed, so the matmul is on the record), `matdcalc` (the `Mat
 one seeded matrix — views, broadcasting, reductions, the pinned matmul, masks, exact
 linalg, pandas-style ops, stacking, CSV — machine-independent).
 
-Ten committed fixtures under `../test-data/*-parity/` pin these — roughly 34,296 rows
-(path 10,537 — incl. 38 `badpath`/`badpayload` rows · date 4,173 · tprf3 15,671 · big 629 · smartparse 539 · csv 458 ·
+Ten committed fixtures under `../test-data/*-parity/` pin these — roughly 36,180 rows
+(path 10,537 — incl. 38 `badpath`/`badpayload` rows · date 4,173 · tprf3 17,555 · big 629 · smartparse 539 · csv 458 ·
 mat 1,864 · numpy-rng 378 · walk 30 · hash 23) — plus the byte-identical pair probe
 (`jsrc/pairProbe.sc` / `examples/pair_probe.rs`). See `README.md`.
 

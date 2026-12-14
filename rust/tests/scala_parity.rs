@@ -790,6 +790,93 @@ impl Checker<'_> {
     }
 }
 
+impl Checker<'_> {
+    /// `Tprf3ParityGen.appendDegenerate`: one predictor under pass 2's floor (`few`), a repeated
+    /// proxy (`dup`), a pass 1 with fewer rows than coefficients (`p1short`), the closed forms on
+    /// as many proxies as predictors (`wide`) and `Lm` on the repeated proxy.
+    fn degenerate(&mut self, c: &Case) {
+        let ((t, _, l), tag) = (c.dims, &c.tag);
+        let run = |x: &Array2<f64>, z: Proxies<'_>, procedure: &str, rollwin| {
+            let opts = Estimate3prfOpts {
+                procedure: procedure.to_string(),
+                mintrain: ((t / 2) as i64, 0),
+                rollwin,
+                ..Estimate3prfOpts::default()
+            };
+            estimate3prf(&c.y, x, z, &opts)
+        };
+        let default_roll = Estimate3prfOpts::default().rollwin;
+        let few = c.x.slice(s![.., ..=l]).to_owned();
+        let few_hole = with_missing(&few, &[(5, 1)]);
+        let z_dup =
+            Array2::from_shape_fn((t, l), |(i, j)| c.z[[i, if j == l - 1 { 0 } else { j }]]);
+        for (name, procedure) in [
+            ("isfull", "IS Full"),
+            ("oosrec", "OOS Recursive"),
+            ("ooscv", "OOS Cross Val"),
+            ("oosroll", "OOS Rolling"),
+        ] {
+            for (kind, x) in [("few", &few), ("few-hole", &few_hole)] {
+                let r =
+                    run(x, Proxies::Given(&c.z), procedure, default_roll).expect("below the floor");
+                self.brief(&format!("{tag}/{kind}-{name}"), &r);
+            }
+            let tg = format!("{tag}/dup-{name}");
+            let r = run(&c.x, Proxies::Given(&z_dup), procedure, default_roll);
+            if self.has(&tg, "throws") {
+                self.throws(&tg, r);
+            } else {
+                self.brief(&tg, &r.expect("a repeated proxy"));
+            }
+            let r = run(&c.x_hole, Proxies::Given(&z_dup), procedure, default_roll);
+            self.brief(
+                &format!("{tag}/dup-hole-{name}"),
+                &r.expect("a repeated proxy, a hole"),
+            );
+        }
+        let short: Vec<(usize, usize)> = (0..t).filter(|r| r % 12 != 0).map(|r| (r, 3)).collect();
+        let r = run(
+            &with_missing(&c.x, &short),
+            Proxies::Auto(l),
+            "OOS Rolling",
+            (30, 2, 0),
+        );
+        self.brief(
+            &format!("{tag}/p1short-oosroll"),
+            &r.expect("a short pass 1"),
+        );
+        let wide = c.x.slice(s![.., ..l]).to_owned();
+        self.throws(
+            &format!("{tag}/closed-wide"),
+            tprfClosedForm(&c.y, &wide, &c.z),
+        );
+        self.throws(&format!("{tag}/t3prf-wide"), t3prf(&c.y, &wide, &c.z));
+        self.lm(
+            &format!("{tag}/lm-dup"),
+            &Lm::new(&c.y, &z_dup, true).expect("Lm, a repeated proxy"),
+        );
+    }
+}
+
+/// Designs under pass 2's floor, rank-deficient proxies, a pass 1 with fewer rows than
+/// coefficients, and the closed forms' refusal of as many proxies as predictors.
+#[test]
+fn degenerate_designs_match_scala_reference() {
+    let dir = fixture_dir();
+    let reference = load_reference(&dir);
+    let mut ck = Checker {
+        reference: &reference,
+        worst: (0.0, 0.0, String::new()),
+    };
+    for &dims in CASES {
+        ck.degenerate(&Case::load(&dir, dims));
+    }
+    eprintln!(
+        "largest difference from Scala's degenerate designs: {:e} absolute, {:e} relative (at {})",
+        ck.worst.0, ck.worst.1, ck.worst.2
+    );
+}
+
 /// What `Tprf3Result` derives, and its copies of `X`, `y` and `Z`; `tprfClosedForm` and `t3prf` on
 /// a missing value in `x`, `y` or `z` and on emptied rows and columns, the three closed forms on a
 /// column of equal values, `plsClosedForm` and `pls1Fit` on a missing value, and `Lm`.

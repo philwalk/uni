@@ -198,8 +198,10 @@ object Tprf3 {
    *  Pass-1 (Phi) and pass-2 (Sigma) are still computed for phi/sigma fields, one [[Lm]] per
    *  regression over its complete rows; one left with fewer rows than coefficients takes the
    *  minimum-norm solution, as in [[estimate3prf]]. `rollfore` is a column of NaN, as in
-   *  [[t3prf]]: neither computes a rolling benchmark. */
+   *  [[t3prf]]: neither computes a rolling benchmark. Throws `IllegalArgumentException` unless
+   *  X has more columns and more rows than Z has columns: the formula is not identified there. */
   def tprfClosedForm(y: MatD, X: MatD, Z: MatD): Tprf3Result =
+    requireIdentified("tprfClosedForm", X, Z)
     val Xn   = X / nanStdCols(X)
     val T    = Xn.rows; val N = Xn.cols
     // J(T)/J(N) products expressed as centering — no dense T×T matrix
@@ -262,8 +264,10 @@ object Tprf3 {
    *  Pass-3: beta = [iota(T) Sigma] \ y,  ŷ = [iota(T) Sigma]·beta
    *  (cf. tprfClosedForm closed form: α̂ = Wxz(Wxz'SxxWxz)⁻¹Wxz'X'J(T)y, ŷ = J(T)Xα̂)
    *  This is the batched form and carries a missing value through as NaN; [[tprfClosedForm]]
-   *  and [[estimate3prf]] are the forms that drop incomplete rows. */
+   *  and [[estimate3prf]] are the forms that drop incomplete rows. Throws
+   *  `IllegalArgumentException` unless X has more columns and more rows than Z has columns. */
   def t3prf(y: MatD, X: MatD, Z: MatD): Tprf3Result = {
+    requireIdentified("t3prf", X, Z)
     val Xn        = X / nanStdCols(X)
     val designZ   = withIntercept(Z)
     val B1        = (designZ.T *@ designZ).inverse *@ (designZ.T *@ Xn)
@@ -551,6 +555,41 @@ object Tprf3 {
       else 1.0 - (1.0 - rSquared) * (nObs - 1.0) / dfResid
 
   // ── Private helpers ────────────────────────────────────────────────────────
+
+  /** A Cholesky pivot at or under this share of its diagonal marks normal equations as
+   *  rank deficient; the Rust twin's floor. */
+  private val PivotFloor = 64.0 * math.ulp(1.0)
+
+  /** True when the symmetric `a` is not positive definite to working precision: its
+   *  Cholesky factorisation meets a pivot at or under `PivotFloor` of its diagonal. */
+  private def deficient(a: MatD): Boolean =
+    val k = a.rows
+    val l = Array.ofDim[Double](k * k)
+    var bad = false
+    var i = 0
+    while i < k && !bad do
+      var j = 0
+      while j <= i && !bad do
+        var sum = a.atD(i, j)
+        var q = 0
+        while q < j do { sum -= l(i * k + q) * l(j * k + q); q += 1 }
+        if i != j then l(i * k + j) = sum / l(j * k + j)
+        else if isNan(sum) || sum <= a.atD(i, i) * PivotFloor then bad = true
+        else l(i * k + i) = math.sqrt(sum)
+        j += 1
+      i += 1
+    bad
+
+  /** The inverse of normal equations `a`; `ArithmeticException` when they are rank
+   *  deficient, which the callers answer with the minimum-norm solution. */
+  private def inverseOfNormal(a: MatD): MatD =
+    if deficient(a) then throw ArithmeticException("normal equations are rank deficient")
+    else a.inverse
+
+  /** The closed forms need more predictors and more rows than proxies. */
+  private def requireIdentified(form: String, X: MatD, Z: MatD): Unit =
+    require(X.cols > Z.cols && X.rows > Z.cols,
+      s"$form needs more predictors and more rows than proxies; got ${X.cols} predictors, ${X.rows} rows, ${Z.cols} proxies")
 
   /** Primitive NaN test. `x.isNaN` on a `Double` routes through `Predef.double2Double`,
    *  which BOXES x into a java.lang.Double just to call its instance `isNaN` — defeating
@@ -969,11 +1008,14 @@ object Tprf3 {
         val Xv  = selectRows(X, valid.toIndexedSeq)
         Some(solveOls(yv, Xv))
 
-  /** Normal equations; with fewer rows than coefficients (a pass 3 on one row)
-   *  the minimum-norm solution, as `np.linalg.lstsq` gives. */
+  /** Normal equations; with fewer rows than coefficients (a pass 3 on one row), or
+   *  normal equations that are singular, the minimum-norm solution, as
+   *  `np.linalg.lstsq` gives. */
   private def solveOls(y: MatD, X: MatD): MatD =
     if X.rows < X.cols then np.linalg.lstsq(X, y)._1
-    else (X.T *@ X).inverse *@ (X.T *@ y)
+    else
+      try inverseOfNormal(X.T *@ X) *@ (X.T *@ y)
+      catch case _: ArithmeticException => np.linalg.lstsq(X, y)._1
 
   /** Prepend an intercept column: [1 | X]. Writes the augmented matrix into a
    *  single buffer (intercept slot + row copy) instead of allocating a `ones`
@@ -1042,7 +1084,7 @@ object Tprf3 {
       // Pass 1: batch OLS — all N columns of X on Z simultaneously
       val designZ = withIntercept(Z)
       val ZtX     = scaleCols(designZ.T *@ X, invSd)    // == designZ'·(X·D⁻¹)
-      val B1      = (designZ.T *@ designZ).inverse *@ ZtX
+      val B1      = inverseOfNormal(designZ.T *@ designZ) *@ ZtX
       t3prfTail(y, X, invSd, withIntercept(B1(1 until B1.rows, ::).T), oosX, hasNan)
     }
 
@@ -1082,7 +1124,7 @@ object Tprf3 {
     val L = designPhi.cols - 1
 
     // Pass 2: batch OLS — all T rows of X on Phi simultaneously
-    val PtPinv   = (designPhi.T *@ designPhi).inverse
+    val PtPinv   = inverseOfNormal(designPhi.T *@ designPhi)
     val dpScaled = scaleRows(designPhi, invSd)        // == D⁻¹·designPhi
     val Sigma    = ((X *@ dpScaled) *@ PtPinv.T)(::, 1 until L + 1)   // T×L
 
@@ -1125,11 +1167,13 @@ object Tprf3 {
       TailResult(Mat.create(Array.fill(T)(Double.NaN), T, 1), Double.NaN, noFit(X.cols, fs.designZ.cols - 1))
     else
       val (ztz, ztx) = fs.pass1Downdated(lo, hi, invSd)
-      val B1 = ztz.inverse *@ ztx
+      val B1 = inverseOfNormal(ztz) *@ ztx
       t3prfTail(y, X, invSd, withIntercept(B1(1 until B1.rows, ::).T), oosX, hasNan)
 
   /** OLS of `resp(0 until n)` on the rows of `design`, over the rows where the
-   *  response and every design entry are present. None under `minObs` such rows. */
+   *  response and every design entry are present. None under `minObs` such rows, or
+   *  with none. Fewer rows than coefficients, or singular normal equations, take the
+   *  minimum-norm solution, as `np.linalg.lstsq` gives. */
   private def olsDropNan(n: Int, resp: Int => Double, design: MatD, minObs: Int): Option[MatD] =
     val p   = design.cols
     val xtx = Array.ofDim[Double](p * p)
@@ -1155,8 +1199,27 @@ object Tprf3 {
           while b < p do { xtx(a * p + b) += ra * row(b); b += 1 }
           a += 1
       i += 1
-    if used < minObs then None
-    else Some(Mat.create(xtx, p, p).inverse *@ Mat.create(xty, p, 1))
+    def minNorm: MatD =
+      val a = Array.ofDim[Double](used * p)
+      val b = Array.ofDim[Double](used)
+      var at = 0
+      var k = 0
+      while k < n do
+        val r = resp(k)
+        var ok = !isNan(r)
+        var j = 0
+        while j < p && ok do
+          val v = design.atD(k, j)
+          if isNan(v) then ok = false else a(at * p + j) = v
+          j += 1
+        if ok then { b(at) = r; at += 1 }
+        k += 1
+      np.linalg.lstsq(Mat.create(a, used, p), Mat.create(b, used, 1))._1
+    if used < math.max(minObs, 1) then None
+    else if used < p then Some(minNorm)
+    else
+      try Some(inverseOfNormal(Mat.create(xtx, p, p)) *@ Mat.create(xty, p, 1))
+      catch case _: ArithmeticException => Some(minNorm)
 
   /** The three passes with missing values: every regression drops its own
    *  incomplete rows. A predictor with fewer than `minObs` rows in pass 1 has no
@@ -1216,6 +1279,9 @@ object Tprf3 {
 
     TailResult(Xaug *@ beta, yhatt, Fitted(designPhi, beta, None))
 
+  /** True when X has fewer columns than pass 2's floor, two more than the proxies. */
+  private def belowFloor(X: MatD, l: Int): Boolean = X.cols < l + 2
+
   /** True when a window's scaling marks a column for leaving out (see invStdCols). */
   private def leavesOut(invSd: Option[Array[Double]]): Boolean =
     invSd.exists { sd =>
@@ -1250,10 +1316,14 @@ object Tprf3 {
     if !pls then
       // the batched solves cannot carry a per-regression mask, so a window
       // holding a missing value or a left-out column takes the
-      // regression-by-regression path
-      if leavesOut(invSd) || hasNan && (anyNan(X0) || anyNan(y) || anyNan(Z) || oosX0.exists(anyNan)) then
+      // regression-by-regression path; so does one with fewer predictors than
+      // pass 2's floor, and one whose batched normal equations are singular
+      if leavesOut(invSd) || belowFloor(X0, Z.cols) ||
+          hasNan && (anyNan(X0) || anyNan(y) || anyNan(Z) || oosX0.exists(anyNan)) then
         t3prfDropNan(y, X0, invSd, Z, oosX0, minObs)
-      else t3prfFast(y, X0, invSd, Z, oosX0, minObs, hasNan)
+      else
+        try t3prfFast(y, X0, invSd, Z, oosX0, minObs, hasNan)
+        catch case _: ArithmeticException => t3prfDropNan(y, X0, invSd, Z, oosX0, minObs)
     else
       // The pls branch centres X and fits column-by-column, so it cannot fold
       // the scaling into a small operand the way t3prfFast does — materialize
@@ -1324,7 +1394,10 @@ object Tprf3 {
    * forecast when it holds at least L + 2 of the predictors that remain. A
    * predictor whose values in a window are all equal is left out of that fit
    * likewise. `alpha` and `avar` are NaN when a predictor is left out of the
-   * whole sample or a value is missing.
+   * whole sample or a value is missing. A regression with fewer rows than
+   * coefficients, or rank deficient to working precision, takes the minimum-norm
+   * solution, as `np.linalg.lstsq` gives; with fewer than L + 2 predictors (pls: L + 1)
+   * no row is forecast.
    *
    * @param y           (T×1) target time series
    * @param X           (T×N) predictor matrix (normalised to unit variance internally)
@@ -1450,7 +1523,10 @@ object Tprf3 {
               else autoproxyFit(yt, l, runT3prf(yt, Xt, inv, _, effPls, oos, hasNan = hasNan)).yhatt
             else fullSample match
               // dropped block is the interior [lo, hi)
-              case Some(fs) if !leavesOut(inv) => t3prfDowndated(yt, Xt, inv, fs, lo, hi, oos, 10, hasNan).yhatt
+              case Some(fs) if !leavesOut(inv) && !belowFloor(X, l) =>
+                def direct = runT3prf(yt, Xt, inv, dropRows(zMat.get, lo, hi), effPls, oos, hasNan = hasNan)
+                (try t3prfDowndated(yt, Xt, inv, fs, lo, hi, oos, 10, hasNan)
+                 catch case _: ArithmeticException => direct).yhatt
               case _ =>
                 runT3prf(yt, Xt, inv, dropRows(zMat.get, lo, hi), effPls, oos, hasNan = hasNan).yhatt
           forecasts(t, 0) = tmpt
@@ -1478,7 +1554,10 @@ object Tprf3 {
               Option.when(l >= 1)(autoproxyFit(yt, l, runT3prf(yt, Xt, inv, _, effPls, oos, mt._1, hasNan)))
             else fullSample match
               // dropped block is the suffix [end, T)
-              case Some(fs) if !leavesOut(inv) => Some(t3prfDowndated(yt, Xt, inv, fs, end, T, oos, 10, hasNan))
+              case Some(fs) if !leavesOut(inv) && !belowFloor(X, l) =>
+                def direct = runT3prf(yt, Xt, inv, zMat.get(0 until end, ::), effPls, oos, hasNan = hasNan)
+                Some(try t3prfDowndated(yt, Xt, inv, fs, end, T, oos, 10, hasNan)
+                     catch case _: ArithmeticException => direct)
               case _ =>
                 Some(runT3prf(yt, Xt, inv, zMat.get(0 until end, ::), effPls, oos, hasNan = hasNan))
           (fit, sd)

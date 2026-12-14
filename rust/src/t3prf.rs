@@ -10,7 +10,8 @@
 //! own incomplete rows, and a predictor whose values in a window are all equal is left out
 //! of that window's fit as if missing there. Out-of-sample windows are scaled by their own
 //! deviation alone. In IS Full and Cross Val with given proxies, a window without missing
-//! values or a left-out predictor takes the batched passes (`batched`); every other fit, and
+//! values or a left-out predictor, with at least L + 2 predictors and a design of full rank,
+//! takes the batched passes (`batched`); every other fit, and
 //! every Recursive and Rolling window, is fitted regression by regression (`filter`), so no
 //! Recursive or Rolling forecast reads a row after its own. [`fit3prf`] is one such fit,
 //! returned as a [`Tprf3Model`].
@@ -362,10 +363,16 @@ fn is_full(
         && complete(zm)
     {
         let inv_sd = batched::inv_std_window(x.view());
-        if inv_sd.iter().all(|v| !v.is_nan()) {
-            let tail = batched::t3prf_view(y.view(), x.view(), &inv_sd, zm.view(), None, MIN_OBS)?;
-            let fitted = tail.map_or_else(|| nan_col(y.nrows()), |tail| tail.fitted());
-            return Ok((fitted, zm.clone()));
+        if inv_sd.iter().all(|v| !v.is_nan()) && !below_floor(x, zm) {
+            match batched::t3prf_view(y.view(), x.view(), &inv_sd, zm.view(), None, MIN_OBS) {
+                Ok(tail) => {
+                    let fitted = tail.map_or_else(|| nan_col(y.nrows()), |tail| tail.fitted());
+                    return Ok((fitted, zm.clone()));
+                }
+                // a rank-deficient design is fitted regression by regression
+                Err(Error::SingularMatrix(_)) => {}
+                Err(e) => return Err(e),
+            }
         }
     }
     let l = proxy_count(z);
@@ -390,6 +397,20 @@ fn in_sample(
     r.alpha = Some(alpha);
     r.avar = avar;
     Ok(r)
+}
+
+/// True when `x` has fewer columns than pass 2's floor, two more than the proxies: no row can
+/// be forecast, which the per-regression path reports and the batched one does not test.
+fn below_floor(x: &Array2<f64>, z: &Array2<f64>) -> bool {
+    x.ncols() < z.ncols() + 2
+}
+
+/// A batched step whose design is rank deficient, as one left to the per-regression path.
+fn or_per_regression<T>(step: Result<Option<T>, Error>) -> Result<Option<T>, Error> {
+    match step {
+        Err(Error::SingularMatrix(_)) => Ok(None),
+        other => other,
+    }
 }
 
 fn proxy_count(z: Proxies<'_>) -> usize {
@@ -434,15 +455,18 @@ fn cross_val(
     let mut rollfore = nan_col(t_total);
     let mut rest: Vec<(usize, usize, usize)> = Vec::new();
     match z {
-        Proxies::Given(zm) if complete(y) && complete(x) && complete(zm) => {
+        Proxies::Given(zm) if complete(y) && complete(x) && complete(zm) && !below_floor(x, zm) => {
             let pre = FullSample::new(x.view(), zm.view());
             let steps = folds
                 .par_iter()
-                .map(|&w| batched::cv_step(&pre, x.view(), y.view(), w, MIN_OBS))
+                .map(|&w| {
+                    let step = batched::cv_step(&pre, x.view(), y.view(), w, MIN_OBS);
+                    or_per_regression(step.map(|(f, roll)| f.map(|f| (f, roll))))
+                })
                 .collect::<Result<Vec<_>, Error>>()?;
-            for (w, (f, roll)) in folds.iter().zip(steps) {
-                match f {
-                    Some(f) => {
+            for (w, step) in folds.iter().zip(steps) {
+                match step {
+                    Some((f, roll)) => {
                         forecasts[[w.t, 0]] = f;
                         rollfore[[w.t, 0]] = roll;
                     }
@@ -515,7 +539,8 @@ fn shape_check(y: &Array2<f64>, x: &Array2<f64>, z: Proxies<'_>) -> Result<(), E
 ///
 /// Any number of proxies from one. An unknown procedure, a negative `mintrain` gap, a `refit` of 0
 /// or one above 1 outside Recursive and Rolling, or a shape mismatch is an error, as is a
-/// singular design in the batched passes or a singular L×L system of `alpha` or `avar`.
+/// singular L×L system of `alpha` or `avar`. With fewer than L + 2
+/// predictors (L + 1 in the PLS form) no row is forecast.
 pub fn estimate3prf(
     y: &Array2<f64>,
     x: &Array2<f64>,
@@ -655,7 +680,7 @@ pub fn estimate_3prf_oos_rec(
     let given = Proxies::Given(z);
     shape_check(y, x, given)?;
     let window = Window::Expanding { min_train, gap: 0 };
-    if !(complete(y) && complete(x) && complete(z)) {
+    if !(complete(y) && complete(x) && complete(z)) || below_floor(x, z) {
         let (f, roll) = out_of_sample(y, x, given, Source::Given, window, 1)?;
         return Ok(assemble(y, f, roll, Scoring::Recursive));
     }
@@ -667,7 +692,14 @@ pub fn estimate_3prf_oos_rec(
             // training rows [0, t-1), matching the reference
             let end = t - 1;
             let roll = mean_col(y.slice(s![..end, ..]));
-            let f = batched::rec_step(&full, x.view(), y.view(), t, end, MIN_OBS)?;
+            let f = or_per_regression(batched::rec_step(
+                &full,
+                x.view(),
+                y.view(),
+                t,
+                end,
+                MIN_OBS,
+            ))?;
             Ok((t, f, roll))
         })
         .collect::<Result<Vec<_>, Error>>()?;
