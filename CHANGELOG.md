@@ -1,4 +1,4 @@
-## v0.26.2 — unreleased
+## v0.26.2 — 2026-12-14
 
 **3PRF with missing values.** Scala `Tprf3.estimate3prf` without `pls` returned a forecast series of missing
 values when any cell of `y`, `X` or `Z` was missing. It now drops incomplete rows regression by regression, as
