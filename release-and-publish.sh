@@ -14,7 +14,13 @@ set -euo pipefail
 #                                pull request the script merges it itself, by a merge commit,
 #                                as one squashed commit, or by rebasing its commits onto main.
 #
-# A run that finds its pull request still open reports that and changes nothing.
+# The pull request's description is pr-description.md when that file exists in this
+# directory, else this version's CHANGELOG section. Once the pull request carries it, the
+# file is moved to tmp/pr-description-NN.md, NN the pull request's number. On a re-run a
+# new pr-description.md replaces the open pull request's description.
+#
+# A run that finds its pull request still open, and no pr-description.md, changes nothing.
+PR_DESCRIPTION="pr-description.md"
 MERGE_METHOD=""
 for arg in "$@"; do
   case "$arg" in
@@ -307,18 +313,35 @@ await_pr_checks() {
 #    A failure stops here with nothing published: commit the fix on main and re-run, which
 #    updates the same pull request.
 if [ "$PHASE" = "propose" ]; then
+  # A pull request body holds 65536 characters. A description file past that is refused
+  # before anything is pushed; a CHANGELOG section past it is cut, and the GitHub release
+  # (step 11) carries it whole.
+  if [ -f "$PR_DESCRIPTION" ] && [ "$(wc -m < "$PR_DESCRIPTION")" -gt 65536 ]; then
+    echo "ERROR: $PR_DESCRIPTION is $(wc -m < "$PR_DESCRIPTION") characters; a pull request body holds 65536."
+    exit 1
+  fi
   if [ -z "$PR_URL" ]; then
     echo "==> Pushing $RELEASE_BRANCH and opening its pull request..."
     git push --force origin "HEAD:refs/heads/$RELEASE_BRANCH"
     PR_URL=$(gh pr list --head "$RELEASE_BRANCH" --base main --state open --json url -q '.[0].url // empty')
-    if [ -z "$PR_URL" ]; then
-      # A pull request body holds 65536 characters; a longer section is cut, and the
-      # GitHub release (step 11) carries it whole.
+  fi
+  if [ -z "$PR_URL" ]; then
+    if [ -f "$PR_DESCRIPTION" ]; then
+      PR_URL=$(gh pr create --base main --head "$RELEASE_BRANCH" --title "uni $VERSION" --body-file "$PR_DESCRIPTION")
+    else
       NOTES_FILE=$(notes_file)
       head -c 60000 "$NOTES_FILE" | iconv -c -f UTF-8 -t UTF-8 > "$NOTES_FILE.pr"
       PR_URL=$(gh pr create --base main --head "$RELEASE_BRANCH" --title "uni $VERSION" --body-file "$NOTES_FILE.pr")
       rm -f "$NOTES_FILE" "$NOTES_FILE.pr"
     fi
+  elif [ -f "$PR_DESCRIPTION" ]; then
+    echo "==> Replacing the description of $PR_URL with $PR_DESCRIPTION..."
+    gh pr edit "$PR_URL" --body-file "$PR_DESCRIPTION"
+  fi
+  if [ -f "$PR_DESCRIPTION" ]; then
+    mkdir -p tmp
+    mv "$PR_DESCRIPTION" "tmp/pr-description-${PR_URL##*/}.md"
+    echo "==> $PR_DESCRIPTION is the description of $PR_URL; kept as tmp/pr-description-${PR_URL##*/}.md"
   fi
   echo "==> Waiting for CI on $PR_URL ..."
   if ! await_pr_checks "$RELEASE_BRANCH"; then
