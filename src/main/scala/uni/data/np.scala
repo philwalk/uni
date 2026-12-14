@@ -2512,6 +2512,7 @@ object np:
     private def bundledGelsd(m: Int, n: Int, k: Int, a: Array[Double], b: Array[Double], ldb: Int, s: Array[Double],
         rcond: Double): Int =
       import org.bytedeco.openblas.global.openblas.LAPACK_dgelsd
+      BundledOpenBlas.ready()
       val rank  = new Array[Int](1)
       val info  = new Array[Int](1)
       val query = new Array[Double](1)
