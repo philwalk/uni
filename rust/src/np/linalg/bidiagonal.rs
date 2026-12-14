@@ -423,11 +423,13 @@ fn add_scaled(f: f64, x: &[f64], y: &mut [f64]) {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_arch = "x86_64")]
     use super::bidiagonalise_with;
     use super::solve;
     #[cfg(target_arch = "x86_64")]
     use crate::np::has_avx2;
     use crate::np::linalg::by_jacobi;
+    #[cfg(target_arch = "x86_64")]
     use crate::np::linalg::column_major;
 
     /// A standard-normal m×n `a` (row-major), its last `copies` columns repeating its first, each
