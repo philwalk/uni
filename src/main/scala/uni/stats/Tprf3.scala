@@ -939,7 +939,7 @@ object Tprf3 {
   private def nanOls(y: MatD, X: MatD, minObs: Int, hasNan: Boolean): Option[MatD] =
     if !hasNan then
       if y.rows < minObs then None
-      else Some((X.T *@ X).inverse *@ (X.T *@ y))
+      else Some(solveOls(y, X))
     else
       val validBuf = Array.newBuilder[Int]
       var i = 0
@@ -955,11 +955,17 @@ object Tprf3 {
       val valid = validBuf.result()
       if valid.length < minObs then None
       else if valid.length == y.rows then
-        Some((X.T *@ X).inverse *@ (X.T *@ y))   // nothing filtered — skip the copies
+        Some(solveOls(y, X))   // nothing filtered — skip the copies
       else
         val yv  = selectRows(y, valid.toIndexedSeq)
         val Xv  = selectRows(X, valid.toIndexedSeq)
-        Some((Xv.T *@ Xv).inverse *@ (Xv.T *@ yv))
+        Some(solveOls(yv, Xv))
+
+  /** Normal equations; with fewer rows than coefficients (a pass 3 on one row)
+   *  the minimum-norm solution, as `np.linalg.lstsq` gives. */
+  private def solveOls(y: MatD, X: MatD): MatD =
+    if X.rows < X.cols then np.linalg.lstsq(X, y)._1
+    else (X.T *@ X).inverse *@ (X.T *@ y)
 
   /** Prepend an intercept column: [1 | X]. Writes the augmented matrix into a
    *  single buffer (intercept slot + row copy) instead of allocating a `ones`

@@ -8,6 +8,10 @@ model's phi, beta and column std); Tprf3RefitSuite reads it.
 It also writes manyproxy_Z.csv and python-manyproxy-reference.txt: five and six proxies, given (the first
 five or all six columns of manyproxy_Z.csv) and automatic, on the same panel and on the complete panel
 T60N25L2; Tprf3ManyProxySuite reads them.
+It also writes minobs_{X,y,Z}.csv, degenerate_{X,y}.csv and python-edge-reference.txt: one-proxy panels
+whose missing and repeated values put the pass-1, pass-2 and pass-3 floors and every way a predictor is
+left out of a window (no values, one value, equal values) in known windows, which it asserts are hit;
+Tprf3EdgeSuite reads them.
 With `-check-fast` it writes nothing and holds py/tprf3fast.py to py/tprf3.py on the same cases.
 """
 import sys
@@ -17,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tprf3 import estimate3prf, fit3prf  # noqa: E402
+from tprf3 import _nanstd_cols, _t3prf_fit, estimate3prf, fit3prf  # noqa: E402
 
 OUT = Path("test-data/tprf3-parity")
 T, N, L = 120, 14, 2
@@ -99,6 +103,30 @@ FIT_CASES = [
     ("t100-fit-auto1", (0, 70),   1,   False, 30),
 ]
 
+# edge cases: (tag, panel, options, proxies); 1 is the target as its own proxy, "Z" minobs_Z.csv
+EDGE_CASES = [
+    ("minobs-auto1",     "minobs",     dict(procedure="OOS Recursive", mintrain=(10, 0)), 1),
+    ("minobs-given",     "minobs",     dict(procedure="OOS Recursive", mintrain=(10, 0)), "Z"),
+    ("minobs-given-mt6", "minobs",     dict(procedure="OOS Recursive", mintrain=(6, 0)), "Z"),
+    ("minobs-pls1",      "minobs",     dict(procedure="OOS Recursive", mintrain=(10, 0), pls=True), 1),
+    ("degen-rec",        "degenerate", dict(procedure="OOS Recursive", mintrain=(20, 2)), 1),
+    ("degen-roll",       "degenerate", dict(procedure="OOS Rolling", rollwin=(16, 12, 2)), 1),
+]
+
+# minobs panel (40 x 6): the rows each predictor is missing over, and the target's missing row. Window t
+# of mintrain (10, 0) is rows [0, t-1): columns 0-2 hold 9 rows in window 15 and 10 in window 16, where
+# only row 14 holds all three; column 3 reaches 10 rows in window 26, column 5 in window 36 with the given
+# proxy and in 37 with the target; forecast row 16 holds three usable predictors, row 20 two, row 22 one
+MINOBS_HOLES = {0: range(0, 5), 1: [*range(5, 10), 22], 2: [4, *range(10, 14), 20, 22],
+                3: range(0, 15), 4: range(0, 20), 5: range(0, 25)}
+MINOBS_Y_HOLE = 30
+
+# degenerate panel (60 x 6): column 3 missing over rows 0-29, column 4 holding one value (row 3) before
+# row 28, column 5 equal to 0.1 over rows 0-24 and to 0.7 over rows 35-53 (equal values whose computed
+# std is not zero), and one hole in each of columns 0-2, so that every window holds a missing value
+DEGEN_HOLES = {0: [41], 1: [47], 2: [52], 3: range(0, 30), 4: [*range(0, 3), *range(4, 28)]}
+DEGEN_CONST_COL, DEGEN_CONST = 5, ((range(0, 25), 0.1), (range(35, 54), 0.7))
+
 
 def panel():
     rng = np.random.default_rng(20261213)
@@ -124,6 +152,142 @@ def many_proxies(Z):
     extra = f @ rng.standard_normal((L, 4)) + 0.7 * rng.standard_normal((T, 4))
     extra[rng.random((T, 4)) < 0.02] = np.nan
     return np.hstack([Z, extra])
+
+
+def one_factor_panel(seed, rows, cols):
+    """A one-factor panel without missing values: (X, y, Z), Z the factor with noise."""
+    rng = np.random.default_rng(seed)
+    f = rng.standard_normal((rows, 1))
+    X = f @ rng.standard_normal((1, cols)) + 0.8 * rng.standard_normal((rows, cols))
+    y = 0.7 * f + 0.5 * rng.standard_normal((rows, 1))
+    Z = f + 0.3 * rng.standard_normal((rows, 1))
+    return X, y, Z
+
+
+def edge_panels():
+    """The edge panels by name, as (X, y, Z): minobs with MINOBS_HOLES, degenerate (Z None) with
+    DEGEN_HOLES and DEGEN_CONST."""
+    X, y, Z = one_factor_panel(20261215, 40, 6)
+    for j, rows in MINOBS_HOLES.items():
+        X[list(rows), j] = np.nan
+    y[MINOBS_Y_HOLE, 0] = np.nan
+    D, yd, _ = one_factor_panel(20261216, 60, 6)
+    for j, rows in DEGEN_HOLES.items():
+        D[list(rows), j] = np.nan
+    for rows, v in DEGEN_CONST:
+        D[list(rows), DEGEN_CONST_COL] = v
+    return {"minobs": (X, y, Z), "degenerate": (D, yd, None)}
+
+
+def oos_windows(kw, T, autoproxy):
+    """(t, the rows of t's training window, its pass-1 minimum) for each forecast row of a Recursive or
+    Rolling case, as estimate3prf takes them."""
+    if kw["procedure"] == "OOS Recursive":
+        mt, gap = kw["mintrain"]
+        first, lo, size = mt + 1 + gap, None, mt
+    else:
+        win, size, gap = kw["rollwin"]
+        first, lo = win + 1 + gap, win
+    return [(t, np.arange(0 if lo is None else max(t - lo - gap, 0), t - 1 - gap), size if autoproxy else 10)
+            for t in range(first, T)]
+
+
+def window_info(y, X, z, pls, min_obs, x_t):
+    """One window's fit with one proxy as fit3prf makes it (z 1: the target; else the given proxy
+    column): per predictor its values, its pass-1 rows, whether its values are all equal and whether it
+    has a loading; the pass-3 rows; and how many predictors forecast row x_t can use."""
+    proxy = y if isinstance(z, int) else z
+    sd = _nanstd_cols(X)
+    yhat, Phi, _, _ = _t3prf_fit(y, X / sd, proxy, pls, min_obs)
+    present = ~np.isnan(X)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        equal = np.nanmax(X, axis=0) == np.nanmin(X, axis=0)
+    loaded = ~np.isnan(Phi[:, 0])
+    return dict(
+        values=present.sum(axis=0),
+        pass1=(present & ~np.isnan(proxy).any(axis=1)[:, None]).sum(axis=0),
+        equal=equal & (present.sum(axis=0) >= 2),
+        loaded=loaded,
+        pass3=int((~np.isnan(yhat.ravel()) & ~np.isnan(y.ravel())).sum()),
+        usable=int((~np.isnan(x_t / sd.ravel()) & loaded).sum()),
+    )
+
+
+def check_edges(tag, kw, z, X, y, Z, fore):
+    """Asserts that edge case `tag` hits the edges its panel was built for; returns what it counted."""
+    auto = isinstance(z, int)
+    pls = kw.get("pls", False)
+    wins = oos_windows(kw, X.shape[0], auto)
+    info = {t: window_info(y[ts], X[ts], z if auto else Z[ts], pls, m, X[t]) for t, ts, m in wins}
+
+    def where(pred):
+        return {t for t, w in info.items() if pred(w)}
+
+    if tag.startswith("minobs-"):
+        floor = 2 if pls else 3                     # pass-2 floor: L + 1 with pls, L + 2 without
+        reach = {0: 16, 1: 16, 2: 16, 3: 26, 5: 37 if auto else 36}
+        for j, t in reach.items():
+            assert info[t - 1]["pass1"][j] == 9 and not info[t - 1]["loaded"][j], (tag, j)
+            assert info[t]["pass1"][j] == 10 and info[t]["loaded"][j], (tag, j)
+        short, enough = (22, 20) if pls else (20, 16)
+        assert info[short]["usable"] == floor - 1 and np.isnan(fore[short, 0]), tag
+        assert info[enough]["usable"] == floor and not np.isnan(fore[enough, 0]), tag
+        one_row = where(lambda w: w["pass3"] == 1)
+        if not pls:
+            assert one_row == {16} and not np.isnan(fore[16, 0]), tag
+        if kw["mintrain"][0] != 10:
+            # the given-proxy minimum stays 10: one of mintrain's size would load column 3 in window
+            # 23 and change its forecast
+            ts = np.arange(0, 22)
+            model = fit3prf(y[ts], X[ts], Z[ts], False, kw["mintrain"][0])
+            assert not info[23]["loaded"][3] and not np.isnan(model.phi[3, 0]), tag
+            assert model.predict(X[23]) != fore[23, 0] and np.isnan(fore[:16, 0]).all(), tag
+        return dict(reach=reach, no_forecast=(short, floor - 1), forecast=(enough, floor),
+                    pass3_one_row=sorted(one_row))
+
+    rec = kw["procedure"] == "OOS Recursive"
+    first, last = min(info), max(info) + 1
+    expect = dict(
+        none3=set(range(first, 34)), one3={34},
+        none4=set() if rec else set(range(22, 32)),
+        one4=set(range(23, 32)) if rec else {19, 20, 21, 32},
+        equal5=set(range(23, 29)) if rec else {*range(19, 29), *range(53, 58)},
+    )
+    assert where(lambda w: w["values"][3] == 0) == expect["none3"], tag
+    assert where(lambda w: w["values"][3] == 1) == expect["one3"], tag
+    assert where(lambda w: w["values"][4] == 0) == expect["none4"], tag
+    assert where(lambda w: w["values"][4] == 1) == expect["one4"], tag
+    assert where(lambda w: w["equal"][5]) == expect["equal5"], tag
+    loads = {3: range(53 if rec else 45, last), 4: range(50 if rec else 43, last)}
+    for j in range(X.shape[1]):
+        want = set(loads.get(j, range(first, last))) - (expect["equal5"] if j == 5 else set())
+        assert where(lambda w: w["loaded"][j]) == want, (tag, j)
+    minimum, reach3 = (20, 53) if rec else (12, 45)
+    assert info[reach3 - 1]["pass1"][3] == minimum - 1 and info[reach3]["pass1"][3] == minimum, tag
+    spread = [np.nanstd(X[ts, 5], ddof=1) for t, ts, _ in wins if t in expect["equal5"]]
+    assert all(s != 0 for s in spread), tag
+    # the forecast row of every window that leaves column 5 out holds a value of it
+    assert not np.isnan(X[sorted(expect["equal5"]), 5]).any(), tag
+    assert not np.isnan(fore[first:, 0]).any(), tag
+    return {k: len(v) for k, v in expect.items()}
+
+
+def edge_reference(panels):
+    """The lines of python-edge-reference.txt."""
+    lines = ["# py/tprf3.py with one proxy on the edge panels minobs_*.csv and degenerate_*.csv; regenerate with",
+             "#   python3 py/gen_tprf3_missing_reference.py"]
+    for tag, name, kw, z in EDGE_CASES:
+        X, y, Z = panels[name]
+        fore, pt, _ = estimate3prf(y, X, Z if isinstance(z, str) else z, **kw)
+        found = check_edges(tag, kw, z, X, y, Z, fore)
+        n = y.shape[0]
+        lines.append(f"{tag} r2 {num(pt.rsquare)}")
+        lines.append(f"{tag} enc {num(pt.encnew)}")
+        lines += [f"{tag} f{i} {num(fore[i, 0])}" for i in range(n)]
+        lines += [f"{tag} roll{i} {num(pt.rollfore[i, 0])}" for i in range(n)]
+        print(tag, "forecasts", int((~np.isnan(fore)).sum()), "r2", pt.rsquare, found)
+    return lines
 
 
 def complete_panel(tag="T100N10L2"):
@@ -187,11 +351,13 @@ def num(v):
 def check_fast(X, y, Z):
     """Hold py/tprf3fast.py to py/tprf3.py on every case; returns the largest difference."""
     from tprf3fast import estimate3prf_fast
+    panels = edge_panels()
+    runs = [(tag, kw, z, case_data(tag, X, y, Z)) for tag, kw, z in CASES + REFIT_CASES]
+    runs += [(tag, kw, z, panels[name]) for tag, name, kw, z in EDGE_CASES]
     worst = 0.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for tag, kw, z in CASES + REFIT_CASES:
-            Xc, yc, Zc = case_data(tag, X, y, Z)
+        for tag, kw, z, (Xc, yc, Zc) in runs:
             zz = Zc if isinstance(z, str) else z
             ref, rp, _ = estimate3prf(yc, Xc, zz, **kw)
             for n_jobs in ((1, 4) if "refit" in kw else (1,)):
@@ -238,10 +404,14 @@ def main():
     X, y, Z = panel()
     Z6 = many_proxies(Z)
     if sys.argv[1:] == ["-check-fast"]:
-        print("tprf3fast agrees with tprf3 on", len(CASES) + len(REFIT_CASES), "cases; largest difference",
-              check_fast(X, y, Z))
+        print("tprf3fast agrees with tprf3 on", len(CASES) + len(REFIT_CASES) + len(EDGE_CASES),
+              "cases; largest difference", check_fast(X, y, Z))
         return
-    for name, m in (("missing_X", X), ("missing_y", y), ("missing_Z", Z), ("manyproxy_Z", Z6)):
+    edges = edge_panels()
+    (mX, my, mZ), (dX, dy, _) = edges["minobs"], edges["degenerate"]
+    for name, m in (("missing_X", X), ("missing_y", y), ("missing_Z", Z), ("manyproxy_Z", Z6),
+                    ("minobs_X", mX), ("minobs_y", my), ("minobs_Z", mZ),
+                    ("degenerate_X", dX), ("degenerate_y", dy)):
         text = "".join(",".join(num(v) for v in row) + "\n" for row in m)
         (OUT / f"{name}.csv").write_text(text, newline="\n")
     lines = ["# py/tprf3.py on the panel with missing values; regenerate with",
@@ -262,9 +432,11 @@ def main():
             print(tag, "forecasts", int((~np.isnan(fore)).sum()), "r2", pt.rsquare, "max", np.nanmax(np.abs(fore)))
         refit_lines = refit_reference(X, y, Z)
         many_lines = manyproxy_reference(X, y, Z6)
+        edge_lines = edge_reference(edges)
     (OUT / "python-missing-reference.txt").write_text("\n".join(lines) + "\n", newline="\n")
     (OUT / "python-refit-reference.txt").write_text("\n".join(refit_lines) + "\n", newline="\n")
     (OUT / "python-manyproxy-reference.txt").write_text("\n".join(many_lines) + "\n", newline="\n")
+    (OUT / "python-edge-reference.txt").write_text("\n".join(edge_lines) + "\n", newline="\n")
 
 
 if __name__ == "__main__":

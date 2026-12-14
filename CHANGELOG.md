@@ -7,6 +7,12 @@ values when any cell of `y`, `X` or `Z` was missing. It now drops incomplete row
 on input without missing values are unchanged. `test-data/tprf3-parity/python-missing-reference.txt` (from
 `py/gen_tprf3_missing_reference.py`) pins the Scala results to `py/tprf3.py` on a panel whose predictors begin at
 different rows. The Rust `t3prf` module drops them likewise, held to the same file.
+`python-edge-reference.txt` puts each floor at its edge on two small one-proxy panels: a pass-1 count one under
+the minimum and at it (with a given proxy the minimum stays 10 under any `mintrain`), forecast rows one predictor
+short of pass 2's floor and at it (`pls` included), a window whose pass 3 has one row, and predictors left out of
+a window for holding no value, one value or equal values; Scala, Rust and `py/tprf3fast.py` hold all six cases.
+A regression with fewer rows than coefficients (a pass 3 on one row) takes `lstsq`'s minimum-norm solution in
+every form; Scala's gave an arbitrary forecast there.
 
 **3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
 `py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left
