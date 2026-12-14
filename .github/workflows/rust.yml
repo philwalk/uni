@@ -11,15 +11,9 @@
 # gate has one definition and `make lint` locally means what CI means.
 name: Rust CI
 
+# Runs on pull requests only: main changes by merging a checked pull request, so a
+# run on the merge would repeat one on the same tree. Start one by hand when needed.
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'rust/**'
-      - 'test-data/**'
-      - 'docs/**'
-      - 'checkRustDocs.sh'
-      - '.github/workflows/rust.yml'
   pull_request:
     branches: [ main ]
     paths:
@@ -28,6 +22,7 @@ on:
       - 'docs/**'
       - 'checkRustDocs.sh'
       - '.github/workflows/rust.yml'
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always

@@ -1,10 +1,11 @@
 name: Scala CI
 
+# Runs on pull requests only: main changes by merging a checked pull request, so a
+# run on the merge would repeat one on the same tree. Start one by hand when needed.
 on:
-  push:
-    branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:

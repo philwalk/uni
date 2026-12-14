@@ -410,8 +410,7 @@ echo "==> Done: https://github.com/$(gh repo view --json nameWithOwner -q .nameW
 # 12. Sonatype publish is triggered automatically by .github/workflows/release.yml
 #     when the tag push (step 10) is received by GitHub — no manual sbt step needed.
 #     The crate waits for it: a version on crates.io is immutable, so it is published
-#     only after that workflow's tests and its Sonatype publish have succeeded for this
-#     commit.
+#     only after that workflow's Sonatype publish has succeeded for this commit.
 await_release_workflow() {
   local id tries=0
   while :; do
