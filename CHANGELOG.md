@@ -97,11 +97,10 @@ procedures leave them 0×0 and `None`, as Scala's do. Both are held to new `scal
 relative).
 
 **Windows: the bundled OpenBLAS runs no more threads than the process has CPUs.** OpenBLAS on Windows starts a
-thread for every processor of the machine, so in a process confined to fewer CPUs (its affinity, or
-`-XX:ActiveProcessorCount`) `svd`, `eig`, `eigenvalues`, `cholesky`, `np.linalg.lstsq` and bundled `matmul` ran many
+thread for every processor of the machine, so in a process confined to fewer CPUs by its affinity `svd`, `eig`, `eigenvalues`, `cholesky`, `np.linalg.lstsq` and bundled `matmul` ran many
 times slower (`svd` of 300 x 300 on 8 of 24 CPUs: 205 ms, now 11 ms; on one: 9.3 s, now 10 ms); it now runs one
 thread per CPU the process may use unless `OPENBLAS_NUM_THREADS`, `GOTO_NUM_THREADS` or `OMP_NUM_THREADS` sets the
-count. Results follow that count in the last bits, as they follow any OpenBLAS thread count; an unconfined process,
+count, or the JVM runs with `-XX:ActiveProcessorCount`, which leaves OpenBLAS's own count standing. Results follow that count in the last bits, as they follow any OpenBLAS thread count; an unconfined process,
 Linux and macOS are unchanged.
 
 ## v0.26.1 — 2026-12-11
