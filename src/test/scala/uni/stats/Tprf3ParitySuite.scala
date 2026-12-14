@@ -85,6 +85,35 @@ class Tprf3ParitySuite extends FunSuite:
     for (name, m) <- Seq("aa" -> v.alpha, "af" -> v.forecasts); (i, j) <- avarCells(m.rows) do
       cmp(tag)(s"$name${i}_$j", m(i, j))
 
+  /** The pass state of `t3prf` and `tprfClosedForm`, in its shapes: every cell of phi, sigma and
+   *  phiHat, and beta3. */
+  private def checkState(tag: String, r: Tprf3.Tprf3Result, t: Int, n: Int, l: Int): Unit =
+    val b = r.beta3.getOrElse(fail(s"$tag: no beta3"))
+    assertEquals(Seq(r.phi.shape, r.sigma.shape, r.phiHat.shape, b.shape), Seq((n, l), (t, l), (l + 1, n), (l + 1, 1)))
+    for
+      (name, m) <- Seq("phi" -> r.phi, "sigma" -> r.sigma, "phiHat" -> r.phiHat)
+      i         <- 0 until m.rows
+      j         <- 0 until m.cols
+    do cmp(tag)(s"$name${i}_$j", m(i, j))
+    for i <- 0 until b.rows do cmp(tag)(s"beta$i", b(i, 0))
+
+  /** `X` with one missing value, at row 5 of column 3, as the reference's `t3prf-hole` rows. */
+  private def withHole(X: MatD): MatD =
+    Mat.create(Array.tabulate(X.rows * X.cols)(k =>
+      if k == 5 * X.cols + 3 then Double.NaN else X(k / X.cols, k % X.cols)), X.rows, X.cols)
+
+  for (t, n, l) <- cases do
+    val tag = s"T${t}N${n}L${l}"
+    test(s"$tag pass state matches the parity reference"):
+      val X = s"$dir/${tag}_X.csv".asPath.loadMatD
+      val y = s"$dir/${tag}_y.csv".asPath.loadMatD
+      val Z = s"$dir/${tag}_Z.csv".asPath.loadMatD
+      checkState(s"$tag/closed", Tprf3.tprfClosedForm(y, X, Z), t, n, l)
+      for (name, xs) <- Seq("t3prf" -> X, "t3prf-hole" -> withHole(X)) do
+        val r = Tprf3.t3prf(y, xs, Z)
+        checkClosed(s"$tag/$name", r)
+        checkState(s"$tag/$name", r, t, n, l)
+
   for (t, n, l) <- cases do
     val tag = s"T${t}N${n}L${l}"
     test(s"$tag matches the parity reference"):

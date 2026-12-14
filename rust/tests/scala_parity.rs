@@ -34,6 +34,7 @@ use uni::estimate3prf;
 use uni::forecast3prf;
 use uni::pls1Fit;
 use uni::plsClosedForm;
+use uni::t3prf;
 use uni::tprfClosedForm;
 
 /// Matches the fixtures written by Tprf3ParityGen.
@@ -268,6 +269,108 @@ fn alpha_and_avar_match_scala_reference() {
     }
     eprintln!(
         "largest difference from Scala's alpha and avar: {:e} absolute, {:e} relative (at {})",
+        worst.0, worst.1, worst.2
+    );
+}
+
+/// `x` with one missing value, at row 5 of column 3, as the reference's `t3prf-hole` rows.
+fn with_hole(x: &Array2<f64>) -> Array2<f64> {
+    let mut out = x.clone();
+    out[[5, 3]] = f64::NAN;
+    out
+}
+
+/// The largest absolute and relative differences seen, and where the relative one is.
+type Worst = (f64, f64, String);
+
+/// The pass state of `t3prf` and `tprfClosedForm`, in its shapes: every cell of `phi`, `sigma`
+/// and `phiHat`, and `beta3`.
+fn check_state(
+    reference: &HashMap<String, f64>,
+    tag: &str,
+    r: &Tprf3Result,
+    (t, n, l): (usize, usize, usize),
+    worst: &mut Worst,
+) {
+    let beta3 = r.beta3.as_ref().expect("beta3");
+    assert_eq!(
+        [r.phi.dim(), r.sigma.dim(), r.phiHat.dim(), beta3.dim()],
+        [(n, l), (t, l), (l + 1, n), (l + 1, 1)],
+        "{tag}: pass-state shapes"
+    );
+    let cells = [("phi", &r.phi), ("sigma", &r.sigma), ("phiHat", &r.phiHat)]
+        .into_iter()
+        .flat_map(|(name, m)| {
+            m.indexed_iter()
+                .map(move |((i, j), &v)| (format!("{name}{i}_{j}"), v))
+        })
+        .chain(
+            beta3
+                .iter()
+                .enumerate()
+                .map(|(i, &v)| (format!("beta{i}"), v)),
+        );
+    for (field, got) in cells {
+        let key = format!("{tag} {field}");
+        let want = *reference
+            .get(&key)
+            .unwrap_or_else(|| panic!("reference has no entry for {key}"));
+        assert!(
+            close(got, want),
+            "{key}: got {got}, reference {want} (|delta|={})",
+            (got - want).abs()
+        );
+        if got.is_nan() {
+            continue;
+        }
+        let delta = (got - want).abs();
+        let rel = delta / got.abs().max(want.abs()).max(f64::MIN_POSITIVE);
+        worst.0 = worst.0.max(delta);
+        if rel > worst.1 {
+            (worst.1, worst.2) = (rel, key);
+        }
+    }
+}
+
+/// `tprfClosedForm` and `t3prf` carry Scala's pass state (`t3prf` also with a missing value,
+/// which Scala carries through); the procedures carry none, as in Scala.
+#[test]
+fn pass_state_matches_scala_reference() {
+    let dir = fixture_dir();
+    let reference = load_reference(&dir);
+    let mut worst: Worst = (0.0, 0.0, String::new());
+    for &(t, n, l) in CASES {
+        let tag = format!("T{t}N{n}L{l}");
+        let x = load_csv(&dir.join(format!("{tag}_X.csv")));
+        let y = load_csv(&dir.join(format!("{tag}_y.csv")));
+        let z = load_csv(&dir.join(format!("{tag}_Z.csv")));
+
+        let closed = tprfClosedForm(&y, &x, &z).expect("tprfClosedForm");
+        check_state(
+            &reference,
+            &format!("{tag}/closed"),
+            &closed,
+            (t, n, l),
+            &mut worst,
+        );
+        for (name, xs) in [("t3prf", x.clone()), ("t3prf-hole", with_hole(&x))] {
+            let r = t3prf(&y, &xs, &z).expect("t3prf");
+            check_closed(&reference, &format!("{tag}/{name}"), &r);
+            check_state(
+                &reference,
+                &format!("{tag}/{name}"),
+                &r,
+                (t, n, l),
+                &mut worst,
+            );
+        }
+
+        let is = estimate_3prf_is_full(&y, &x, &z).expect("IS Full");
+        assert_eq!([is.phi.dim(), is.sigma.dim(), is.phiHat.dim()], [(0, 0); 3]);
+        assert!(is.beta3.is_none());
+    }
+    eprintln!(
+        "largest difference from Scala's pass state: {:e} absolute, {:e} relative (at {})",
         worst.0, worst.1, worst.2
     );
 }

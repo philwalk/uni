@@ -12,6 +12,11 @@
 //! A fit reads its training rows and the forecast row only, so no forecast depends on a later
 //! row. Each regression is solved from centred sums by Cholesky; a design rank deficient to
 //! working precision takes the minimum-norm solution, as `np.linalg.lstsq` gives.
+//!
+//! Any number of proxies: a run with at most [`INLINE_FACTORS`] keeps its coefficients in fixed
+//! arrays and one with more on the heap ([`Scratch`]), and a column sweep with at most that many
+//! has its count fixed at compile time. Neither changes an operation, so a fit's results do not
+//! depend on which a run takes.
 
 use std::array;
 use std::iter;
@@ -20,9 +25,11 @@ use std::mem;
 use rayon::prelude::*;
 
 use super::solve::Centred;
-use super::solve::MAX_FACTORS;
-use super::solve::MAX_K;
+use super::solve::Heap;
+use super::solve::INLINE_FACTORS;
+use super::solve::Inline;
 use super::solve::Raw;
+use super::solve::Scratch;
 use super::solve::cholesky_solve;
 use crate::np;
 
@@ -127,6 +134,14 @@ impl Source {
         };
         min.max(1)
     }
+
+    /// The proxies of a fit's last pass on `panel`.
+    fn factors(self, panel: &Panel) -> usize {
+        match self {
+            Self::Target { factors, .. } => factors,
+            Self::Given => panel.zcols,
+        }
+    }
 }
 
 /// The training window of each out-of-sample forecast row.
@@ -180,12 +195,28 @@ pub(super) fn out_of_sample(
     fits: &[usize],
     refit: usize,
 ) -> Vec<(f64, f64)> {
+    let l = source.factors(panel);
+    if l <= INLINE_FACTORS {
+        out_of_sample_in(Inline, source, panel, window, fits, refit)
+    } else {
+        out_of_sample_in(Heap::new(l), source, panel, window, fits, refit)
+    }
+}
+
+fn out_of_sample_in<S: Scratch>(
+    scratch: S,
+    source: Source,
+    panel: &Panel,
+    window: Window,
+    fits: &[usize],
+    refit: usize,
+) -> Vec<(f64, f64)> {
     let min_obs = source.pass1_min(Some(window));
     let blocks: Vec<Vec<(f64, f64)>> = fits
         .par_iter()
         .with_min_len(4_usize.div_ceil(refit))
         .map_init(
-            || Workspace::new(source, panel.cols, panel.rows),
+            || Workspace::new(scratch, source, panel),
             |ws, &r| {
                 ws.fit(source, panel, window.span(r), min_obs, Order::NewestFirst);
                 let fit = &ws.fit;
@@ -204,8 +235,17 @@ pub(super) fn out_of_sample(
 
 /// One fit over every row of `panel`, the automatic proxies ordered as the out-of-sample
 /// procedures order them.
-pub(super) fn fit_window(source: Source, panel: &Panel, min_obs: usize) -> Fit {
-    let mut ws = Workspace::new(source, panel.cols, panel.rows);
+pub(super) fn fit_window(source: Source, panel: &Panel, min_obs: usize) -> Model {
+    let l = source.factors(panel);
+    if l <= INLINE_FACTORS {
+        Model::Inline(fit_window_in(Inline, source, panel, min_obs))
+    } else {
+        Model::Heap(fit_window_in(Heap::new(l), source, panel, min_obs))
+    }
+}
+
+fn fit_window_in<S: Scratch>(scratch: S, source: Source, panel: &Panel, min_obs: usize) -> Fit<S> {
+    let mut ws = Workspace::new(scratch, source, panel);
     ws.fit(
         source,
         panel,
@@ -219,7 +259,16 @@ pub(super) fn fit_window(source: Source, panel: &Panel, min_obs: usize) -> Fit {
 /// The fitted series of one fit over the whole panel (IS Full), and the proxies of its last
 /// pass, row-major with one column per proxy.
 pub(super) fn in_sample(source: Source, panel: &Panel) -> (Vec<f64>, Vec<f64>) {
-    let mut ws = Workspace::new(source, panel.cols, panel.rows);
+    let l = source.factors(panel);
+    if l <= INLINE_FACTORS {
+        in_sample_in(Inline, source, panel)
+    } else {
+        in_sample_in(Heap::new(l), source, panel)
+    }
+}
+
+fn in_sample_in<S: Scratch>(scratch: S, source: Source, panel: &Panel) -> (Vec<f64>, Vec<f64>) {
+    let mut ws = Workspace::new(scratch, source, panel);
     let span = (0, panel.rows);
     ws.fit(
         source,
@@ -239,16 +288,25 @@ pub(super) fn cross_val(
     panel: &Panel,
     folds: &[(usize, usize, usize)],
 ) -> Vec<(f64, f64)> {
+    let l = source.factors(panel);
+    if l <= INLINE_FACTORS {
+        cross_val_in(Inline, source, panel, folds)
+    } else {
+        cross_val_in(Heap::new(l), source, panel, folds)
+    }
+}
+
+fn cross_val_in<S: Scratch>(
+    scratch: S,
+    source: Source,
+    panel: &Panel,
+    folds: &[(usize, usize, usize)],
+) -> Vec<(f64, f64)> {
     let min_obs = source.pass1_min(None);
     folds
         .par_iter()
         .map_init(
-            || {
-                (
-                    Workspace::new(source, panel.cols, panel.rows),
-                    Panel::empty(),
-                )
-            },
+            || (Workspace::new(scratch, source, panel), Panel::empty()),
             |(ws, kept), &(t, lo, hi)| {
                 panel.gather_without(lo, hi, kept);
                 ws.fit(source, kept, (0, kept.rows), min_obs, Order::NewestFirst);
@@ -258,9 +316,59 @@ pub(super) fn cross_val(
         .collect()
 }
 
+/// A fitted filter of either scratch, as [`fit_window`] returns it.
+#[derive(Clone, Debug)]
+pub(super) enum Model {
+    Inline(Fit<Inline>),
+    Heap(Fit<Heap>),
+}
+
+impl Model {
+    /// The number of factors (proxies) of the fit.
+    pub(super) fn factors(&self) -> usize {
+        match self {
+            Self::Inline(f) => f.k,
+            Self::Heap(f) => f.k,
+        }
+    }
+
+    /// Pass-1 loadings of the scaled columns, `cols × k` row-major; NaN rows for columns left out.
+    pub(super) fn loadings(&self) -> &[f64] {
+        match self {
+            Self::Inline(f) => f.loadings(),
+            Self::Heap(f) => f.loadings(),
+        }
+    }
+
+    /// Pass-3 intercept then slopes.
+    pub(super) fn coefficients(&self) -> &[f64] {
+        match self {
+            Self::Inline(f) => f.coefficients(),
+            Self::Heap(f) => f.coefficients(),
+        }
+    }
+
+    /// Window std per column; NaN for columns left out.
+    pub(super) fn deviations(&self) -> &[f64] {
+        match self {
+            Self::Inline(f) => &f.sd,
+            Self::Heap(f) => &f.sd,
+        }
+    }
+
+    /// Forecast for one raw predictor row.
+    pub(super) fn predict(&self, row: &[f64]) -> f64 {
+        match self {
+            Self::Inline(f) => f.predict(row),
+            Self::Heap(f) => f.predict(row),
+        }
+    }
+}
+
 /// One fitted filter: what a forecast needs from passes 1 and 3, and pass 2's design.
 #[derive(Clone, Debug)]
-pub(super) struct Fit {
+pub(super) struct Fit<S: Scratch> {
+    scratch: S,
     k: usize,
     pls: bool,
     /// Reciprocal window std per column; NaN for a column left out of the window.
@@ -271,75 +379,78 @@ pub(super) struct Fit {
     mean: Vec<f64>,
     /// Pass-1 loadings, `cols × k`; a row holding NaN marks a column left out.
     phi: Vec<f64>,
-    full: FullDesign,
+    full: FullDesign<S>,
     /// Pass-3 intercept then slopes.
-    beta: [f64; MAX_K],
+    beta: S::Vector,
     rollfore: f64,
 }
 
 /// Pass 2 over every column with loadings: their loading sums, and when solvable the
 /// weights that give a complete row's factors as `sigma = Σ wts_j · x_j`.
-#[derive(Clone, Debug, Default)]
-struct FullDesign {
+#[derive(Clone, Debug)]
+struct FullDesign<S: Scratch> {
     cols: Vec<usize>,
-    sp: [f64; MAX_K],
-    spp: [f64; MAX_K * MAX_K],
+    sp: S::Vector,
+    spp: S::Matrix,
     wts: Vec<f64>,
     solved: bool,
 }
 
-/// One row's pass-2 sums: loadings `sp`, `spp` over its present cells, the scaled values `su`
-/// and their products with the loadings `spu`.
-#[derive(Default)]
-struct RowSums {
-    sp: [f64; MAX_K],
-    spp: [f64; MAX_K * MAX_K],
-    su: f64,
-    spu: [f64; MAX_K],
+impl<S: Scratch> FullDesign<S> {
+    fn new(scratch: S) -> Self {
+        Self {
+            cols: Vec::new(),
+            sp: scratch.vector(0.0),
+            spp: scratch.matrix(),
+            wts: Vec::new(),
+            solved: false,
+        }
+    }
 }
 
-impl Fit {
-    fn new(cols: usize, pls: bool) -> Self {
+/// One row's pass-2 sums: loadings `sp`, `spp` over its present cells, the scaled values `su`
+/// and their products with the loadings `spu`.
+struct RowSums<S: Scratch> {
+    sp: S::Vector,
+    spp: S::Matrix,
+    su: f64,
+    spu: S::Vector,
+}
+
+impl<S: Scratch> Fit<S> {
+    /// An empty fit of `cols` columns for up to `factors` proxies.
+    fn new(scratch: S, cols: usize, factors: usize, pls: bool) -> Self {
         Self {
+            scratch,
             k: 1,
             pls,
             inv_s: vec![f64::NAN; cols],
             sd: vec![f64::NAN; cols],
             mean: vec![f64::NAN; cols],
-            phi: vec![f64::NAN; cols * MAX_FACTORS],
-            full: FullDesign::default(),
-            beta: [f64::NAN; MAX_K],
+            phi: vec![f64::NAN; cols * factors],
+            full: FullDesign::new(scratch),
+            beta: scratch.vector(f64::NAN),
             rollfore: f64::NAN,
         }
     }
 
-    /// The number of factors (proxies) of the fit.
-    pub(super) fn factors(&self) -> usize {
-        self.k
-    }
-
     /// Pass-1 loadings of the scaled columns, `cols × k` row-major; NaN rows for columns left out.
-    pub(super) fn loadings(&self) -> &[f64] {
+    fn loadings(&self) -> &[f64] {
         &self.phi[..self.sd.len() * self.k]
     }
 
     /// Pass-3 intercept then slopes.
-    pub(super) fn coefficients(&self) -> &[f64] {
-        &self.beta[..=self.k]
-    }
-
-    /// Window std per column; NaN for columns left out.
-    pub(super) fn deviations(&self) -> &[f64] {
-        &self.sd
+    fn coefficients(&self) -> &[f64] {
+        &self.beta.as_ref()[..=self.k]
     }
 
     /// Forecast for one raw predictor row.
-    pub(super) fn predict(&self, row: &[f64]) -> f64 {
-        let mut sigma = [0.0; MAX_K];
-        if !self.sigma(row, &mut sigma) {
+    fn predict(&self, row: &[f64]) -> f64 {
+        let mut sigma = self.scratch.vector(0.0);
+        if !self.sigma(row, sigma.as_mut()) {
             return f64::NAN;
         }
-        self.combine(&sigma)
+        self.combine(sigma.as_ref())
     }
 
     fn combine(&self, sigma: &[f64]) -> f64 {
@@ -365,12 +476,16 @@ impl Fit {
     }
 
     /// One sweep of pass 2 over the row's cells: sums over its present cells, the loading sums
-    /// downdated from the full design's by its missing ones. Returns the count of present cells.
-    fn row_sums(&self, row: &[f64], sums: &mut RowSums) -> usize {
-        let k = self.k;
+    /// downdated from the full design's by its missing ones; and the count of present cells.
+    fn row_sums(&self, row: &[f64]) -> (RowSums<S>, usize) {
+        let (k, w) = (self.k, self.scratch.stride());
         let f = &self.full;
-        sums.sp = f.sp;
-        sums.spp = f.spp;
+        let mut sums: RowSums<S> = RowSums {
+            sp: f.sp.clone(),
+            spp: f.spp.clone(),
+            su: 0.0,
+            spu: self.scratch.vector(0.0),
+        };
         let mut n = f.cols.len();
         for &j in &f.cols {
             let p = &self.phi[j * k..(j + 1) * k];
@@ -380,30 +495,29 @@ impl Fit {
                 for a in 0..k {
                     sums.sp[a] -= p[a];
                     for b in 0..k {
-                        sums.spp[a * MAX_K + b] -= p[a] * p[b];
+                        sums.spp[a * w + b] -= p[a] * p[b];
                     }
                 }
                 continue;
             }
             let u = (if self.pls { x - self.mean[j] } else { x }) * self.inv_s[j];
             sums.su += u;
-            for (spu, &pa) in sums.spu.iter_mut().zip(p) {
+            for (spu, &pa) in sums.spu.as_mut().iter_mut().zip(p) {
                 *spu += pa * u;
             }
         }
-        n
+        (sums, n)
     }
 
     /// Pass 2 with intercept over the row's present cells.
     fn sigma_centred(&self, row: &[f64], out: &mut [f64]) -> bool {
-        let k = self.k;
-        let mut sums = RowSums::default();
-        let n = self.row_sums(row, &mut sums);
+        let (k, w) = (self.k, self.scratch.stride());
+        let (sums, n) = self.row_sums(row);
         if n < k + 2 {
             return false;
         }
         let nf = n as f64;
-        let mut c = Centred::new(k);
+        let mut c = Centred::new(self.scratch, k);
         c.n = n;
         c.ybar = sums.su / nf;
         for a in 0..k {
@@ -412,7 +526,7 @@ impl Fit {
         for a in 0..k {
             c.cxy[a] = sums.spu[a] - nf * c.xbar[a] * c.ybar;
             for b in 0..k {
-                c.cxx[a * MAX_K + b] = sums.spp[a * MAX_K + b] - nf * c.xbar[a] * c.xbar[b];
+                c.cxx[a * w + b] = sums.spp[a * w + b] - nf * c.xbar[a] * c.xbar[b];
             }
         }
         c.solve(out);
@@ -422,15 +536,17 @@ impl Fit {
     /// Pass 2 without intercept (PLS form) over the row's present cells.
     fn sigma_raw(&self, row: &[f64], out: &mut [f64]) -> bool {
         let k = self.k;
-        let mut sums = RowSums::default();
-        let n = self.row_sums(row, &mut sums);
+        let (sums, n) = self.row_sums(row);
         if n < k + 1 {
             return false;
         }
-        let mut r = Raw::new(k);
-        r.n = n;
-        r.g = sums.spp;
-        r.r = sums.spu;
+        let r = Raw {
+            scratch: self.scratch,
+            n,
+            k,
+            g: sums.spp,
+            r: sums.spu,
+        };
         r.solve(out);
         true
     }
@@ -444,19 +560,19 @@ impl Fit {
     }
 
     fn index_loadings(&mut self) {
-        let k = self.k;
+        let (k, w) = (self.k, self.scratch.stride());
         let mut cols = mem::take(&mut self.full.cols);
         cols.clear();
         cols.extend((0..self.inv_s.len()).filter(|&j| self.phi_ok(j)));
         self.full.cols = cols;
-        self.full.sp = [0.0; MAX_K];
-        self.full.spp = [0.0; MAX_K * MAX_K];
+        self.full.sp.as_mut().fill(0.0);
+        self.full.spp.as_mut().fill(0.0);
         for &j in &self.full.cols {
             let p = &self.phi[j * k..(j + 1) * k];
             for a in 0..k {
                 self.full.sp[a] += p[a];
                 for b in 0..k {
-                    self.full.spp[a * MAX_K + b] += p[a] * p[b];
+                    self.full.spp[a * w + b] += p[a] * p[b];
                 }
             }
         }
@@ -465,14 +581,15 @@ impl Fit {
     /// The weights of a complete row: `C⁻¹(φ_j − φ̄)/s_j` with intercept, `G⁻¹φ_j/s_j` without.
     /// False when the loadings' Gram matrix is singular, leaving every row to the masked path.
     fn solve_weights(&mut self) -> bool {
-        let k = self.k;
+        let (k, scratch) = (self.k, self.scratch);
         let m = self.full.cols.len() as f64;
-        let centre: [f64; MAX_K] = if self.pls {
-            [0.0; MAX_K]
-        } else {
-            array::from_fn(|l| self.full.sp[l] / m)
-        };
-        let mut gram = [0.0; MAX_K * MAX_K];
+        let mut centre = scratch.vector(0.0);
+        if !self.pls {
+            for l in 0..k {
+                centre[l] = self.full.sp[l] / m;
+            }
+        }
+        let mut gram = scratch.matrix();
         for &j in &self.full.cols {
             for a in 0..k {
                 let da = self.phi[j * k + a] - centre[a];
@@ -481,11 +598,12 @@ impl Fit {
                 }
             }
         }
-        let mut inv = [0.0; MAX_K * MAX_K];
+        let mut inv = scratch.matrix();
+        let mut col = scratch.vector(0.0);
         for e in 0..k {
-            let mut col = [0.0; MAX_K];
+            col.as_mut().fill(0.0);
             col[e] = 1.0;
-            if !cholesky_solve(&gram, k, &mut col) {
+            if !cholesky_solve(scratch, gram.as_ref(), k, col.as_mut()) {
                 return false;
             }
             for a in 0..k {
@@ -505,32 +623,32 @@ impl Fit {
     }
 }
 
-/// `c.cxx += p·pᵀ`, `c.cxy += p·d` for regressors centred on `c.xbar`.
-fn accumulate(c: &mut Centred, p: &[f64], d: f64) {
-    let k = c.k;
-    let mut dp = [0.0; MAX_K];
+/// `c.cxx += p·pᵀ`, `c.cxy += p·d` for regressors centred on `c.xbar`; `dp` is scratch.
+fn accumulate<S: Scratch>(c: &mut Centred<S>, dp: &mut S::Vector, p: &[f64], d: f64) {
+    let (k, w) = (c.k, c.scratch.stride());
     for l in 0..k {
         dp[l] = p[l] - c.xbar[l];
     }
     for a in 0..k {
         c.cxy[a] += dp[a] * d;
         for b in 0..k {
-            c.cxx[a * MAX_K + b] += dp[a] * dp[b];
+            c.cxx[a * w + b] += dp[a] * dp[b];
         }
     }
 }
 
 /// Pass 2 through the solved full design; false when the row lacks one of its columns.
-fn full_row(fit: &Fit, row: &[f64], out: &mut [f64]) -> bool {
+fn full_row<S: Scratch>(fit: &Fit<S>, row: &[f64], out: &mut [f64]) -> bool {
     match fit.k {
-        1 => full_row_k::<1>(fit, row, out),
-        2 => full_row_k::<2>(fit, row, out),
-        3 => full_row_k::<3>(fit, row, out),
-        _ => full_row_k::<4>(fit, row, out),
+        1 => full_row_k::<S, 1>(fit, row, out),
+        2 => full_row_k::<S, 2>(fit, row, out),
+        3 => full_row_k::<S, 3>(fit, row, out),
+        4 => full_row_k::<S, 4>(fit, row, out),
+        _ => full_row_any(fit, row, out),
     }
 }
 
-fn full_row_k<const N: usize>(fit: &Fit, row: &[f64], out: &mut [f64]) -> bool {
+fn full_row_k<S: Scratch, const N: usize>(fit: &Fit<S>, row: &[f64], out: &mut [f64]) -> bool {
     let mut acc = [0.0; N];
     for (w, &j) in fit.full.wts.as_chunks::<N>().0.iter().zip(&fit.full.cols) {
         let x = row[j];
@@ -546,28 +664,50 @@ fn full_row_k<const N: usize>(fit: &Fit, row: &[f64], out: &mut [f64]) -> bool {
     true
 }
 
+/// [`full_row_k`] for any number of factors, summing into `out`.
+#[inline(never)]
+fn full_row_any<S: Scratch>(fit: &Fit<S>, row: &[f64], out: &mut [f64]) -> bool {
+    let k = fit.k;
+    let acc = &mut out[..k];
+    acc.fill(0.0);
+    for (w, &j) in fit.full.wts.chunks_exact(k).zip(&fit.full.cols) {
+        let x = row[j];
+        if x.is_nan() {
+            return false;
+        }
+        let d = if fit.pls { x - fit.mean[j] } else { x };
+        for (a, &wl) in acc.iter_mut().zip(w) {
+            *a += wl * d;
+        }
+    }
+    true
+}
+
 /// Buffers one worker reuses across fits, for windows of up to `cap` rows.
-struct Workspace {
-    fit: Fit,
+struct Workspace<S: Scratch> {
+    fit: Fit<S>,
     cap: usize,
     /// Current proxies, `window × k` row-major.
     z: Vec<f64>,
-    /// Target proxies by age (the target, then each residual), `MAX_FACTORS × cap`.
+    /// Target proxies by age (the target, then each residual), `factors × cap`.
     zage: Vec<f64>,
     zok: Vec<bool>,
     sigma: Vec<f64>,
     sig_ok: Vec<bool>,
 }
 
-impl Workspace {
-    fn new(source: Source, cols: usize, cap: usize) -> Self {
+impl<S: Scratch> Workspace<S> {
+    /// Buffers for fits of `source` on windows of `panel`, sized for at least [`INLINE_FACTORS`]
+    /// proxies: sized for fewer, the runs with one proxy moved by about 5% in time.
+    fn new(scratch: S, source: Source, panel: &Panel) -> Self {
+        let (cap, factors) = (panel.rows, source.factors(panel).max(INLINE_FACTORS));
         Self {
-            fit: Fit::new(cols, source.pls()),
+            fit: Fit::new(scratch, panel.cols, factors, source.pls()),
             cap,
-            z: vec![0.0; cap * MAX_FACTORS],
-            zage: vec![0.0; cap * MAX_FACTORS],
+            z: vec![0.0; cap * factors],
+            zage: vec![0.0; cap * factors],
             zok: vec![false; cap],
-            sigma: vec![0.0; cap * MAX_FACTORS],
+            sigma: vec![0.0; cap * factors],
             sig_ok: vec![false; cap],
         }
     }
@@ -642,6 +782,7 @@ impl Workspace {
             *ok = self.z[r * k..(r + 1) * k].iter().all(|v| !v.is_nan());
         }
         let cx = ColumnCtx {
+            scratch: fit.scratch,
             k,
             pls: fit.pls,
             min_obs,
@@ -697,22 +838,23 @@ fn by_lane(rows: usize, mut step: impl FnMut(usize, usize)) {
 /// (`scale` unset) the same sweeps take the column's window mean and std (ddof 1); a column
 /// with fewer than two values, or all values equal, gets no scale and so no loadings.
 /// Returns the column's (mean, 1/std, std); the std is NaN when `scale` is set.
-fn column_pass(
-    cx: &ColumnCtx<'_>,
+fn column_pass<S: Scratch>(
+    cx: &ColumnCtx<'_, S>,
     x: &[f64],
     scale: Option<(f64, f64)>,
     phi: &mut [f64],
 ) -> (f64, f64, f64) {
     match cx.k {
-        1 => column_pass_k::<1>(cx, x, scale, phi),
-        2 => column_pass_k::<2>(cx, x, scale, phi),
-        3 => column_pass_k::<3>(cx, x, scale, phi),
-        _ => column_pass_k::<4>(cx, x, scale, phi),
+        1 => column_pass_k::<S, 1>(cx, x, scale, phi),
+        2 => column_pass_k::<S, 2>(cx, x, scale, phi),
+        3 => column_pass_k::<S, 3>(cx, x, scale, phi),
+        4 => column_pass_k::<S, 4>(cx, x, scale, phi),
+        _ => column_pass_wide(cx, x, scale, phi),
     }
 }
 
-fn column_pass_k<const K: usize>(
-    cx: &ColumnCtx<'_>,
+fn column_pass_k<S: Scratch, const K: usize>(
+    cx: &ColumnCtx<'_, S>,
     x: &[f64],
     scale: Option<(f64, f64)>,
     phi: &mut [f64],
@@ -754,7 +896,7 @@ struct FirstSweep<const K: usize> {
 }
 
 impl<const K: usize> FirstSweep<K> {
-    fn new(cx: &ColumnCtx<'_>, x: &[f64]) -> Self {
+    fn new<S: Scratch>(cx: &ColumnCtx<'_, S>, x: &[f64]) -> Self {
         let (z, zok) = (cx.z, cx.zok);
         let zero = [0.0; LANES];
         let (mut nx, mut sum, mut n, mut sx, mut sz) = (zero, zero, zero, zero, [zero; K]);
@@ -796,7 +938,12 @@ struct SecondSweep<const K: usize> {
 }
 
 impl<const K: usize> SecondSweep<K> {
-    fn new(cx: &ColumnCtx<'_>, x: &[f64], mean: f64, fit: Option<&FirstSweep<K>>) -> Self {
+    fn new<S: Scratch>(
+        cx: &ColumnCtx<'_, S>,
+        x: &[f64],
+        mean: f64,
+        fit: Option<&FirstSweep<K>>,
+    ) -> Self {
         let (z, zok) = (cx.z, cx.zok);
         let zero = [0.0; LANES];
         let (mut ss, mut cxy, mut cxx) = (zero, [zero; K], [[zero; K]; K]);
@@ -830,26 +977,177 @@ impl<const K: usize> SecondSweep<K> {
     }
 
     /// The column's unscaled loadings into `phi`.
-    fn solve(&self, cx: &ColumnCtx<'_>, first: &FirstSweep<K>, phi: &mut [f64]) {
+    fn solve<S: Scratch>(&self, cx: &ColumnCtx<'_, S>, first: &FirstSweep<K>, phi: &mut [f64]) {
+        let w = cx.scratch.stride();
         if cx.pls {
-            let mut raw = Raw::new(K);
+            let mut raw = Raw::new(cx.scratch, K);
             raw.n = first.n;
             for a in 0..K {
                 raw.r[a] = self.cxy[a];
                 for b in 0..K {
-                    raw.g[a * MAX_K + b] = self.cxx[a][b];
+                    raw.g[a * w + b] = self.cxx[a][b];
                 }
             }
             raw.solve(phi);
         } else {
-            let mut c = Centred::new(K);
+            let mut c = Centred::new(cx.scratch, K);
             c.n = first.n;
             c.ybar = first.xbar;
             for a in 0..K {
                 c.xbar[a] = first.zbar[a];
                 c.cxy[a] = self.cxy[a];
                 for b in 0..K {
-                    c.cxx[a * MAX_K + b] = self.cxx[a][b];
+                    c.cxx[a * w + b] = self.cxx[a][b];
+                }
+            }
+            c.solve(phi);
+        }
+    }
+}
+
+/// [`column_pass_k`] for more than [`INLINE_FACTORS`] proxies, the count read at run time: the
+/// same sums in the same order, in lanes on the heap. The fixed-count sweeps keep their own code:
+/// a form generic over both measured 2.3 times slower with one proxy.
+#[inline(never)]
+fn column_pass_wide<S: Scratch>(
+    cx: &ColumnCtx<'_, S>,
+    x: &[f64],
+    scale: Option<(f64, f64)>,
+    phi: &mut [f64],
+) -> (f64, f64, f64) {
+    let first = WideFirst::new(cx, x);
+    let mean = scale.map_or(first.sum / first.nx as f64, |(m, _)| m);
+    phi.fill(f64::NAN);
+    if scale.is_some_and(|(_, inv)| inv.is_nan()) || (scale.is_none() && !first.varies) {
+        return (mean, f64::NAN, f64::NAN);
+    }
+    let fits = first.n >= cx.min_obs;
+    let second = WideSecond::new(cx, x, mean, fits.then_some(&first));
+    let (inv_s, sd) = match scale {
+        None => {
+            let sd = (second.ss / (first.nx - 1) as f64).sqrt();
+            (1.0 / sd, sd)
+        }
+        Some((_, inv)) => (inv, f64::NAN),
+    };
+    if inv_s.is_infinite() {
+        return (mean, f64::NAN, f64::NAN);
+    }
+    if fits {
+        second.solve(cx, &first, phi);
+        phi.iter_mut().for_each(|p| *p *= inv_s);
+    }
+    (mean, inv_s, sd)
+}
+
+/// [`FirstSweep`] at a run-time proxy count.
+struct WideFirst {
+    nx: usize,
+    sum: f64,
+    varies: bool,
+    n: usize,
+    xbar: f64,
+    zbar: Vec<f64>,
+}
+
+impl WideFirst {
+    fn new<S: Scratch>(cx: &ColumnCtx<'_, S>, x: &[f64]) -> Self {
+        let (z, zok, k) = (cx.z, cx.zok, cx.k);
+        let zero = [0.0; LANES];
+        let (mut nx, mut sum, mut n, mut sx, mut sz) = (zero, zero, zero, zero, vec![zero; k]);
+        let (mut lo, mut hi) = ([f64::INFINITY; LANES], [f64::NEG_INFINITY; LANES]);
+        by_lane(x.len(), |l, r| {
+            let v = x[r];
+            let present = !v.is_nan();
+            let joint = present && zok[r];
+            nx[l] += if present { 1.0 } else { 0.0 };
+            sum[l] += if present { v } else { 0.0 };
+            lo[l] = lo[l].min(if present { v } else { f64::INFINITY });
+            hi[l] = hi[l].max(if present { v } else { f64::NEG_INFINITY });
+            n[l] += if joint { 1.0 } else { 0.0 };
+            sx[l] += if joint { v } else { 0.0 };
+            for (s, &za) in sz.iter_mut().zip(&z[r * k..(r + 1) * k]) {
+                s[l] += if joint { za } else { 0.0 };
+            }
+        });
+        let n = total(n);
+        Self {
+            nx: total(nx) as usize,
+            sum: total(sum),
+            varies: lo.iter().fold(f64::INFINITY, |m, &v| m.min(v))
+                < hi.iter().fold(f64::NEG_INFINITY, |m, &v| m.max(v)),
+            n: n as usize,
+            xbar: total(sx) / n,
+            zbar: sz.into_iter().map(|s| total(s) / n).collect(),
+        }
+    }
+}
+
+/// [`SecondSweep`] at a run-time proxy count; `cxx` is row-major.
+struct WideSecond {
+    ss: f64,
+    cxy: Vec<f64>,
+    cxx: Vec<f64>,
+}
+
+impl WideSecond {
+    fn new<S: Scratch>(
+        cx: &ColumnCtx<'_, S>,
+        x: &[f64],
+        mean: f64,
+        fit: Option<&WideFirst>,
+    ) -> Self {
+        let (z, zok, k) = (cx.z, cx.zok, cx.k);
+        let zero = [0.0; LANES];
+        let (mut ss, mut cxy, mut cxx) = (zero, vec![zero; k], vec![zero; k * k]);
+        let mut dz = vec![0.0; k];
+        by_lane(x.len(), |l, r| {
+            let v = x[r];
+            let present = !v.is_nan();
+            let d = v - mean;
+            ss[l] += if present { d * d } else { 0.0 };
+            let Some(first) = fit else { return };
+            let joint = present && zok[r];
+            let dx = if cx.pls { d } else { v - first.xbar };
+            for ((dza, &za), &zb) in dz.iter_mut().zip(&z[r * k..(r + 1) * k]).zip(&first.zbar) {
+                *dza = if cx.pls { za } else { za - zb };
+            }
+            for (a, &dza) in dz.iter().enumerate() {
+                cxy[a][l] += if joint { dza * dx } else { 0.0 };
+                for (c, &dzb) in cxx[a * k..(a + 1) * k].iter_mut().zip(&dz) {
+                    c[l] += if joint { dza * dzb } else { 0.0 };
+                }
+            }
+        });
+        Self {
+            ss: total(ss),
+            cxy: cxy.into_iter().map(total).collect(),
+            cxx: cxx.into_iter().map(total).collect(),
+        }
+    }
+
+    /// The column's unscaled loadings into `phi`.
+    fn solve<S: Scratch>(&self, cx: &ColumnCtx<'_, S>, first: &WideFirst, phi: &mut [f64]) {
+        let (k, w) = (cx.k, cx.scratch.stride());
+        if cx.pls {
+            let mut raw = Raw::new(cx.scratch, k);
+            raw.n = first.n;
+            for a in 0..k {
+                raw.r[a] = self.cxy[a];
+                for b in 0..k {
+                    raw.g[a * w + b] = self.cxx[a * k + b];
+                }
+            }
+            raw.solve(phi);
+        } else {
+            let mut c = Centred::new(cx.scratch, k);
+            c.n = first.n;
+            c.ybar = first.xbar;
+            for a in 0..k {
+                c.xbar[a] = first.zbar[a];
+                c.cxy[a] = self.cxy[a];
+                for b in 0..k {
+                    c.cxx[a * w + b] = self.cxx[a * k + b];
                 }
             }
             c.solve(phi);
@@ -858,7 +1156,8 @@ impl<const K: usize> SecondSweep<K> {
 }
 
 /// What pass 1 reads besides the column: the proxies over the window and their completeness.
-struct ColumnCtx<'a> {
+struct ColumnCtx<'a, S: Scratch> {
+    scratch: S,
     k: usize,
     pls: bool,
     min_obs: usize,
@@ -867,10 +1166,10 @@ struct ColumnCtx<'a> {
 }
 
 /// Pass 3: the target on `[1 | sigma]` over the rows holding both.
-fn pass3(fit: &mut Fit, y: &[f64], sigma: &[f64], sig_ok: &[bool]) {
-    let k = fit.k;
-    let mut c = Centred::new(k);
-    let (mut sy, mut ss) = (0.0, [0.0; MAX_K]);
+fn pass3<S: Scratch>(fit: &mut Fit<S>, y: &[f64], sigma: &[f64], sig_ok: &[bool]) {
+    let (k, scratch) = (fit.k, fit.scratch);
+    let mut c = Centred::new(scratch, k);
+    let (mut sy, mut ss) = (0.0, scratch.vector(0.0));
     let rows = || (0..y.len()).filter(|&r| sig_ok[r] && !y[r].is_nan());
     for r in rows() {
         c.n += 1;
@@ -880,19 +1179,20 @@ fn pass3(fit: &mut Fit, y: &[f64], sigma: &[f64], sig_ok: &[bool]) {
         }
     }
     if c.n == 0 {
-        fit.beta = [f64::NAN; MAX_K];
+        fit.beta.as_mut().fill(f64::NAN);
         return;
     }
     let n = c.n as f64;
     c.ybar = sy / n;
-    for (xbar, &s) in c.xbar.iter_mut().zip(&ss[..k]) {
+    for (xbar, &s) in c.xbar.as_mut().iter_mut().zip(&ss.as_ref()[..k]) {
         *xbar = s / n;
     }
     let ybar = c.ybar;
+    let mut dp = scratch.vector(0.0);
     for r in rows() {
-        accumulate(&mut c, &sigma[r * k..(r + 1) * k], y[r] - ybar);
+        accumulate(&mut c, &mut dp, &sigma[r * k..(r + 1) * k], y[r] - ybar);
     }
-    let mut slopes = [0.0; MAX_K];
-    fit.beta[0] = c.solve(&mut slopes);
-    fit.beta[1..=k].copy_from_slice(&slopes[..k]);
+    let mut slopes = scratch.vector(0.0);
+    fit.beta[0] = c.solve(slopes.as_mut());
+    fit.beta.as_mut()[1..=k].copy_from_slice(&slopes.as_ref()[..k]);
 }

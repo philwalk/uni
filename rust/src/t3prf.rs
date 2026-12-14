@@ -44,12 +44,12 @@ use self::batched::std_cols_view;
 pub use self::closed::Pls3prfModel;
 pub use self::closed::pls1Fit;
 pub use self::closed::plsClosedForm;
+pub use self::closed::t3prf;
 pub use self::closed::tprfClosedForm;
-use self::filter::Fit;
+use self::filter::Model;
 use self::filter::Panel;
 use self::filter::Source;
 use self::filter::Window;
-use self::solve::MAX_FACTORS;
 use crate::error::Error;
 
 /// Minimum training observations per three-pass fit, matching the reference
@@ -78,6 +78,17 @@ pub struct Tprf3Result {
     /// IS Full's asymptotic variances, with [`Estimate3prfOpts::computeAvar`]: missing values
     /// where `alpha` is, `None` otherwise.
     pub avar: Option<AvarEstimates>,
+    /// ((L+1)×1) pass-3 coefficients: the intercept, then one slope per factor. Set by [`t3prf`]
+    /// and [`tprfClosedForm`]; `None` from the procedures, as in Scala.
+    pub beta3: Option<Array2<f64>>,
+    /// (N×L) pass-1 loadings: each scaled predictor's slopes on the proxies. Set by [`t3prf`] and
+    /// [`tprfClosedForm`]; 0×0 from the procedures, as in Scala.
+    pub phi: Array2<f64>,
+    /// (T×L) pass-2 factors: each row's slopes on `[1 | phi]`. Set as `phi` is.
+    pub sigma: Array2<f64>,
+    /// ((L+1)×N) pass-1 coefficients: the intercepts in the first row, `phi`'s transpose below.
+    /// Set as `phi` is.
+    pub phiHat: Array2<f64>,
 }
 
 /// Scala's `AvarEstimates`: the asymptotic covariances IS Full gives with
@@ -155,11 +166,11 @@ pub struct Tprf3Model {
     /// (1×N) column std (ddof 1) over the window; NaN for a predictor constant there or with
     /// fewer than two values.
     pub colStd: Array2<f64>,
-    fit: Fit,
+    fit: Model,
 }
 
 impl Tprf3Model {
-    fn new(fit: Fit) -> Self {
+    fn new(fit: Model) -> Self {
         let (sd, k) = (fit.deviations(), fit.factors());
         let loadings = fit.loadings();
         let coefficients = fit.coefficients();
@@ -286,6 +297,10 @@ fn assemble(
         encnew,
         alpha: None,
         avar: None,
+        beta3: None,
+        phi: Array2::zeros((0, 0)),
+        sigma: Array2::zeros((0, 0)),
+        phiHat: Array2::zeros((0, 0)),
     }
 }
 
@@ -306,17 +321,6 @@ fn panel_of(y: &Array2<f64>, x: &Array2<f64>, z: Proxies<'_>) -> Panel {
     };
     let xv = x.iter().copied().collect();
     Panel::new(y.iter().copied().collect(), xv, x.ncols(), zv, zcols)
-}
-
-/// The per-regression passes carry at most `MAX_FACTORS` proxies.
-fn per_regression(l: usize) -> Result<(), Error> {
-    if l > MAX_FACTORS {
-        return Err(Error::InvalidInput(format!(
-            "{l} proxies: missing values, a left-out predictor, autoproxy, pls and the \
-             Recursive and Rolling procedures fit at most {MAX_FACTORS}"
-        )));
-    }
-    Ok(())
 }
 
 /// Forecasts and training means at `rows`, NaN elsewhere.
@@ -351,7 +355,6 @@ fn is_full(
         }
     }
     let l = proxy_count(z);
-    per_regression(l)?;
     let (fitted, proxies) = filter::in_sample(source, &panel_of(y, x, z));
     let last = Array2::from_shape_fn((y.nrows(), l), |(r, c)| proxies[r * l + c]);
     Ok((column(fitted), last))
@@ -436,7 +439,6 @@ fn cross_val(
         _ => rest = folds.iter().map(|w| (w.t, w.lo, w.hi)).collect(),
     }
     if !rest.is_empty() {
-        per_regression(proxy_count(z))?;
         let fitted = filter::cross_val(source, &panel_of(y, x, z), &rest);
         for (&(t, _, _), (f, roll)) in rest.iter().zip(fitted) {
             forecasts[[t, 0]] = f;
@@ -456,7 +458,6 @@ fn out_of_sample(
     window: Window,
     refit: usize,
 ) -> Result<(Array2<f64>, Array2<f64>), Error> {
-    per_regression(proxy_count(z))?;
     let t_total = y.nrows();
     let rows: Vec<usize> = (window.first_row()..t_total).collect();
     let fits: Vec<usize> = rows.iter().copied().step_by(refit).collect();
@@ -498,11 +499,9 @@ fn shape_check(y: &Array2<f64>, x: &Array2<f64>, z: Proxies<'_>) -> Result<(), E
 /// With [`Estimate3prfOpts::refit`] above 1, Recursive and Rolling fit only every `refit`-th
 /// forecast row and forecast the rows between from the last fit.
 ///
-/// The per-regression passes carry at most 4 proxies; more is an error where they are
-/// needed (any procedure with missing values, a left-out predictor, autoproxy or `pls`, and
-/// Recursive and Rolling always). An unknown procedure, a negative `mintrain` gap, a `refit`
-/// of 0 or one above 1 outside Recursive and Rolling, or a shape mismatch is an error, as is
-/// a singular design in the batched passes or a singular L×L system of `alpha` or `avar`.
+/// Any number of proxies from one. An unknown procedure, a negative `mintrain` gap, a `refit` of 0
+/// or one above 1 outside Recursive and Rolling, or a shape mismatch is an error, as is a
+/// singular design in the batched passes or a singular L×L system of `alpha` or `avar`.
 pub fn estimate3prf(
     y: &Array2<f64>,
     x: &Array2<f64>,
@@ -603,7 +602,7 @@ pub fn forecast3prf(
 /// given proxies and, with automatic ones, `mintrain`'s size (Recursive) or `rollwin`'s
 /// minimum (Rolling).
 ///
-/// At most 4 proxies; more, or a shape mismatch, is an error.
+/// Any number of proxies from one; none, or a shape mismatch, is an error.
 pub fn fit3prf(
     y: &Array2<f64>,
     x: &Array2<f64>,
@@ -612,7 +611,6 @@ pub fn fit3prf(
     min_obs: usize,
 ) -> Result<Tprf3Model, Error> {
     shape_check(y, x, z)?;
-    per_regression(proxy_count(z))?;
     let fit = filter::fit_window(source_of(z, pls), &panel_of(y, x, z), min_obs);
     Ok(Tprf3Model::new(fit))
 }
@@ -671,7 +669,6 @@ pub fn estimate_3prf_oos_rec(
         }
     }
     if !rest.is_empty() {
-        per_regression(z.ncols())?;
         let fitted = filter::out_of_sample(Source::Given, &panel_of(y, x, given), window, &rest, 1);
         for (&t, (f, _)) in rest.iter().zip(fitted) {
             forecasts[[t, 0]] = f;

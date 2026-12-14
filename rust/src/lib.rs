@@ -39,5 +39,6 @@ pub use t3prf::pls1Fit;
 pub use t3prf::plsClosedForm;
 pub use t3prf::standardize_columns;
 pub use t3prf::std_cols;
+pub use t3prf::t3prf;
 pub use t3prf::t3prf_core;
 pub use t3prf::tprfClosedForm;

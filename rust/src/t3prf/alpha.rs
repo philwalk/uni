@@ -110,7 +110,7 @@ fn center_rows(m: ArrayView2<'_, f64>) -> Array2<f64> {
 }
 
 /// Scala's `.inverse`: LU with partial pivoting, an exactly zero pivot an error.
-fn inverse(m: &Array2<f64>) -> Result<Array2<f64>, Error> {
+pub(super) fn inverse(m: &Array2<f64>) -> Result<Array2<f64>, Error> {
     let (rows, cols) = m.dim();
     let inv = MatD::create(m.iter().copied().collect(), rows, cols).inverse()?;
     Ok(Array2::from_shape_fn((rows, cols), |(i, j)| inv.at(i, j)))

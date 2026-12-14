@@ -536,7 +536,6 @@ fn refuses_what_it_cannot_fit() {
     assert!(estimate3prf(&d.y, &d.x, given, &opts("IS Partial")).is_err());
     assert!(estimate3prf(&d.y, &d.x, given, &recursive((60, -1), false)).is_err());
     assert!(estimate3prf(&d.y, &d.x, Proxies::Auto(0), &opts("IS Full")).is_err());
-    assert!(estimate3prf(&d.y, &d.x, Proxies::Auto(5), &recursive((60, 0), false)).is_err());
     let short = d.y.slice(s![..100, ..]).to_owned();
     assert!(estimate3prf(&short, &d.x, given, &opts("IS Full")).is_err());
 }

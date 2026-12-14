@@ -5,6 +5,9 @@ procedure. Run from the repository root; the Scala suite Tprf3MissingSuite reads
 It also writes python-refit-reference.txt: Recursive and Rolling with a refit interval, on the same panel
 and on the complete panel T100N10L2, and fit3prf's model on fixed windows (every row predicted, and the
 model's phi, beta and column std); Tprf3RefitSuite reads it.
+It also writes manyproxy_Z.csv and python-manyproxy-reference.txt: five and six proxies, given (the first
+five or all six columns of manyproxy_Z.csv) and automatic, on the same panel and on the complete panel
+T60N25L2; Tprf3ManyProxySuite reads them.
 With `-check-fast` it writes nothing and holds py/tprf3fast.py to py/tprf3.py on the same cases.
 """
 import sys
@@ -58,6 +61,35 @@ REFIT_CASES = [
     ("t100-roll-pls1-r21",  dict(procedure="OOS Rolling", rollwin=(25, 15, 0), pls=True, refit=21), 1),
 ]
 
+# many-proxy cases: "Z5" and "Z6" are the first five and all six columns of manyproxy_Z.csv; the `t60-`
+# ones run on T60N25L2, whose 25 predictors keep pass 2 well conditioned with six automatic proxies (on
+# T100N10L2 its design's condition number reaches 1.6e7, and normal equations part from lstsq near 1e-4)
+MANY_CASES = [
+    ("isfull-z5",         dict(procedure="IS Full"), "Z5"),
+    ("isfull-z6",         dict(procedure="IS Full"), "Z6"),
+    ("isfull-auto5",      dict(procedure="IS Full"), 5),
+    ("isfull-auto6",      dict(procedure="IS Full"), 6),
+    ("isfull-pls5",       dict(procedure="IS Full", pls=True), 5),
+    ("oosrec-z5",         dict(procedure="OOS Recursive", mintrain=(60, 0)), "Z5"),
+    ("oosrec-z6-gap3",    dict(procedure="OOS Recursive", mintrain=(60, 3)), "Z6"),
+    ("oosrec-auto5",      dict(procedure="OOS Recursive", mintrain=(60, 3)), 5),
+    ("oosrec-auto6",      dict(procedure="OOS Recursive", mintrain=(60, 0)), 6),
+    ("oosrec-pls6",       dict(procedure="OOS Recursive", mintrain=(60, 3), pls=True), 6),
+    ("oosrec-auto6-r5",   dict(procedure="OOS Recursive", mintrain=(60, 3), refit=5), 6),
+    ("ooscv-z6",          dict(procedure="OOS Cross Val", window=(2, 5)), "Z6"),
+    ("roll-z5",           dict(procedure="OOS Rolling", rollwin=(40, 20, 0)), "Z5"),
+    ("roll-auto5",        dict(procedure="OOS Rolling", rollwin=(40, 15, 2)), 5),
+    ("t60-isfull-auto6",  dict(procedure="IS Full"), 6),
+    ("t60-rec-auto5",     dict(procedure="OOS Recursive", mintrain=(30, 0)), 5),
+]
+
+# many-proxy fit3prf cases: (tag, rows [a, b) of the window, proxies, pls, min_obs)
+MANY_FIT_CASES = [
+    ("fit-z6",    (10, 100), "Z6", False, 10),
+    ("fit-auto5", (20, 110), 5,    False, 30),
+    ("fit-pls6",  (0, 90),   6,    True,  40),
+]
+
 # fit3prf cases: (tag, rows [a, b) of the window, proxies, pls, min_obs)
 FIT_CASES = [
     ("fit-given",      (10, 90),  "Z", False, 10),
@@ -84,10 +116,20 @@ def panel():
     return X, y, Z
 
 
-def complete_panel():
-    """T100N10L2, the complete panel the given-proxy parity fixture runs on."""
+def many_proxies(Z):
+    """manyproxy_Z.csv: the panel's two proxies and four more, each a mix of the panel's factors
+    (its first draw, made again) and noise from a second stream, with a few missing values."""
+    f = np.random.default_rng(20261213).standard_normal((T, L))
+    rng = np.random.default_rng(20261214)
+    extra = f @ rng.standard_normal((L, 4)) + 0.7 * rng.standard_normal((T, 4))
+    extra[rng.random((T, 4)) < 0.02] = np.nan
+    return np.hstack([Z, extra])
+
+
+def complete_panel(tag="T100N10L2"):
+    """A complete panel the given-proxy parity fixture runs on, T100N10L2 unless named."""
     def load(name):
-        return np.loadtxt(OUT / f"T100N10L2_{name}.csv", delimiter=",", ndmin=2)
+        return np.loadtxt(OUT / f"{tag}_{name}.csv", delimiter=",", ndmin=2)
     return load("X"), load("y"), load("Z")
 
 
@@ -95,10 +137,47 @@ def case_data(tag, X, y, Z):
     """The (X, y, Z) a case's tag selects."""
     if tag.startswith("t100-"):
         return complete_panel()
+    if tag.startswith("t60-"):
+        return complete_panel("T60N25L2")
     if tag.startswith("const-"):
         X = X.copy()
         X[:CONST_ROWS, CONST_COL] = CONST_VALUE
     return X, y, Z
+
+
+def proxies_of(z, Z6):
+    """A case's proxies: an automatic count, or "Z5"/"Z6" of the many-proxy matrix."""
+    if isinstance(z, str):
+        return Z6[:, :int(z[1:])]
+    return z
+
+
+def manyproxy_reference(X, y, Z6):
+    """The lines of python-manyproxy-reference.txt."""
+    lines = ["# py/tprf3.py with five and six proxies on the panel with missing values (`t60-`: the complete",
+             "# panel T60N25L2), given ones from manyproxy_Z.csv; regenerate with",
+             "#   python3 py/gen_tprf3_missing_reference.py"]
+    for tag, kw, z in MANY_CASES:
+        Xc, yc, Zc = case_data(tag, X, y, Z6)
+        fore, pt, _ = estimate3prf(yc, Xc, proxies_of(z, Zc), **kw)
+        n = yc.shape[0]
+        roll = pt.rollfore if pt.rollfore.shape[0] == n else np.full((n, 1), np.nan)
+        lines.append(f"{tag} r2 {num(pt.rsquare)}")
+        lines.append(f"{tag} enc {num(pt.encnew)}")
+        lines += [f"{tag} f{i} {num(fore[i, 0])}" for i in range(n)]
+        lines += [f"{tag} roll{i} {num(roll[i, 0])}" for i in range(n)]
+        print(tag, "forecasts", int((~np.isnan(fore)).sum()), "r2", pt.rsquare)
+    for tag, (a, b), z, pls, min_obs in MANY_FIT_CASES:
+        zz = proxies_of(z, Z6)
+        model = fit3prf(y[a:b], X[a:b], zz[a:b] if isinstance(z, str) else zz, pls, min_obs)
+        pred = model.predict_all(X)
+        lines += [f"{tag} p{i} {num(pred[i, 0])}" for i in range(X.shape[0])]
+        lines += [f"{tag} beta{j} {num(v)}" for j, v in enumerate(model.beta.ravel())]
+        lines += [f"{tag} std{j} {num(v)}" for j, v in enumerate(model.col_std.ravel())]
+        lines += [f"{tag} phi{i}_{k} {num(model.phi[i, k])}"
+                  for i in range(model.phi.shape[0]) for k in range(model.phi.shape[1])]
+        print(tag, "predictions", int((~np.isnan(pred)).sum()), "of", X.shape[0])
+    return lines
 
 
 def num(v):
@@ -157,13 +236,14 @@ def refit_reference(X, y, Z):
 
 def main():
     X, y, Z = panel()
+    Z6 = many_proxies(Z)
     if sys.argv[1:] == ["-check-fast"]:
         print("tprf3fast agrees with tprf3 on", len(CASES) + len(REFIT_CASES), "cases; largest difference",
               check_fast(X, y, Z))
         return
-    for name, m in (("X", X), ("y", y), ("Z", Z)):
+    for name, m in (("missing_X", X), ("missing_y", y), ("missing_Z", Z), ("manyproxy_Z", Z6)):
         text = "".join(",".join(num(v) for v in row) + "\n" for row in m)
-        (OUT / f"missing_{name}.csv").write_text(text, newline="\n")
+        (OUT / f"{name}.csv").write_text(text, newline="\n")
     lines = ["# py/tprf3.py on the panel with missing values; regenerate with",
              "#   python3 py/gen_tprf3_missing_reference.py"]
     with warnings.catch_warnings():
@@ -181,8 +261,10 @@ def main():
             lines += [f"{tag} roll{i} {num(roll[i, 0])}" for i in range(T)]
             print(tag, "forecasts", int((~np.isnan(fore)).sum()), "r2", pt.rsquare, "max", np.nanmax(np.abs(fore)))
         refit_lines = refit_reference(X, y, Z)
+        many_lines = manyproxy_reference(X, y, Z6)
     (OUT / "python-missing-reference.txt").write_text("\n".join(lines) + "\n", newline="\n")
     (OUT / "python-refit-reference.txt").write_text("\n".join(refit_lines) + "\n", newline="\n")
+    (OUT / "python-manyproxy-reference.txt").write_text("\n".join(many_lines) + "\n", newline="\n")
 
 
 if __name__ == "__main__":

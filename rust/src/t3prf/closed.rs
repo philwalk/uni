@@ -1,13 +1,15 @@
 //! Closed-form variants: ports of the Scala 0.16.0 entry points `tprfClosedForm`,
-//! `plsClosedForm` and `pls1Fit`. Pinned by the same `test-data/tprf3-parity/` fixture as
-//! the procedures (`closed` and `pls` rows). Both keep a constant column unscaled, as the
-//! Scala forms do.
+//! `plsClosedForm` and `pls1Fit`, and of Scala's `t3prf`, the three passes as batched solves.
+//! Pinned by the same `test-data/tprf3-parity/` fixture as the procedures (`closed`, `pls` and
+//! `t3prf` rows). They keep a constant column unscaled, as the Scala forms do.
 
 use ndarray::Array2;
 use ndarray::ArrayView2;
 use ndarray::Axis;
+use ndarray::s;
 
 use super::Tprf3Result;
+use super::alpha::inverse;
 use super::batched::Chol;
 use super::batched::mean_col;
 use super::batched::nan_col;
@@ -71,8 +73,8 @@ fn is_r2(y: &Array2<f64>, residuals: &Array2<f64>, ybar: f64) -> f64 {
 ///
 /// where `Wxz = J(N)·X'·J(T)·Z`, `Sxx = X'·J(T)·X`, and `J(k)` is the
 /// centering matrix, applied as column centering rather than built dense.
-/// Unlike the Scala original this does not also run passes 1 and 2 — the Rust
-/// result type carries no `phi`/`sigma` state.
+/// As in Scala, the three passes also run, as [`t3prf`] runs them, for the result's `phi`,
+/// `sigma`, `phiHat` and `beta3`; the forecasts do not come from them.
 pub fn tprfClosedForm(
     y: &Array2<f64>,
     x: &Array2<f64>,
@@ -91,17 +93,125 @@ pub fn tprfClosedForm(
     let alpha = wxz.dot(&s); //                                           (N×1)
     let ybar = mean_col(y.view());
     let forecasts = jt_x.dot(&alpha) + ybar; //                           (T×1)
-    let residuals = y - &forecasts;
-    let r_squared = is_r2(y, &residuals, ybar);
-    Ok(Tprf3Result {
-        forecasts,
-        residuals,
-        r_squared,
-        rollfore: nan_col(t),
-        encnew: f64::NAN,
-        alpha: None,
-        avar: None,
+    let passes = Passes::new(y, &xn, z)?;
+    Ok(passes.result(y, forecasts))
+}
+
+/// Scala's `t3prf(y, X, Z)`: the three passes over the whole sample, each a batched solve,
+/// `x` scaled internally to unit column deviation (ddof 1), a column whose values are all equal
+/// left unscaled. The forecasts are the pass-3 fit `[1 | sigma]·beta3`, the same values
+/// [`tprfClosedForm`] gives to rounding; the result carries `phi`, `sigma`, `phiHat` and `beta3`.
+///
+/// Missing values are not dropped, as in Scala: one in `x` leaves its predictor's row of `phi`
+/// (and column of `phiHat`) missing and every factor, coefficient and forecast after it; one in
+/// `z` leaves the whole result missing. A shape mismatch, or a design whose elimination meets
+/// an exactly zero pivot (where Scala throws), is an error.
+pub fn t3prf(y: &Array2<f64>, x: &Array2<f64>, z: &Array2<f64>) -> Result<Tprf3Result, Error> {
+    check_shapes(x.nrows(), y, Some(z))?;
+    let xn = x / &nan_std_cols(x.view());
+    let passes = Passes::new(y, &xn, z)?;
+    let forecasts = passes.design.dot(&passes.beta3);
+    Ok(passes.result(y, forecasts))
+}
+
+/// Scala's `nanStdCols(m)`: each column's deviation (ddof 1) over its present values, 1 for a
+/// column with fewer than two of them or whose values are all equal.
+fn nan_std_cols(m: ArrayView2<'_, f64>) -> Array2<f64> {
+    let cols = m.ncols();
+    let (mut n, mut sum) = (vec![0_usize; cols], vec![0.0_f64; cols]);
+    let (mut head, mut vary) = (vec![0.0_f64; cols], vec![false; cols]);
+    for row in m.rows() {
+        for (j, &v) in row.iter().enumerate().filter(|(_, v)| !v.is_nan()) {
+            if n[j] == 0 {
+                head[j] = v;
+            } else if v != head[j] {
+                vary[j] = true;
+            }
+            n[j] += 1;
+            sum[j] += v;
+        }
+    }
+    let mu: Vec<f64> = (0..cols)
+        .map(|j| if n[j] > 1 { sum[j] / n[j] as f64 } else { 0.0 })
+        .collect();
+    let mut ss = vec![0.0_f64; cols];
+    for row in m.rows() {
+        for (j, &v) in row.iter().enumerate().filter(|(_, v)| !v.is_nan()) {
+            let d = v - mu[j];
+            ss[j] += d * d;
+        }
+    }
+    Array2::from_shape_fn((1, cols), |(_, j)| {
+        let sd = (ss[j] / (n[j].max(2) - 1) as f64).sqrt();
+        if n[j] > 1 && vary[j] && sd != 0.0 {
+            sd
+        } else {
+            1.0
+        }
     })
+}
+
+/// The three passes over the whole sample as Scala's `t3prf` takes them, each a batched solve
+/// through `.inverse` in Scala's grouping:
+///
+/// ```text
+/// phiHat = ([1 Z]'[1 Z])⁻¹ [1 Z]'Xn          pass 1, ((L+1)×N); phi = its slopes, (N×L)
+/// B2     = ([1 phi]'[1 phi])⁻¹ [1 phi]'Xn'   pass 2, ((L+1)×T); sigma = its slopes, (T×L)
+/// beta3  = (D'D)⁻¹ D'y,  D = [1 sigma]       pass 3, ((L+1)×1)
+/// ```
+///
+/// Scala's `tprfClosedForm` takes passes 1 and 2 one regression at a time, which on its input
+/// (no missing values in `x` or `z`) is the same fit.
+struct Passes {
+    phi_hat: Array2<f64>,
+    phi: Array2<f64>,
+    sigma: Array2<f64>,
+    /// `[1 | sigma]`, pass 3's design.
+    design: Array2<f64>,
+    beta3: Array2<f64>,
+}
+
+impl Passes {
+    fn new(y: &Array2<f64>, xn: &Array2<f64>, z: &Array2<f64>) -> Result<Self, Error> {
+        let dz = with_intercept(z.view());
+        let phi_hat = inverse(&dz.t().dot(&dz))?.dot(&dz.t().dot(xn));
+        let phi = phi_hat
+            .slice(s![1.., ..])
+            .t()
+            .as_standard_layout()
+            .into_owned();
+        let dp = with_intercept(phi.view());
+        let b2 = inverse(&dp.t().dot(&dp))?.dot(&dp.t().dot(&xn.t()));
+        let sigma = b2.slice(s![1.., ..]).t().as_standard_layout().into_owned();
+        let design = with_intercept(sigma.view());
+        let beta3 = inverse(&design.t().dot(&design))?.dot(&design.t().dot(y));
+        Ok(Self {
+            phi_hat,
+            phi,
+            sigma,
+            design,
+            beta3,
+        })
+    }
+
+    /// The in-sample result of `forecasts`, carrying the passes.
+    fn result(self, y: &Array2<f64>, forecasts: Array2<f64>) -> Tprf3Result {
+        let residuals = y - &forecasts;
+        let r_squared = is_r2(y, &residuals, mean_col(y.view()));
+        Tprf3Result {
+            rollfore: nan_col(y.nrows()),
+            forecasts,
+            residuals,
+            r_squared,
+            encnew: f64::NAN,
+            alpha: None,
+            avar: None,
+            beta3: Some(self.beta3),
+            phi: self.phi,
+            sigma: self.sigma,
+            phiHat: self.phi_hat,
+        }
+    }
 }
 
 /// Fitted PLS-variant 3PRF model (see [`plsClosedForm`]), retaining the

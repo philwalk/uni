@@ -78,11 +78,17 @@ each out-of-sample window scaled by its own deviation alone. `z` is `Proxies::Au
 holds Scala's defaults. `forecast3prfWith` is Scala's `forecast3prf` with every parameter; `forecast3prf` keeps its
 signature and now takes a gap and "OOS Rolling" with the default `rollwin`. It agrees with `py/tprf3.py` on
 `python-missing-reference.txt` to 2.7e-13. Recursive and Rolling forecasts read no later row, on complete data too.
-A fit with missing values, a left-out predictor, automatic proxies or `pls`, and every Recursive and Rolling fit,
-takes at most 4 proxies; more is an error. IS Full returns `alpha` and, with `computeAvar`, `avar`
-(`AvarEstimates`), as Scala does. `estimate_3prf_is_full`, `estimate_3prf_oos_cv` and `estimate_3prf_oos_rec` accept
-missing values and leave a constant predictor out; the two out-of-sample ones scale each window by its own deviation,
-which moves their results in the last digits.
+Any number of proxies: five and six, given and automatic, are held to `py/tprf3.py` on
+`python-manyproxy-reference.txt` in both twins (Rust to 3.7e-9). IS Full returns `alpha` and, with
+`computeAvar`, `avar` (`AvarEstimates`), as Scala does. `estimate_3prf_is_full`, `estimate_3prf_oos_cv` and
+`estimate_3prf_oos_rec` accept missing values and leave a constant predictor out; the two out-of-sample ones
+scale each window by its own deviation, which moves their results in the last digits.
+
+**Rust `t3prf` and the pass state.** `t3prf(y, x, z)` is Scala's `t3prf`: the three passes as batched solves,
+`x` scaled internally, a missing value carried through as Scala carries it. It and `tprfClosedForm` fill the new
+`Tprf3Result` fields `phi` (N×L), `sigma` (T×L), `phiHat` ((L+1)×N) and `beta3` ((L+1)×1) as Scala's do; the
+procedures leave them 0×0 and `None`, as Scala's do. Both are held to new `scala-reference.txt` rows (to 2.4e-13
+relative).
 
 ## v0.26.1 — 2026-12-11
 

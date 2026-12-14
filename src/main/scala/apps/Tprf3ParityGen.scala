@@ -101,6 +101,23 @@ object Tprf3ParityGen {
     for (name, m) <- Seq("aa" -> v.alpha, "af" -> v.forecasts); (i, j) <- avarCells(m.rows) do
       sb ++= f"$tag $name${i}_$j ${m(i, j)}%.17e\n"
 
+  /** The pass state `t3prf` and `tprfClosedForm` carry: every cell of phi (N×L), sigma (T×L)
+   *  and phiHat ((L+1)×N), and beta3 ((L+1)×1). */
+  def appendState(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
+    for
+      (name, m) <- Seq("phi" -> r.phi, "sigma" -> r.sigma, "phiHat" -> r.phiHat)
+      i         <- 0 until m.rows
+      j         <- 0 until m.cols
+    do sb ++= f"$tag $name${i}_$j ${m(i, j)}%.17e\n"
+    val b = r.beta3.getOrElse(sys.error(s"$tag: no beta3"))
+    for i <- 0 until b.rows do
+      sb ++= f"$tag beta$i ${b(i, 0)}%.17e\n"
+
+  /** `X` with one missing value, at row 5 of column 3. */
+  def withHole(X: MatD): MatD =
+    Mat.create(Array.tabulate(X.rows * X.cols)(k =>
+      if k == 5 * X.cols + 3 then Double.NaN else X(k / X.cols, k % X.cols)), X.rows, X.cols)
+
   def main(args: Array[String]): Unit =
     var out = ""
     eachArg(args.toSeq, usage):
@@ -136,7 +153,12 @@ object Tprf3ParityGen {
         Tprf3.estimate3prf(y, X, Right(Z), procedure = "IS Full", computeAvar = true))
       appendAlpha(sb, s"$tag/auto2alpha",
         Tprf3.estimate3prf(y, X, Left(2), procedure = "IS Full"))
-      println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha")
+      appendState(sb, s"$tag/closed", Tprf3.tprfClosedForm(y, X, Z))
+      for (name, xs) <- Seq("t3prf" -> X, "t3prf-hole" -> withHole(X)) do
+        val r = Tprf3.t3prf(y, xs, Z)
+        appendClosed(sb, s"$tag/$name", r)
+        appendState(sb, s"$tag/$name", r)
+      println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha + pass state + t3prf")
 
     java.nio.file.Files.writeString(s"$dir/scala-reference.txt".asPath, sb.toString)
     println(s"wrote $dir/scala-reference.txt")

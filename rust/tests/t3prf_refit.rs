@@ -586,7 +586,6 @@ fn fit3prf_refuses_what_it_cannot_fit() {
     let (ys, zs) = (short(&d.y), short(&d.z));
     let fit = |y: &Array2<f64>, z| fit3prf(y, &d.x, z, false, 10);
     assert!(fit(&d.y, Proxies::Auto(0)).is_err());
-    assert!(fit(&d.y, Proxies::Auto(5)).is_err());
     assert!(fit(&ys, Proxies::Auto(1)).is_err());
     assert!(fit(&d.y, Proxies::Given(&zs)).is_err());
     assert!(fit(&d.y, Proxies::Auto(4)).is_ok());
