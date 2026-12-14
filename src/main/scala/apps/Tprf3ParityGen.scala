@@ -67,7 +67,7 @@ object Tprf3ParityGen {
     for i <- 0 until r.rollfore.rows do
       sb ++= f"$tag roll$i ${r.rollfore(i, 0)}%.17e\n"
 
-  /** Closed-form rows carry no enc/rollfore: tprfClosedForm never sets them. */
+  /** Closed-form rows carry no enc/rollfore: the closed forms compute neither (see `appendRoll`). */
   def appendClosed(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
     sb ++= f"$tag r2 ${r.rSquared}%.17e\n"
     for i <- 0 until r.forecasts.rows do
@@ -255,6 +255,29 @@ object Tprf3ParityGen {
     appendLm(sb, s"$tag/lm-noint", Tprf3.Lm(y, Z, addIntercept = false))
     appendLm(sb, s"$tag/lm-hole", Tprf3.Lm(yHole, withMissing(Z, Seq((8, 0)))))
 
+  /** `rollfore`'s shape and its count of missing values. */
+  def appendRoll(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
+    sb ++= f"$tag rollrows ${r.rollfore.rows.toDouble}%.17e\n"
+    sb ++= f"$tag rollcols ${r.rollfore.cols.toDouble}%.17e\n"
+    sb ++= f"$tag rollnan ${nanCount(r.rollfore).toDouble}%.17e\n"
+
+  /** Regressions with fewer rows than coefficients: `tprfClosedForm` with row 7 of X left with k
+   *  predictors (`rowshort{k}`) or column 3 with k values (`colshort{k}`), and `Lm` on the first k
+   *  rows of y (`lm-short{k}`), k = 1..L; and the closed forms' `rollfore`. */
+  def appendUnderdetermined(sb: StringBuilder, tag: String, X: MatD, y: MatD, Z: MatD): Unit =
+    val (t, n, l) = (X.rows, X.cols, Z.cols)
+    for k <- 1 to l do
+      for (name, xx) <- Seq(
+          s"rowshort$k" -> withMissing(X, (k until n).map(c => (7, c))),
+          s"colshort$k" -> withMissing(X, (k until t).map(r => (r, 3)))) do
+        val r = Tprf3.tprfClosedForm(y, xx, Z)
+        appendBrief(sb, s"$tag/closed-$name", r)
+        appendStateBrief(sb, s"$tag/closed-$name", r)
+      appendLm(sb, s"$tag/lm-short$k", Tprf3.Lm(withMissing(y, (k until t).map(r => (r, 0))), Z))
+    appendRoll(sb, s"$tag/closed", Tprf3.tprfClosedForm(y, X, Z))
+    appendRoll(sb, s"$tag/closed-hole", Tprf3.tprfClosedForm(y, withHole(X), Z))
+    appendRoll(sb, s"$tag/t3prf", Tprf3.t3prf(y, X, Z))
+
   def main(args: Array[String]): Unit =
     var out = ""
     eachArg(args.toSeq, usage):
@@ -296,8 +319,9 @@ object Tprf3ParityGen {
         appendClosed(sb, s"$tag/$name", r)
         appendState(sb, s"$tag/$name", r)
       appendMissing(sb, tag, X, y, Z)
+      appendUnderdetermined(sb, tag, X, y, Z)
       println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha + pass state + t3prf" +
-        " + derived members + missing values + Lm")
+        " + derived members + missing values + Lm + underdetermined regressions + rollfore")
 
     java.nio.file.Files.writeString(s"$dir/scala-reference.txt".asPath, sb.toString)
     println(s"wrote $dir/scala-reference.txt")

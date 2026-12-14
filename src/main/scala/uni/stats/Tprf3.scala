@@ -195,7 +195,10 @@ object Tprf3 {
    *    ŷ = J(T)Xα̂
    *
    *  where Wxz = J(N)·X'·J(T)·Z,  Sxx = X'·J(T)·X,  J(k) = I_k − (1/k)·1·1'
-   *  Pass-1 (Phi) and pass-2 (Sigma) are still computed for phi/sigma fields. */
+   *  Pass-1 (Phi) and pass-2 (Sigma) are still computed for phi/sigma fields, one [[Lm]] per
+   *  regression over its complete rows; one left with fewer rows than coefficients takes the
+   *  minimum-norm solution, as in [[estimate3prf]]. `rollfore` is a column of NaN, as in
+   *  [[t3prf]]: neither computes a rolling benchmark. */
   def tprfClosedForm(y: MatD, X: MatD, Z: MatD): Tprf3Result =
     val Xn   = X / nanStdCols(X)
     val T    = Xn.rows; val N = Xn.cols
@@ -244,6 +247,7 @@ object Tprf3 {
       forecasts = y_hat_val,
       residuals = resids,
       rSquared  = rsq,
+      rollfore  = nanCol(T),
       X = Xn, y = y, Z = Z,
       beta3  = Some(beta3),
       phi    = phi,
@@ -256,7 +260,9 @@ object Tprf3 {
   /** Vectorized 3PRF: K&P t3prf with batch matrix solves replacing N+T OLS loops.
    *  Normalizes X internally (nanStdCols). Produces identical results to tprfClosedForm.
    *  Pass-3: beta = [iota(T) Sigma] \ y,  ŷ = [iota(T) Sigma]·beta
-   *  (cf. tprfClosedForm closed form: α̂ = Wxz(Wxz'SxxWxz)⁻¹Wxz'X'J(T)y, ŷ = J(T)Xα̂) */
+   *  (cf. tprfClosedForm closed form: α̂ = Wxz(Wxz'SxxWxz)⁻¹Wxz'X'J(T)y, ŷ = J(T)Xα̂)
+   *  This is the batched form and carries a missing value through as NaN; [[tprfClosedForm]]
+   *  and [[estimate3prf]] are the forms that drop incomplete rows. */
   def t3prf(y: MatD, X: MatD, Z: MatD): Tprf3Result = {
     val Xn        = X / nanStdCols(X)
     val designZ   = withIntercept(Z)
@@ -278,6 +284,7 @@ object Tprf3 {
       forecasts = y_hat_val,
       residuals = resids,
       rSquared  = rsq,
+      rollfore  = nanCol(Xn.rows),
       X         = Xn,
       y         = y,
       Z         = Z,
@@ -513,7 +520,9 @@ object Tprf3 {
 
   /** OLS with silent NaN-row filtering.
    *  Rows where y or any X column is NaN are dropped before fitting.
-   *  All downstream members (coef_, rSquared, etc.) reflect the filtered data. */
+   *  All downstream members (coef_, rSquared, etc.) reflect the filtered data.
+   *  Fewer rows kept than coefficients take the minimum-norm solution, as `np.linalg.lstsq`
+   *  gives; no row kept, with a coefficient to fit, throws `ArithmeticException`. */
   class Lm(y: MatD, X: MatD, addIntercept: Boolean = true):
     private val validIdx: Seq[Int] = (0 until X.rows).filter { i =>
       !y(i, 0).isNaN && (0 until X.cols).forall(j => !X(i, j).isNaN)
@@ -525,9 +534,8 @@ object Tprf3 {
     private val Xaug: MatD =
       if addIntercept then MatD.hstack(MatD.ones(nObs, 1), Xf) else Xf
     val nParams: Int = Xaug.cols
-    private val XtX: MatD   = Xaug.T *@ Xaug
-    private val Xty: MatD   = Xaug.T *@ yf
-    private[uni] val beta: MatD  = XtX.inverse *@ Xty
+    private[uni] val beta: MatD =
+      if nObs == 0 then (Xaug.T *@ Xaug).inverse *@ (Xaug.T *@ yf) else solveOls(yf, Xaug)
     val intercept_ : Double = if addIntercept then beta(0, 0) else 0.0
     val coef_      : MatD   = if addIntercept then beta(1 until nParams, ::) else beta
     private val yHatLm:   MatD = Xaug *@ beta

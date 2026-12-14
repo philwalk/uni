@@ -101,9 +101,9 @@ other and a process holding both segfaults.
   carry the pass state (`phi`, `sigma`, `phiHat`, `beta3`) and the scaled `X`, `y` and `Z` on
   both; `Lm`, the members the result derives (`estimateYhat`, `pass1columnsRsquared`,
   `degreesOfFreedom`, `adjRsq`, `rss`, `coefficients`, `intercept`) and the closed forms'
-  handling of missing values are on both too. Still differing: a `tprfClosedForm` regression
-  left with fewer rows than coefficients is an error in Rust, where Scala throws or returns
-  numbers that are no fit; the closed forms' `rollfore` (Rust T×1 missing, Scala 1×1 zero).
+  handling of missing values are on both too. A regression with fewer rows than coefficients
+  takes `lstsq`'s minimum-norm solution in every form on both, `tprfClosedForm`'s passes and
+  `Lm` included, and the closed forms' `rollfore` is a T×1 column of NaN on both.
 
 - **`uni.data.np` / `uni::np`**: NumPy's functions under NumPy's names on arrays / slices, for
   porting Python line by line: `where` (`where_` in Rust) `nonzero` `concatenate` `roll` `take`

@@ -11,8 +11,10 @@ different rows. The Rust `t3prf` module drops them likewise, held to the same fi
 the minimum and at it (with a given proxy the minimum stays 10 under any `mintrain`), forecast rows one predictor
 short of pass 2's floor and at it (`pls` included), a window whose pass 3 has one row, and predictors left out of
 a window for holding no value, one value or equal values; Scala, Rust and `py/tprf3fast.py` hold all six cases.
-A regression with fewer rows than coefficients (a pass 3 on one row) takes `lstsq`'s minimum-norm solution in
-every form; Scala's gave an arbitrary forecast there.
+A regression with fewer rows than coefficients (a pass 3 on one row; in `tprfClosedForm`'s passes 1 and 2, a
+predictor with at most L values or a row with at most L predictors) takes `lstsq`'s minimum-norm solution in every
+form, `Lm` included, in both twins; Scala's gave an arbitrary forecast or threw there. One left with no row throws
+(Rust: an error).
 
 **3PRF: a predictor constant over a window is left out.** In Scala `Tprf3.estimate3prf`, `py/tprf3.py` and
 `py/tprf3fast.py` a predictor whose values are equal over a training window (or that has one value there) is left
@@ -98,7 +100,8 @@ relative). Both also carry `X` (the predictors as scaled), `y` and `Z`, the resu
 methods (`y_hat`, `n`, `df`, `rss`, `adjRsq`, `coefficients`, `intercept`, `pass1columnsRsquared`, `estimateYhat`,
 `degreesOfFreedom`; `Display` is `toString`), and `uni::Lm` is Scala's `Lm`. `tprfClosedForm` takes a missing value as
 Scala's does, every forecast missing and passes 1 and 2 fitted over each regression's complete rows, where it returned
-an error; a regression left with fewer rows than coefficients is still an error.
+an error. In both twins `tprfClosedForm` and `t3prf` return `rollfore` as a T×1 column of NaN (Scala's was a 1×1 zero):
+the closed forms compute no rolling benchmark.
 
 **Windows: the bundled OpenBLAS runs no more threads than the process has CPUs.** OpenBLAS on Windows starts a
 thread for every processor of the machine, so in a process confined to fewer CPUs by its affinity `svd`, `eig`, `eigenvalues`, `cholesky`, `np.linalg.lstsq` and bundled `matmul` ran many

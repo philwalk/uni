@@ -265,6 +265,29 @@ class Tprf3ParitySuite extends FunSuite:
 
   for (t, n, l) <- cases do
     val tag = s"T${t}N${n}L${l}"
+    test(s"$tag regressions with fewer rows than coefficients and rollfore match the parity reference"):
+      val X = s"$dir/${tag}_X.csv".asPath.loadMatD
+      val y = s"$dir/${tag}_y.csv".asPath.loadMatD
+      val Z = s"$dir/${tag}_Z.csv".asPath.loadMatD
+      for k <- 1 to l do
+        for (name, xx) <- Seq(
+            s"rowshort$k" -> withMissing(X, (k until n).map(c => (7, c))),
+            s"colshort$k" -> withMissing(X, (k until t).map(r => (r, 3)))) do
+          val r = Tprf3.tprfClosedForm(y, xx, Z)
+          checkBrief(s"$tag/closed-$name", r)
+          checkStateBrief(s"$tag/closed-$name", r)
+        checkLm(s"$tag/lm-short$k", Tprf3.Lm(withMissing(y, (k until t).map(r => (r, 0))), Z))
+      for (name, r) <- Seq(
+          "closed"      -> Tprf3.tprfClosedForm(y, X, Z),
+          "closed-hole" -> Tprf3.tprfClosedForm(y, withHole(X), Z),
+          "t3prf"       -> Tprf3.t3prf(y, X, Z)) do
+        val c = cmp(s"$tag/$name")
+        c("rollrows", r.rollfore.rows.toDouble)
+        c("rollcols", r.rollfore.cols.toDouble)
+        c("rollnan", nanCount(r.rollfore).toDouble)
+
+  for (t, n, l) <- cases do
+    val tag = s"T${t}N${n}L${l}"
     test(s"$tag matches the parity reference"):
       val X = s"$dir/${tag}_X.csv".asPath.loadMatD
       val y = s"$dir/${tag}_y.csv".asPath.loadMatD

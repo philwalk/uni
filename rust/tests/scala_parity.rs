@@ -755,6 +755,39 @@ impl Checker<'_> {
             &Lm::new(&c.y_hole, &z8, true).expect("Lm, holes"),
         );
     }
+
+    /// Regressions with fewer rows than coefficients, k = 1..L: `tprfClosedForm` with row 7 of `x`
+    /// left with k predictors or column 3 with k values, and `Lm` on the first k rows of `y`; and
+    /// the closed forms' `rollfore`.
+    fn underdetermined(&mut self, c: &Case) {
+        let ((t, n, l), tag) = (c.dims, &c.tag);
+        for k in 1..=l {
+            let row_short: Vec<(usize, usize)> = (k..n).map(|col| (7, col)).collect();
+            let col_short: Vec<(usize, usize)> = (k..t).map(|r| (r, 3)).collect();
+            for (name, cells) in [("rowshort", row_short), ("colshort", col_short)] {
+                let tg = format!("{tag}/closed-{name}{k}");
+                let r = tprfClosedForm(&c.y, &with_missing(&c.x, &cells), &c.z)
+                    .expect("tprfClosedForm, fewer rows than coefficients");
+                self.brief(&tg, &r);
+                self.state_brief(&tg, &r);
+            }
+            let y_short = with_missing(&c.y, &(k..t).map(|r| (r, 0)).collect::<Vec<_>>());
+            self.lm(
+                &format!("{tag}/lm-short{k}"),
+                &Lm::new(&y_short, &c.z, true).expect("Lm, fewer rows than coefficients"),
+            );
+        }
+        for (name, r) in [
+            ("closed", tprfClosedForm(&c.y, &c.x, &c.z)),
+            ("closed-hole", tprfClosedForm(&c.y, &c.x_hole, &c.z)),
+            ("t3prf", t3prf(&c.y, &c.x, &c.z)),
+        ] {
+            let (r, tg) = (r.expect("closed form"), format!("{tag}/{name}"));
+            self.cmp(&tg, "rollrows", r.rollfore.nrows() as f64);
+            self.cmp(&tg, "rollcols", r.rollfore.ncols() as f64);
+            self.cmp(&tg, "rollnan", nan_count(&r.rollfore));
+        }
+    }
 }
 
 /// What `Tprf3Result` derives, and its copies of `X`, `y` and `Z`; `tprfClosedForm` and `t3prf` on
@@ -782,25 +815,21 @@ fn derived_members_missing_values_and_lm_match_scala_reference() {
     );
 }
 
-/// A regression of `tprfClosedForm`'s passes 1 or 2 left with fewer rows than coefficients (a row
-/// with L predictors, a predictor with L values) is an error: Scala returns numbers there that are
-/// no fit (row 7 of T100N10L2 with two predictors: factors 4.0 and 0.0, where the minimum-norm fit
-/// gives 0.347 and 0.316).
+/// `tprfClosedForm` and `Lm` with fewer rows than coefficients in a regression (the minimum-norm
+/// solution), and the closed forms' `rollfore`.
 #[test]
-fn closed_form_refuses_too_few_rows_for_a_regression() {
+fn underdetermined_regressions_and_rollfore_match_scala_reference() {
     let dir = fixture_dir();
-    for &(t, n, l) in CASES {
-        let tag = format!("T{t}N{n}L{l}");
-        let x = load_csv(&dir.join(format!("{tag}_X.csv")));
-        let y = load_csv(&dir.join(format!("{tag}_y.csv")));
-        let z = load_csv(&dir.join(format!("{tag}_Z.csv")));
-        let row_short = with_missing(&x, &(l..n).map(|c| (7, c)).collect::<Vec<_>>());
-        let col_short = with_missing(&x, &(l..t).map(|r| (r, 3)).collect::<Vec<_>>());
-        for (name, xx) in [("row", row_short), ("column", col_short)] {
-            assert!(
-                tprfClosedForm(&y, &xx, &z).is_err(),
-                "{tag}: a {name} with L values"
-            );
-        }
+    let reference = load_reference(&dir);
+    let mut ck = Checker {
+        reference: &reference,
+        worst: (0.0, 0.0, String::new()),
+    };
+    for &dims in CASES {
+        ck.underdetermined(&Case::load(&dir, dims));
     }
+    eprintln!(
+        "largest difference from Scala's underdetermined fits: {:e} absolute, {:e} relative (at {})",
+        ck.worst.0, ck.worst.1, ck.worst.2
+    );
 }

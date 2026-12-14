@@ -81,13 +81,14 @@ fn is_r2(y: &Array2<f64>, residuals: &Array2<f64>, ybar: f64) -> f64 {
 /// With a missing value, as in Scala: one in `x`, `y` or `z` leaves every forecast and residual
 /// missing, and R² (0 when `y` does not vary); one in `x` or `z` takes passes 1 and 2 one
 /// regression at a time ([`Lm`]), each dropping its incomplete rows, and pass 3 as without. A
-/// missing value in `y` leaves `beta3` missing.
+/// regression left with fewer rows than coefficients (a predictor with at most L values, a row
+/// with at most L predictors) takes the minimum-norm solution, as in Scala. A missing value in
+/// `y` leaves `beta3` missing. `rollfore` is a column of missing values, as in [`t3prf`]: neither
+/// computes a rolling benchmark.
 ///
 /// # Errors
 /// A shape mismatch, or a design whose elimination meets an exactly zero pivot (where Scala
-/// throws). A regression of passes 1 or 2 left with fewer rows than coefficients (a predictor
-/// with at most L values, a row with at most L predictors) is an error too: Scala throws there or
-/// returns numbers that are no fit.
+/// throws), among them a regression of passes 1 or 2 left with no row.
 pub fn tprfClosedForm(
     y: &Array2<f64>,
     x: &Array2<f64>,

@@ -5,12 +5,14 @@ use ndarray::Array2;
 use ndarray::s;
 
 use crate::error::Error;
+use crate::np::linalg::lstsq;
 use crate::udata::MatD;
 
 /// Scala's `Lm(y, X, addIntercept)`: OLS of `y` on `x` (with a leading column of ones when
 /// `addIntercept`), fitted by the normal equations `(X'X)⁻¹·X'y` over the rows where column 0 of
-/// `y` and every column of `x` hold a value. Every member describes that fit, in Scala's
-/// operations and order.
+/// `y` and every column of `x` hold a value. Fewer rows kept than coefficients take the
+/// minimum-norm solution, [`np::linalg::lstsq`](crate::np::linalg::lstsq), as Scala's does. Every
+/// member describes that fit, in Scala's operations and order.
 #[derive(Debug, Clone)]
 pub struct Lm {
     /// The rows the fit kept.
@@ -54,10 +56,10 @@ impl Lm {
     /// `true`.
     ///
     /// # Errors
-    /// [`Error::DimensionMismatch`] when `y` has not `x`'s rows or has no column, and
-    /// [`Error::SingularMatrix`] when the normal equations meet an exactly zero pivot, where
-    /// Scala throws, or when fewer rows are kept than there are coefficients: there Scala
-    /// throws or returns numbers that are no fit, so this refuses the regression instead.
+    /// [`Error::DimensionMismatch`] when `y` has not `x`'s rows or has no column,
+    /// [`Error::SingularMatrix`] when the normal equations meet an exactly zero pivot (no row
+    /// kept for one coefficient or more among them), and [`Error::InvalidInput`] when a
+    /// minimum-norm fit meets an infinity in `x`: Scala throws in each.
     pub fn new(y: &Array2<f64>, x: &Array2<f64>, addIntercept: bool) -> Result<Self, Error> {
         if y.nrows() != x.nrows() || y.ncols() == 0 {
             return Err(Error::DimensionMismatch {
@@ -80,14 +82,18 @@ impl Lm {
             xf
         };
         let n_params = xaug.cols();
-        if n_obs < n_params {
-            return Err(Error::SingularMatrix(format!(
-                "{n_obs} complete rows for {n_params} coefficients"
-            )));
-        }
-        let xtx = xaug.T().matmul(&xaug);
-        let xty = xaug.T().matmul(&yf);
-        let beta = xtx.inverse()?.matmul(&xty);
+        let beta = if n_obs > 0 && n_obs < n_params {
+            if xaug.flatten().iter().any(|v| !v.is_finite()) {
+                return Err(Error::InvalidInput(
+                    "lstsq: a holds a NaN or an infinity".to_string(),
+                ));
+            }
+            lstsq(&xaug, &yf).0
+        } else {
+            let xtx = xaug.T().matmul(&xaug);
+            let xty = xaug.T().matmul(&yf);
+            xtx.inverse()?.matmul(&xty)
+        };
         let resid = &yf - &xaug.matmul(&beta);
         let rss = resid.power(2).sum();
         let ybar = yf.mean();
@@ -190,15 +196,33 @@ mod tests {
         assert!(m.rSquared.is_nan() && m.adjRs.is_nan());
     }
 
-    /// Where Scala throws (no row kept, one row for two coefficients) and where it returns
-    /// numbers that are no fit (two rows for three coefficients), this is an error.
+    /// Fewer rows than coefficients: the minimum-norm solution, `aᵀ(aaᵀ)⁻¹y`.
     #[test]
-    fn refuses_too_few_rows_and_bad_shapes() {
+    fn takes_the_minimum_norm_fit_below_one_row_per_coefficient() {
+        let m = Lm::new(&col(&[3.0, f64::NAN]), &col(&[2.0, 1.0]), true).expect("one row");
+        assert_eq!((m.nObs, m.nParams, m.dfResid, m.adjRs), (1, 2, -1, 0.0));
+        for (got, want) in [(m.intercept_, 0.6), (m.coef_[[0, 0]], 1.2)] {
+            assert!((got - want).abs() < 1e-14, "{got} vs {want}");
+        }
+        let x2 = array![[1.0, 2.0], [2.0, 0.5]];
+        let m = Lm::new(&col(&[3.0, 4.0]), &x2, true).expect("two rows");
+        for (got, want) in [
+            (m.intercept_, 11.75 / 15.5),
+            (m.coef_[[0, 0]], 23.75 / 15.5),
+            (m.coef_[[1, 0]], 5.5 / 15.5),
+        ] {
+            assert!((got - want).abs() < 1e-14, "{got} vs {want}");
+        }
+        assert_eq!((m.rSquared, m.dfResid), (1.0, -1));
+    }
+
+    /// Where Scala throws: no row kept, an infinity in a minimum-norm fit, a wrong shape.
+    #[test]
+    fn refuses_no_row_and_bad_shapes() {
         let x = col(&[1.0, 2.0]);
         assert!(Lm::new(&col(&[f64::NAN, f64::NAN]), &x, true).is_err());
-        assert!(Lm::new(&col(&[3.0, f64::NAN]), &x, true).is_err());
-        let x2 = array![[1.0, 2.0], [2.0, 0.5]];
-        assert!(Lm::new(&col(&[3.0, 4.0]), &x2, true).is_err());
+        assert!(Lm::new(&col(&[f64::NAN, f64::NAN]), &x, false).is_err());
+        assert!(Lm::new(&col(&[3.0, f64::NAN]), &col(&[f64::INFINITY, 2.0]), true).is_err());
         assert!(Lm::new(&col(&[3.0, 5.0, 7.0]), &x, true).is_err());
         assert!(Lm::new(&Array2::zeros((2, 0)), &x, true).is_err());
     }
