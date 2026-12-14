@@ -102,6 +102,87 @@ class Tprf3ParitySuite extends FunSuite:
     Mat.create(Array.tabulate(X.rows * X.cols)(k =>
       if k == 5 * X.cols + 3 then Double.NaN else X(k / X.cols, k % X.cols)), X.rows, X.cols)
 
+  /** `m` with a missing value at each (row, column) of `cells`, as `Tprf3ParityGen.withMissing`. */
+  private def withMissing(m: MatD, cells: Seq[(Int, Int)]): MatD =
+    val at = cells.map((r, c) => r * m.cols + c).toSet
+    Mat.create(Array.tabulate(m.rows * m.cols)(k =>
+      if at(k) then Double.NaN else m(k / m.cols, k % m.cols)), m.rows, m.cols)
+
+  /** `X` with column 3 held at 0.1, as `Tprf3ParityGen.withConstant`. */
+  private def withConstant(X: MatD): MatD =
+    Mat.create(Array.tabulate(X.rows * X.cols)(k =>
+      if k % X.cols == 3 then 0.1 else X(k / X.cols, k % X.cols)), X.rows, X.cols)
+
+  private def nanCount(m: MatD): Int =
+    (for i <- 0 until m.rows; j <- 0 until m.cols yield m(i, j)).count(_.isNaN)
+
+  private def has(tag: String, field: String): Boolean = reference.contains((tag, field))
+
+  private def sameBits(a: MatD, b: MatD): Boolean =
+    a.shape == b.shape && (for i <- 0 until a.rows; j <- 0 until a.cols yield
+      java.lang.Double.doubleToRawLongBits(a(i, j)) == java.lang.Double.doubleToRawLongBits(b(i, j))).forall(identity)
+
+  /** R², the count of forecasts present and the forecasts of rows 0, 5 and T−1. */
+  private def checkBrief(tag: String, r: Tprf3.Tprf3Result): Unit =
+    val t = r.forecasts.rows
+    val c = cmp(tag)
+    c("r2", r.rSquared)
+    c("nfin", (0 until t).count(i => !r.forecasts(i, 0).isNaN).toDouble)
+    for i <- Seq(0, 5, t - 1) do c(s"f$i", r.forecasts(i, 0))
+
+  /** The pass state with sigma at rows 0, 5, 7 and T−1, and the missing cells of each part. */
+  private def checkStateBrief(tag: String, r: Tprf3.Tprf3Result): Unit =
+    val c = cmp(tag)
+    val t = r.sigma.rows
+    for
+      (name, m, rows) <- Seq(("phi", r.phi, 0 until r.phi.rows), ("sigma", r.sigma, Seq(0, 5, 7, t - 1)),
+                             ("phiHat", r.phiHat, 0 until r.phiHat.rows))
+      i               <- rows
+      j               <- 0 until m.cols
+    do c(s"$name${i}_$j", m(i, j))
+    val b = r.beta3.getOrElse(fail(s"$tag: no beta3"))
+    for i <- 0 until b.rows do c(s"beta$i", b(i, 0))
+    for (name, m) <- Seq("phi" -> r.phi, "sigma" -> r.sigma, "phiHat" -> r.phiHat, "beta" -> b) do
+      c(s"nan$name", nanCount(m).toDouble)
+
+  /** The members the result derives, as `Tprf3ParityGen.appendDerived` writes them. */
+  private def checkDerived(tag: String, r: Tprf3.Tprf3Result, xIn: MatD): Unit =
+    val c = cmp(tag)
+    c("n", r.n.toDouble)
+    c("df", r.df)
+    c("rss", r.rss)
+    c("adjRsq", r.adjRsq)
+    if has(tag, "dofthrows") then intercept[ArithmeticException](r.degreesOfFreedom)
+    else c("dof", r.degreesOfFreedom)
+    val co = r.coefficients
+    c("ncoef", co.rows.toDouble)
+    for i <- 0 until co.rows do c(s"coef$i", co(i, 0))
+    c("intercept", r.intercept)
+    val p1 = r.pass1columnsRsquared
+    c("np1r2", p1.length.toDouble)
+    for i <- p1.indices do c(s"p1r2_$i", p1(i))
+    val xs   = if r.X.rows > 0 then r.X else xIn
+    val rows = Seq(0, 5, xs.rows - 1)
+    for i <- rows do c(s"ey$i", r.estimateYhat(xs(i, ::)))
+    c("eyc0", r.estimateYhat(xs(0, ::).T))
+    for i <- rows; j <- 0 until r.X.cols do c(s"X${i}_$j", r.X(i, j))
+
+  private def checkLm(tag: String, m: Tprf3.Lm): Unit =
+    val c = cmp(tag)
+    c("nObs", m.nObs.toDouble)
+    c("nCols", m.nCols.toDouble)
+    c("nParams", m.nParams.toDouble)
+    c("intercept", m.intercept_)
+    for i <- 0 until m.coef_.rows do c(s"coef$i", m.coef_(i, 0))
+    c("rSquared", m.rSquared)
+    c("dfResid", m.dfResid.toDouble)
+    c("adjRs", m.adjRs)
+
+  /** Where the reference records `throws`, `fit` throws. */
+  private def checkThrows(tag: String)(fit: => Any): Unit =
+    assert(has(tag, "throws"), s"$tag: the reference records no throw")
+    intercept[RuntimeException](fit)
+
   for (t, n, l) <- cases do
     val tag = s"T${t}N${n}L${l}"
     test(s"$tag pass state matches the parity reference"):
@@ -113,6 +194,74 @@ class Tprf3ParitySuite extends FunSuite:
         val r = Tprf3.t3prf(y, xs, Z)
         checkClosed(s"$tag/$name", r)
         checkState(s"$tag/$name", r, t, n, l)
+
+  for (t, n, l) <- cases do
+    val tag = s"T${t}N${n}L${l}"
+    test(s"$tag derived members, missing values and Lm match the parity reference"):
+      val X = s"$dir/${tag}_X.csv".asPath.loadMatD
+      val y = s"$dir/${tag}_y.csv".asPath.loadMatD
+      val Z = s"$dir/${tag}_Z.csv".asPath.loadMatD
+      val xHole = withHole(X)
+      val yHole = withMissing(y, Seq((5, 0)))
+      val zHole = withMissing(Z, Seq((5, 1)))
+      val closed = Tprf3.tprfClosedForm(y, X, Z)
+      val plain  = Tprf3.t3prf(y, X, Z)
+      checkDerived(s"$tag/closed", closed, X)
+      checkDerived(s"$tag/t3prf", plain, X)
+      checkDerived(s"$tag/t3prf-hole", Tprf3.t3prf(y, xHole, Z), xHole)
+      checkDerived(s"$tag/isfull", Tprf3.estimate3prf(y, X, Right(Z), procedure = "IS Full"), X)
+      checkDerived(s"$tag/oosrec",
+        Tprf3.estimate3prf(y, X, Right(Z), procedure = "OOS Recursive", mintrain = (t / 2, 0)), X)
+      for r <- Seq(closed, plain) do
+        assert(sameBits(r.y, y) && sameBits(r.Z, Z), s"$tag: y and Z are the inputs")
+        assert(sameBits(r.X, closed.X), s"$tag: t3prf and tprfClosedForm scale X alike")
+      for (name, yy, xx, zz) <- Seq(("hole", y, xHole, Z), ("zhole", y, X, zHole)) do
+        val r = Tprf3.tprfClosedForm(yy, xx, zz)
+        checkBrief(s"$tag/closed-$name", r)
+        checkState(s"$tag/closed-$name", r, t, n, l)
+        checkDerived(s"$tag/closed-$name", r, xx)
+      for (name, f, whole) <- Seq[(String, (MatD, MatD, MatD) => Tprf3.Tprf3Result, Tprf3.Tprf3Result)](
+          ("closed", Tprf3.tprfClosedForm, closed), ("t3prf", Tprf3.t3prf, plain)) do
+        val r = f(yHole, X, Z)
+        checkBrief(s"$tag/$name-yhole", r)
+        checkStateBrief(s"$tag/$name-yhole", r)
+        checkDerived(s"$tag/$name-yhole", r, X)
+        assert(sameBits(r.phi, whole.phi) && sameBits(r.sigma, whole.sigma) && sameBits(r.phiHat, whole.phiHat),
+          s"$tag/$name-yhole: passes 1 and 2 do not read y")
+      val zr = Tprf3.t3prf(y, X, zHole)
+      checkBrief(s"$tag/t3prf-zhole", zr)
+      checkStateBrief(s"$tag/t3prf-zhole", zr)
+      checkDerived(s"$tag/t3prf-zhole", zr, X)
+      val emptied = Seq(
+        "rowgone" -> withMissing(X, (0 until n).map(c => (7, c))),
+        "colgone" -> withMissing(X, (0 until t).map(r => (r, 3))),
+        "rowfit"  -> withMissing(X, (l + 1 until n).map(c => (7, c))),
+        "colfit"  -> withMissing(X, (l + 1 until t).map(r => (r, 3))))
+      for (name, xx) <- emptied do
+        if has(s"$tag/closed-$name", "throws") then checkThrows(s"$tag/closed-$name")(Tprf3.tprfClosedForm(y, xx, Z))
+        else
+          val r = Tprf3.tprfClosedForm(y, xx, Z)
+          checkBrief(s"$tag/closed-$name", r)
+          checkStateBrief(s"$tag/closed-$name", r)
+        val r = Tprf3.t3prf(y, xx, Z)
+        checkBrief(s"$tag/t3prf-$name", r)
+        checkStateBrief(s"$tag/t3prf-$name", r)
+      val xConst = withConstant(X)
+      for (name, f) <- Seq[(String, (MatD, MatD, MatD) => Tprf3.Tprf3Result)](
+          "closed" -> Tprf3.tprfClosedForm, "t3prf" -> Tprf3.t3prf) do
+        val r = f(y, xConst, Z)
+        checkClosed(s"$tag/$name-const", r)
+        checkStateBrief(s"$tag/$name-const", r)
+      checkPls(s"$tag/pls-const", Tprf3.plsClosedForm(y, xConst), xConst)
+      for (name, yy, xx) <- Seq(("hole", y, xHole), ("yhole", yHole, X)) do
+        checkThrows(s"$tag/pls-$name")(Tprf3.plsClosedForm(yy, xx))
+        checkThrows(s"$tag/pls1fit-$name")(Tprf3.pls1Fit(Array.tabulate(t, n)((i, j) => xx(i, j)),
+          Array.tabulate(t)(i => yy(i, 0))))
+      checkLm(s"$tag/lm", Tprf3.Lm(y, Z))
+      checkLm(s"$tag/lm-noint", Tprf3.Lm(y, Z, addIntercept = false))
+      checkLm(s"$tag/lm-hole", Tprf3.Lm(yHole, withMissing(Z, Seq((8, 0)))))
+      assertEquals(Tprf3.t3prf(MatD.full(t, 1, 5.0), X, Z).toString,
+        s"Tprf3Result(R²=0.0, n=$t, df=$l.0, residuals=($t,1), y_hat=($t,1))")
 
   for (t, n, l) <- cases do
     val tag = s"T${t}N${n}L${l}"

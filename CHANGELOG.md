@@ -94,7 +94,11 @@ scale each window by its own deviation, which moves their results in the last di
 `x` scaled internally, a missing value carried through as Scala carries it. It and `tprfClosedForm` fill the new
 `Tprf3Result` fields `phi` (N×L), `sigma` (T×L), `phiHat` ((L+1)×N) and `beta3` ((L+1)×1) as Scala's do; the
 procedures leave them 0×0 and `None`, as Scala's do. Both are held to new `scala-reference.txt` rows (to 2.4e-13
-relative).
+relative). Both also carry `X` (the predictors as scaled), `y` and `Z`, the result has Scala's derived members as
+methods (`y_hat`, `n`, `df`, `rss`, `adjRsq`, `coefficients`, `intercept`, `pass1columnsRsquared`, `estimateYhat`,
+`degreesOfFreedom`; `Display` is `toString`), and `uni::Lm` is Scala's `Lm`. `tprfClosedForm` takes a missing value as
+Scala's does, every forecast missing and passes 1 and 2 fitted over each regression's complete rows, where it returned
+an error; a regression left with fewer rows than coefficients is still an error.
 
 **Windows: the bundled OpenBLAS runs no more threads than the process has CPUs.** OpenBLAS on Windows starts a
 thread for every processor of the machine, so in a process confined to fewer CPUs by its affinity `svd`, `eig`, `eigenvalues`, `cholesky`, `np.linalg.lstsq` and bundled `matmul` ran many

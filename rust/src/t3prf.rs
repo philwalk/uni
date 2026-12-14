@@ -25,7 +25,9 @@
 mod alpha;
 mod batched;
 mod closed;
+mod derived;
 mod filter;
+mod lm;
 mod solve;
 
 use ndarray::Array1;
@@ -50,6 +52,7 @@ use self::filter::Model;
 use self::filter::Panel;
 use self::filter::Source;
 use self::filter::Window;
+pub use self::lm::Lm;
 use crate::error::Error;
 
 /// Minimum training observations per three-pass fit, matching the reference
@@ -89,6 +92,14 @@ pub struct Tprf3Result {
     /// ((L+1)×N) pass-1 coefficients: the intercepts in the first row, `phi`'s transpose below.
     /// Set as `phi` is.
     pub phiHat: Array2<f64>,
+    /// (T×N) the predictors as the passes read them, each column over its deviation (ddof 1; 1
+    /// for a column with fewer than two values or all equal). Set as `phi` is; 0×0 from the
+    /// procedures, as in Scala.
+    pub X: Array2<f64>,
+    /// (T×1) the target. Set as `X` is.
+    pub y: Array2<f64>,
+    /// (T×L) the proxies. Set as `X` is.
+    pub Z: Array2<f64>,
 }
 
 /// Scala's `AvarEstimates`: the asymptotic covariances IS Full gives with
@@ -301,6 +312,9 @@ fn assemble(
         phi: Array2::zeros((0, 0)),
         sigma: Array2::zeros((0, 0)),
         phiHat: Array2::zeros((0, 0)),
+        X: Array2::zeros((0, 0)),
+        y: Array2::zeros((0, 0)),
+        Z: Array2::zeros((0, 0)),
     }
 }
 

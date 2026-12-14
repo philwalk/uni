@@ -23,6 +23,7 @@ pub use error::Error;
 pub use numpy_rng::NumPyRng;
 pub use t3prf::AvarEstimates;
 pub use t3prf::Estimate3prfOpts;
+pub use t3prf::Lm;
 pub use t3prf::Pls3prfModel;
 pub use t3prf::Proxies;
 pub use t3prf::Tprf3Model;

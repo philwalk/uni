@@ -118,6 +118,143 @@ object Tprf3ParityGen {
     Mat.create(Array.tabulate(X.rows * X.cols)(k =>
       if k == 5 * X.cols + 3 then Double.NaN else X(k / X.cols, k % X.cols)), X.rows, X.cols)
 
+  /** `m` with a missing value at each (row, column) of `cells`. */
+  def withMissing(m: MatD, cells: Seq[(Int, Int)]): MatD =
+    val at = cells.map((r, c) => r * m.cols + c).toSet
+    Mat.create(Array.tabulate(m.rows * m.cols)(k =>
+      if at(k) then Double.NaN else m(k / m.cols, k % m.cols)), m.rows, m.cols)
+
+  /** `X` with column 3 held at 0.1: equal values whose computed mean is not 0.1, so a deviation
+   *  taken without testing for equal values is not 0. */
+  def withConstant(X: MatD): MatD =
+    Mat.create(Array.tabulate(X.rows * X.cols)(k =>
+      if k % X.cols == 3 then 0.1 else X(k / X.cols, k % X.cols)), X.rows, X.cols)
+
+  def nanCount(m: MatD): Int =
+    (for i <- 0 until m.rows; j <- 0 until m.cols yield m(i, j)).count(_.isNaN)
+
+  /** A result whose forecasts may all be missing: R², the count of forecasts present and the
+   *  forecasts of rows 0, 5 and T−1. */
+  def appendBrief(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
+    val t = r.forecasts.rows
+    sb ++= f"$tag r2 ${r.rSquared}%.17e\n"
+    sb ++= f"$tag nfin ${(0 until t).count(i => !r.forecasts(i, 0).isNaN).toDouble}%.17e\n"
+    for i <- Seq(0, 5, t - 1) do sb ++= f"$tag f$i ${r.forecasts(i, 0)}%.17e\n"
+
+  /** The pass state with sigma at rows 0, 5, 7 and T−1 only, and the count of missing cells in
+   *  each of phi, sigma, phiHat and beta3. */
+  def appendStateBrief(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result): Unit =
+    val t = r.sigma.rows
+    for
+      (name, m, rows) <- Seq(("phi", r.phi, 0 until r.phi.rows), ("sigma", r.sigma, Seq(0, 5, 7, t - 1)),
+                             ("phiHat", r.phiHat, 0 until r.phiHat.rows))
+      i               <- rows
+      j               <- 0 until m.cols
+    do sb ++= f"$tag $name${i}_$j ${m(i, j)}%.17e\n"
+    val b = r.beta3.getOrElse(sys.error(s"$tag: no beta3"))
+    for i <- 0 until b.rows do sb ++= f"$tag beta$i ${b(i, 0)}%.17e\n"
+    for (name, m) <- Seq("phi" -> r.phi, "sigma" -> r.sigma, "phiHat" -> r.phiHat, "beta" -> b) do
+      sb ++= f"$tag nan$name ${nanCount(m).toDouble}%.17e\n"
+
+  /** The members `Tprf3Result` derives: n, df, rss, adjRsq, degreesOfFreedom (`dofthrows 1`
+   *  where it throws), coefficients, intercept, pass1columnsRsquared, estimateYhat of rows 0, 5
+   *  and T−1 of its X (of `xIn` without one) as rows and of row 0 as a column, and rows 0, 5 and
+   *  T−1 of its X. */
+  def appendDerived(sb: StringBuilder, tag: String, r: Tprf3.Tprf3Result, xIn: MatD): Unit =
+    sb ++= f"$tag n ${r.n.toDouble}%.17e\n"
+    sb ++= f"$tag df ${r.df}%.17e\n"
+    sb ++= f"$tag rss ${r.rss}%.17e\n"
+    sb ++= f"$tag adjRsq ${r.adjRsq}%.17e\n"
+    try sb ++= f"$tag dof ${r.degreesOfFreedom}%.17e\n"
+    catch case _: ArithmeticException => sb ++= s"$tag dofthrows 1\n"
+    val c = r.coefficients
+    sb ++= f"$tag ncoef ${c.rows.toDouble}%.17e\n"
+    for i <- 0 until c.rows do sb ++= f"$tag coef$i ${c(i, 0)}%.17e\n"
+    sb ++= f"$tag intercept ${r.intercept}%.17e\n"
+    val p1 = r.pass1columnsRsquared
+    sb ++= f"$tag np1r2 ${p1.length.toDouble}%.17e\n"
+    for i <- p1.indices do sb ++= f"$tag p1r2_$i ${p1(i)}%.17e\n"
+    val xs   = if r.X.rows > 0 then r.X else xIn
+    val rows = Seq(0, 5, xs.rows - 1)
+    for i <- rows do sb ++= f"$tag ey$i ${r.estimateYhat(xs(i, ::))}%.17e\n"
+    sb ++= f"$tag eyc0 ${r.estimateYhat(xs(0, ::).T)}%.17e\n"
+    for i <- rows; j <- 0 until r.X.cols do sb ++= f"$tag X${i}_$j ${r.X(i, j)}%.17e\n"
+
+  /** Every public member of an `Lm`. */
+  def appendLm(sb: StringBuilder, tag: String, m: Tprf3.Lm): Unit =
+    sb ++= f"$tag nObs ${m.nObs.toDouble}%.17e\n"
+    sb ++= f"$tag nCols ${m.nCols.toDouble}%.17e\n"
+    sb ++= f"$tag nParams ${m.nParams.toDouble}%.17e\n"
+    sb ++= f"$tag intercept ${m.intercept_}%.17e\n"
+    for i <- 0 until m.coef_.rows do sb ++= f"$tag coef$i ${m.coef_(i, 0)}%.17e\n"
+    sb ++= f"$tag rSquared ${m.rSquared}%.17e\n"
+    sb ++= f"$tag dfResid ${m.dfResid.toDouble}%.17e\n"
+    sb ++= f"$tag adjRs ${m.adjRs}%.17e\n"
+
+  /** `write(fit)`, or `throws 1` where `fit` throws. */
+  def orThrows[A](sb: StringBuilder, tag: String)(fit: => A)(write: A => Unit): Unit =
+    val r = try Some(fit) catch case _: (ArithmeticException | IllegalArgumentException) => None
+    r match
+      case Some(a) => write(a)
+      case None    => sb ++= s"$tag throws 1\n"
+
+  /** The closed forms on missing values and a column of equal values, the members the results
+   *  derive, and `Lm`. Each missing value sits at row 5 (y), row 5 of column 3 (X) or row 5 of
+   *  column 1 (Z); `rowgone` and `colgone` empty row 7 or column 3 of X, `rowfit` and `colfit`
+   *  leave there exactly L + 1 values, a regression with as many rows as coefficients. */
+  def appendMissing(sb: StringBuilder, tag: String, X: MatD, y: MatD, Z: MatD): Unit =
+    val (t, n, l) = (X.rows, X.cols, Z.cols)
+    val xHole = withHole(X)
+    val yHole = withMissing(y, Seq((5, 0)))
+    val zHole = withMissing(Z, Seq((5, 1)))
+    appendDerived(sb, s"$tag/closed", Tprf3.tprfClosedForm(y, X, Z), X)
+    appendDerived(sb, s"$tag/t3prf", Tprf3.t3prf(y, X, Z), X)
+    appendDerived(sb, s"$tag/t3prf-hole", Tprf3.t3prf(y, xHole, Z), xHole)
+    appendDerived(sb, s"$tag/isfull", Tprf3.estimate3prf(y, X, Right(Z), procedure = "IS Full"), X)
+    appendDerived(sb, s"$tag/oosrec",
+      Tprf3.estimate3prf(y, X, Right(Z), procedure = "OOS Recursive", mintrain = (t / 2, 0)), X)
+    for (name, yy, xx, zz) <- Seq(("hole", y, xHole, Z), ("zhole", y, X, zHole)) do
+      val r = Tprf3.tprfClosedForm(yy, xx, zz)
+      appendBrief(sb, s"$tag/closed-$name", r)
+      appendState(sb, s"$tag/closed-$name", r)
+      appendDerived(sb, s"$tag/closed-$name", r, xx)
+    for (name, f) <- Seq[(String, (MatD, MatD, MatD) => Tprf3.Tprf3Result)](
+        "closed" -> Tprf3.tprfClosedForm, "t3prf" -> Tprf3.t3prf) do
+      val r = f(yHole, X, Z)
+      appendBrief(sb, s"$tag/$name-yhole", r)
+      appendStateBrief(sb, s"$tag/$name-yhole", r)
+      appendDerived(sb, s"$tag/$name-yhole", r, X)
+    val zr = Tprf3.t3prf(y, X, zHole)
+    appendBrief(sb, s"$tag/t3prf-zhole", zr)
+    appendStateBrief(sb, s"$tag/t3prf-zhole", zr)
+    appendDerived(sb, s"$tag/t3prf-zhole", zr, X)
+    val emptied = Seq(
+      "rowgone" -> withMissing(X, (0 until n).map(c => (7, c))),
+      "colgone" -> withMissing(X, (0 until t).map(r => (r, 3))),
+      "rowfit"  -> withMissing(X, (l + 1 until n).map(c => (7, c))),
+      "colfit"  -> withMissing(X, (l + 1 until t).map(r => (r, 3))))
+    for (name, xx) <- emptied do
+      orThrows(sb, s"$tag/closed-$name")(Tprf3.tprfClosedForm(y, xx, Z)): r =>
+        appendBrief(sb, s"$tag/closed-$name", r)
+        appendStateBrief(sb, s"$tag/closed-$name", r)
+      val r = Tprf3.t3prf(y, xx, Z)
+      appendBrief(sb, s"$tag/t3prf-$name", r)
+      appendStateBrief(sb, s"$tag/t3prf-$name", r)
+    val xConst = withConstant(X)
+    for (name, f) <- Seq[(String, (MatD, MatD, MatD) => Tprf3.Tprf3Result)](
+        "closed" -> Tprf3.tprfClosedForm, "t3prf" -> Tprf3.t3prf) do
+      val r = f(y, xConst, Z)
+      appendClosed(sb, s"$tag/$name-const", r)
+      appendStateBrief(sb, s"$tag/$name-const", r)
+    appendPls(sb, s"$tag/pls-const", Tprf3.plsClosedForm(y, xConst), xConst)
+    for (name, yy, xx) <- Seq(("hole", y, xHole), ("yhole", yHole, X)) do
+      orThrows(sb, s"$tag/pls-$name")(Tprf3.plsClosedForm(yy, xx))(appendPls(sb, s"$tag/pls-$name", _, xx))
+      orThrows(sb, s"$tag/pls1fit-$name")(Tprf3.pls1Fit(Array.tabulate(t, n)((i, j) => xx(i, j)),
+        Array.tabulate(t)(i => yy(i, 0))))(appendPls(sb, s"$tag/pls1fit-$name", _, xx))
+    appendLm(sb, s"$tag/lm", Tprf3.Lm(y, Z))
+    appendLm(sb, s"$tag/lm-noint", Tprf3.Lm(y, Z, addIntercept = false))
+    appendLm(sb, s"$tag/lm-hole", Tprf3.Lm(yHole, withMissing(Z, Seq((8, 0)))))
+
   def main(args: Array[String]): Unit =
     var out = ""
     eachArg(args.toSeq, usage):
@@ -158,7 +295,9 @@ object Tprf3ParityGen {
         val r = Tprf3.t3prf(y, xs, Z)
         appendClosed(sb, s"$tag/$name", r)
         appendState(sb, s"$tag/$name", r)
-      println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha + pass state + t3prf")
+      appendMissing(sb, tag, X, y, Z)
+      println(s"  $tag: wrote inputs + 4 procedures + closed + pls + alpha + avar + auto2alpha + pass state + t3prf" +
+        " + derived members + missing values + Lm")
 
     java.nio.file.Files.writeString(s"$dir/scala-reference.txt".asPath, sb.toString)
     println(s"wrote $dir/scala-reference.txt")

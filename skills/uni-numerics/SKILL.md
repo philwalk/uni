@@ -98,8 +98,12 @@ other and a process holding both segfaults.
   in-sample and out-of-sample procedures with IS Full's `alpha` and `avar`, the `refit`
   interval of Recursive and Rolling, and `fit3prf` (a fitted `Tprf3Model` whose `predict`
   takes raw rows). Any number of proxies on both sides, and `t3prf` and `tprfClosedForm`
-  carry the pass state (`phi`, `sigma`, `phiHat`, `beta3`) on both. Scala only: `Lm`, and
-  `estimateYhat`, `pass1columnsRsquared`, `degreesOfFreedom` and `adjRsq` on the result.
+  carry the pass state (`phi`, `sigma`, `phiHat`, `beta3`) and the scaled `X`, `y` and `Z` on
+  both; `Lm`, the members the result derives (`estimateYhat`, `pass1columnsRsquared`,
+  `degreesOfFreedom`, `adjRsq`, `rss`, `coefficients`, `intercept`) and the closed forms'
+  handling of missing values are on both too. Still differing: a `tprfClosedForm` regression
+  left with fewer rows than coefficients is an error in Rust, where Scala throws or returns
+  numbers that are no fit; the closed forms' `rollfore` (Rust T×1 missing, Scala 1×1 zero).
 
 - **`uni.data.np` / `uni::np`**: NumPy's functions under NumPy's names on arrays / slices, for
   porting Python line by line: `where` (`where_` in Rust) `nonzero` `concatenate` `roll` `take`
